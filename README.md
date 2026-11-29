@@ -84,8 +84,13 @@ top-level shapes, for a check that no two packages' shapes collide.
     sender may choose, as a WhatsApp linked device does.
 - `SendToAddress`: what a driver sends for a reply to a
   `RepliesThroughDriverToAddress`: the endpoint's address and the reply's
-  `ReplyText` pieces, in order, each posted as a message of its own. Made
-  only by `answering` the endpoint, never with no pieces.
+  `ReplyText` pieces, in order, each posted as a message of its own, and
+  the `GrantedReplyKey` of the granted reply. Made only by `answering` the
+  endpoint, never with no pieces or no key.
+- `GrantedReplyKey`: equal exactly when two sends are the same granted
+  reply, even after the enforcer decides it again. The enforcer sets it
+  from the grant entry's content hash; a driver that picks its own message
+  ids derives each from it and the piece's index, so a resend reuses them.
 - `ReplyText`: what a reply says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.

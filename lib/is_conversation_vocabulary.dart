@@ -10,7 +10,8 @@
 /// event came from. Where it goes, a `ReplyEndpoint`; what it says, a
 /// `ReplyContent` of `ReplyText`; and the message it posted, a
 /// `PostedMessage`. A reply that a driver sends, rather than a web
-/// request, goes as a `SendToAddress`: the pieces and the address. A reply
+/// request, goes as a `SendToAddress`: the address, the pieces, and the
+/// `GrantedReplyKey` that makes sending it again the same reply. A reply
 /// is never an HTTP response, and never a model's output until it is sent
 /// there.
 ///
@@ -20,6 +21,7 @@ library;
 
 export 'src/address_in_external_system.dart';
 export 'src/conversation_kind.dart';
+export 'src/granted_reply_key.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
 export 'src/reply_content.dart';

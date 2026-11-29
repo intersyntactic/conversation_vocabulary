@@ -87,10 +87,20 @@ void main() {
   });
 }
 
+// A grant entry's id, as the enforcer would set the key from it.
+const _keyHex =
+    '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+
+final _key = GrantedReplyKey.parse(_keyHex)!;
+
+final _otherKey = GrantedReplyKey.parse(
+  '60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752',
+)!;
+
 void _sendToAddressTests() {
   final one = ReplyText.parse('first')!;
   final two = ReplyText.parse('second')!;
-  final send = SendToAddress.answering(_endpoint, [one, two])!;
+  final send = SendToAddress.answering(_endpoint, _key, [one, two])!;
 
   test('a send is to the address of the endpoint it answers', () {
     expect(send.address, _endpoint.address);
@@ -98,30 +108,45 @@ void _sendToAddressTests() {
   });
 
   test('a send of no pieces can not be made', () {
-    expect(SendToAddress.answering(_endpoint, const []), isNull);
+    expect(SendToAddress.answering(_endpoint, _key, const []), isNull);
   });
 
   test('a send keeps its pieces, whatever happens to the list given', () {
     final given = [one];
-    final kept = SendToAddress.answering(_endpoint, given)!;
+    final kept = SendToAddress.answering(_endpoint, _key, given)!;
     given.add(two);
     expect(kept.pieces, [one]);
     expect(() => kept.pieces.add(two), throwsUnsupportedError);
   });
 
-  test('a send is written as its address and pieces in order, and reads '
-      'back as itself', () {
+  test('a send carries the key of the granted reply it is', () {
+    expect(send.key, _key);
+    expect(
+      send,
+      isNot(SendToAddress.answering(_endpoint, _otherKey, [one, two])),
+    );
+  });
+
+  test('a send is written as its address, key and pieces in order, and '
+      'reads back as itself', () {
     final text = jsonEncode(encodeSendToAddress(send));
     expect(
       text,
       '{"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
-      '"pieces":["first","second"]}',
+      '"key":"$_keyHex","pieces":["first","second"]}',
     );
     expect(decodeSendToAddress(jsonDecode(text), 'send'), send);
     expect(
       decodeSendToAddress(jsonDecode(text), 'send'),
-      isNot(SendToAddress.answering(_endpoint, [two, one])),
+      isNot(SendToAddress.answering(_endpoint, _key, [two, one])),
     );
+  });
+
+  test('a key is any non-empty text with no whitespace', () {
+    expect(GrantedReplyKey.parse(_keyHex)?.value, _keyHex);
+    for (final bad in ['', ' ', 'a b', 'a\n', '\tx']) {
+      expect(GrantedReplyKey.parse(bad), isNull, reason: jsonEncode(bad));
+    }
   });
 
   test('a send with anything else is refused, naming the field', () {
@@ -129,6 +154,10 @@ void _sendToAddressTests() {
     for (final bad in <Object?>[
       null,
       json.without({'address'}),
+      json.without({'key'}),
+      json.withFields({'key': ''}),
+      json.withFields({'key': 'has space'}),
+      json.withFields({'key': 7}),
       json.without({'pieces'}),
       json.withFields({'pieces': <Object?>[]}),
       json.withFields({'pieces': 'first'}),

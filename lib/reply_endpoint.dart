@@ -7,5 +7,6 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/granted_reply_key.dart';
 export 'src/reply_endpoint.dart';
 export 'src/send_to_address.dart';
