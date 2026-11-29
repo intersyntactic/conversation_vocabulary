@@ -50,17 +50,22 @@ top-level shapes, for a check that no two packages' shapes collide.
 ## A reply
 
 - `ReplyEndpoint`: where replies to an event go, sealed, one case for each
-  way an external system takes replies.
-  - `RepliesUnderWebAddress`: an `AddressPrefix` that names the
-    conversation, as Teams' Bot Connector takes replies.
-  - `RepliesInSlackConversation`: Slack's `Origin`, a `SlackChannelId` and
-    the thread's `SlackMessageTimestamp`, null only for a direct message.
-  - `admitsAddress(to, path)` says whether a request goes to an address
-    the endpoint's replies are sent to: under the prefix for a web
-    address, exactly `/api/chat.postMessage` on its origin for Slack. It
-    checks the address, never the conversation.
-    `redirectsStayUnder` bounds where a redirect of an admitted request
-    may go.
+  way a reply is kept to its conversation. No case names a chat service.
+  - `WebReplyEndpoint`, sealed, for replies sent as web requests. It has
+    an `origin`; `admitsAddress(to, path)`, whether a request goes to an
+    address the endpoint's replies are sent to (it checks the address,
+    never the conversation); and `redirectsStayUnder`, which bounds where
+    a redirect of an admitted request may go.
+    - `RepliesUnderWebAddress`: an `AddressPrefix` that names the
+      conversation, as Teams' Bot Connector takes replies.
+    - `RepliesWithPinnedBodyFields`: one path on an origin, and the
+      `PinnedBodyFields` every reply's JSON body must carry, as Slack's
+      `chat.postMessage` takes replies. `admitsBody` checks the body.
+  - `RepliesThroughDriverToAddress`: an `AddressInExternalSystem` that a
+    driver sends the reply to over its service's own protocol, as a
+    WhatsApp linked device does. No web request is made. The reply's
+    writer draws only content, and the enforcer attaches the address from
+    the grant, so a reply naming another address can't be built.
 - `ReplyContent`: a reply's `ReplyText` and an optional footer, such as
   a turn's usage. Its JSON is `{"text": …, "footer": …?}`.
 - `PostedMessage`: the message a reply posted, sealed, with one case for
@@ -69,14 +74,20 @@ top-level shapes, for a check that no two packages' shapes collide.
   `decodePostedMessage`.
   - `PostedUnderWebAddress`: the conversation's `AddressPrefix` and the
     `ServerAssignedMessageId` its server gave the message.
-  - `PostedInSlackConversation`: the `SlackChannelId` and the posted
-    message's `SlackMessageTimestamp`, which a later reply can thread
-    under.
+  - `PostedWithPinnedBodyFields`: the endpoint's `PinnedBodyFields` and
+    the `ServerAssignedMessageId` the service gave the message, such as a
+    Slack `ts`.
+  - `PostedThroughDriverToAddress`: the endpoint's
+    `AddressInExternalSystem` and the message's `SourceMessageId`, which a
+    sender may choose, as a WhatsApp linked device does.
+- `SendToAddress`: what a driver sends for a reply to a
+  `RepliesThroughDriverToAddress`: the endpoint's address and the reply's
+  `ReplyText` pieces, in order, each posted as a message of its own. Made
+  only by `answering` the endpoint, never with no pieces.
 - `ReplyText`: what a reply says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.
-- `SlackChannelId` (`C…`, `D…` or `G…`), `SlackMessageTimestamp`
-  (`1700000000.000100`) and `ServerAssignedMessageId` (non-empty, no
+- `ServerAssignedMessageId` and `SourceMessageId` (each non-empty, no
   whitespace) are made only by `parse`, which returns null for anything
   else.
 

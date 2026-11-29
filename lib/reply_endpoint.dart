@@ -5,4 +5,5 @@
 /// whole package's library exports.
 library;
 
+export 'src/address_in_external_system.dart';
 export 'src/reply_endpoint.dart';

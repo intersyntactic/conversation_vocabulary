@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0
+
+- Breaking: `origin`, `admitsAddress` and `redirectsStayUnder` move from
+  `ReplyEndpoint` to a new sealed `WebReplyEndpoint`, which
+  `RepliesUnderWebAddress` and `RepliesWithPinnedBodyFields` now extend.
+  Code that reads them off a bare `ReplyEndpoint` matches on
+  `WebReplyEndpoint` first. A `switch` over `ReplyEndpoint` or
+  `PostedMessage` needs an arm for the new case.
+- `RepliesThroughDriverToAddress(address)`: replies a driver sends to an
+  `AddressInExternalSystem` over its service's own protocol, with no web
+  request, as a WhatsApp linked device does. JSON:
+  `{"case": "through-driver-to-address", "address": <address>}`.
+- `PostedThroughDriverToAddress`: the message such a reply posted, made
+  by `answering` the endpoint with its `SourceMessageId`. JSON:
+  `{"case": "through-driver-to-address", "address": <address>, "id": <id>}`.
+- `SendToAddress`: the pieces of a reply, in order, that a driver sends to
+  a `RepliesThroughDriverToAddress` endpoint's address, each as a message
+  of its own. It is made only by `answering` the endpoint, which returns
+  null for no pieces, so its address is the endpoint's and it is never
+  empty. JSON: `{"address": <address>, "pieces": [<text>, ...]}`, which
+  the decoder refuses with no pieces or a blank one.
+- `package:is_conversation_vocabulary/reply_endpoint.dart` now also
+  exports `AddressInExternalSystem` and `missionAddress`, which the new
+  case is built from.
+
 ## 0.2.1
 
 - `AddressInExternalSystem`, an address in an external system such as a

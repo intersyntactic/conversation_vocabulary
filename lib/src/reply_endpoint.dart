@@ -1,8 +1,8 @@
 /// Where replies to an event go, as its module vouches for it, and its form
 /// in the logbook. One case for each way a reply can be kept to its
-/// conversation: by the web address it is sent to, or by fields its body
-/// must carry. No case names a chat service; a module turns its service's
-/// ids into one of these.
+/// conversation: by the web address it is sent to, by fields its body must
+/// carry, or by the address a driver sends it to. No case names a chat
+/// service; a module turns its service's ids into one of these.
 library;
 
 import 'package:checked_json/checked_json.dart' show JsonObject;
@@ -17,13 +17,21 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
         encodeAddressPrefix,
         encodeOrigin;
 
+import 'address_in_external_system.dart';
 import 'reply_endpoint_case.dart';
 import 'strict_object_reader.dart';
 
-/// Where replies to an event go: [RepliesUnderWebAddress] or
-/// [RepliesWithPinnedBodyFields].
+/// Where replies to an event go: a [WebReplyEndpoint], sent as a web
+/// request, or [RepliesThroughDriverToAddress], sent by a driver that
+/// speaks the service's own protocol.
 sealed class ReplyEndpoint {
   const ReplyEndpoint();
+}
+
+/// Replies sent as web requests: [RepliesUnderWebAddress] or
+/// [RepliesWithPinnedBodyFields].
+sealed class WebReplyEndpoint extends ReplyEndpoint {
+  const WebReplyEndpoint();
 
   /// The site this endpoint's replies are sent to.
   Origin get origin;
@@ -45,7 +53,7 @@ sealed class ReplyEndpoint {
 /// Replies go under [prefix], a web address that names the conversation, as
 /// Teams' Bot Connector takes them: a reply's request is confined to its
 /// conversation by where it is sent.
-final class RepliesUnderWebAddress extends ReplyEndpoint {
+final class RepliesUnderWebAddress extends WebReplyEndpoint {
   const RepliesUnderWebAddress(this.prefix);
 
   final AddressPrefix prefix;
@@ -79,7 +87,7 @@ final class RepliesUnderWebAddress extends ReplyEndpoint {
 /// `/<version>/<number id>/messages` pins `recipient_type` and `to`. A
 /// reply is confined to its conversation by [pinned], which an enforcer
 /// checks with [admitsBody], never by where it is sent.
-final class RepliesWithPinnedBodyFields extends ReplyEndpoint {
+final class RepliesWithPinnedBodyFields extends WebReplyEndpoint {
   const RepliesWithPinnedBodyFields._(this.origin, this.path, this.pinned);
 
   /// Replies to [path] on [origin] whose body carries [pinned]; null when
@@ -168,6 +176,32 @@ final class RepliesWithPinnedBodyFields extends ReplyEndpoint {
 
   @override
   String toString() => 'RepliesWithPinnedBodyFields($origin, $path, $pinned)';
+}
+
+/// Replies go to [address], sent by a driver that speaks the service's own
+/// protocol over a connection it holds, as a WhatsApp linked device does:
+/// no web request is made, so there is no origin, path or redirect. A reply
+/// is confined to its conversation because its writer draws only content
+/// and the enforcer attaches [address] from the grant, so a reply naming
+/// another address can't be built. The driver alone reads [address] back
+/// into its service's own terms.
+///
+/// The module still vouches for [address], as it does for a web endpoint;
+/// an enforcer checks it is the trajectory's own address.
+final class RepliesThroughDriverToAddress extends ReplyEndpoint {
+  const RepliesThroughDriverToAddress(this.address);
+
+  final AddressInExternalSystem address;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RepliesThroughDriverToAddress && other.address == address;
+
+  @override
+  int get hashCode => address.hashCode;
+
+  @override
+  String toString() => 'RepliesThroughDriverToAddress($address)';
 }
 
 /// What a reply's body must hold to stay in its conversation: one or more
@@ -289,8 +323,10 @@ final _slackPostMessage = WebPath.parse('/api/chat.postMessage')!;
 ///     {"case": "under-web-address", "addressPrefix": <address prefix>}
 ///     {"case": "with-pinned-body-fields", "origin": <origin>,
 ///      "path": <path>, "pinned": <pinned body fields>}
+///     {"case": "through-driver-to-address", "address": <address>}
 ///
-/// `<pinned body fields>` is as [encodePinnedBodyFields] writes it.
+/// `<pinned body fields>` is as [encodePinnedBodyFields] writes it, and
+/// `<address>` is an [AddressInExternalSystem]'s text.
 ///
 /// `<address prefix>` and `<origin>` are as is_web_address_vocabulary's
 /// `encodeAddressPrefix` and `encodeOrigin` write them.
@@ -305,6 +341,10 @@ JsonObject encodeReplyEndpoint(ReplyEndpoint endpoint) => JsonObject.of(
       'origin': encodeOrigin(origin),
       'path': path.value,
       'pinned': encodePinnedBodyFields(pinned),
+    },
+    RepliesThroughDriverToAddress(:final address) => {
+      'case': ReplyEndpointCase.throughDriverToAddress.wire,
+      'address': address.value,
     },
   },
 );
@@ -364,6 +404,15 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
             ),
           ) ??
           object.refuse('`path` has a query or is empty');
+    case ReplyEndpointCase.throughDriverToAddress:
+      object.allowOnly(const {'case', 'address'});
+      return RepliesThroughDriverToAddress(
+        object.parsed(
+          'address',
+          AddressInExternalSystem.parse,
+          'an address in an external system',
+        ),
+      );
     case ReplyEndpointCase.slackConversationAsFirstWritten:
       object.allowOnly(const {'case', 'origin', 'channel', 'thread'});
       final channel = object.parsed(

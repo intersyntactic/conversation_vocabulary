@@ -8,12 +8,14 @@ import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, decodeAddressPrefix, encodeAddressPrefix;
 
+import 'address_in_external_system.dart';
 import 'reply_endpoint.dart';
 import 'reply_endpoint_case.dart';
+import 'source_message_id.dart';
 import 'strict_object_reader.dart';
 
-/// A message a reply posted: [PostedUnderWebAddress] or
-/// [PostedWithPinnedBodyFields].
+/// A message a reply posted: [PostedUnderWebAddress],
+/// [PostedWithPinnedBodyFields] or [PostedThroughDriverToAddress].
 sealed class PostedMessage {
   const PostedMessage();
 }
@@ -78,6 +80,37 @@ final class PostedWithPinnedBodyFields extends PostedMessage {
   String toString() => 'PostedWithPinnedBodyFields($pinned, $id)';
 }
 
+/// A message a driver posted to [address], which its service knows as [id],
+/// such as a WhatsApp message id. The id is a [SourceMessageId], not a
+/// [ServerAssignedMessageId], because a sender may choose it, as a WhatsApp
+/// linked device does. Made only by [answering] or [decodePostedMessage], so
+/// its conversation is the endpoint's.
+final class PostedThroughDriverToAddress extends PostedMessage {
+  const PostedThroughDriverToAddress._(this.address, this.id);
+
+  /// The message a reply to [to] posted, which its service knows as [id].
+  PostedThroughDriverToAddress.answering(
+    RepliesThroughDriverToAddress to,
+    SourceMessageId id,
+  ) : this._(to.address, id);
+
+  final AddressInExternalSystem address;
+
+  final SourceMessageId id;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PostedThroughDriverToAddress &&
+      other.address == address &&
+      other.id == id;
+
+  @override
+  int get hashCode => Object.hash(address, id);
+
+  @override
+  String toString() => 'PostedThroughDriverToAddress($address, $id)';
+}
+
 /// The id a server gave a message posted to it, such as the `id` in Teams'
 /// Bot Connector's `{"id": "..."}` response. Its form is not documented as
 /// a fixed pattern, so any non-empty string without whitespace is one.
@@ -110,6 +143,8 @@ final class ServerAssignedMessageId {
 ///      "id": <id>}
 ///     {"case": "with-pinned-body-fields", "pinned": {<name>: <string>},
 ///      "id": <id>}
+///     {"case": "through-driver-to-address", "address": <address>,
+///      "id": <id>}
 ///
 /// Each case is named as the `ReplyEndpoint` case it answers is.
 /// `<address prefix>` is as is_web_address_vocabulary's
@@ -124,6 +159,11 @@ JsonObject encodePostedMessage(PostedMessage message) =>
       PostedWithPinnedBodyFields(:final pinned, :final id) => {
         'case': ReplyEndpointCase.withPinnedBodyFields.wire,
         'pinned': encodePinnedBodyFields(pinned),
+        'id': id.value,
+      },
+      PostedThroughDriverToAddress(:final address, :final id) => {
+        'case': ReplyEndpointCase.throughDriverToAddress.wire,
+        'address': address.value,
         'id': id.value,
       },
     });
@@ -153,6 +193,16 @@ PostedMessage decodePostedMessage(Object? json, String field) {
       return PostedWithPinnedBodyFields._(
         decodePinnedBodyFields(object.raw('pinned'), object.nested('pinned')),
         object.parsed('id', ServerAssignedMessageId.parse, 'a message id'),
+      );
+    case ReplyEndpointCase.throughDriverToAddress:
+      object.allowOnly(const {'case', 'address', 'id'});
+      return PostedThroughDriverToAddress._(
+        object.parsed(
+          'address',
+          AddressInExternalSystem.parse,
+          'an address in an external system',
+        ),
+        object.parsed('id', SourceMessageId.parse, 'a message id'),
       );
     case ReplyEndpointCase.slackConversationAsFirstWritten:
       object.allowOnly(const {'case', 'channel', 'timestamp'});
