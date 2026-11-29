@@ -180,14 +180,17 @@ final class RepliesWithPinnedBodyFields extends WebReplyEndpoint {
 
 /// Replies go to [address], sent by a driver that speaks the service's own
 /// protocol over a connection it holds, as a WhatsApp linked device does:
-/// no web request is made, so there is no origin, path or redirect. A reply
-/// is confined to its conversation because its writer draws only content
-/// and the enforcer attaches [address] from the grant, so a reply naming
-/// another address can't be built. The driver alone reads [address] back
-/// into its service's own terms.
+/// no web request is made, so there is no origin, path or redirect. The
+/// driver alone reads [address] back into its service's own terms.
 ///
-/// The module still vouches for [address], as it does for a web endpoint;
-/// an enforcer checks it is the trajectory's own address.
+/// A reply's writer draws only content, so it can't name an address. This
+/// type does not confine a reply by itself: anyone can construct one with
+/// any address, as with the web cases. Confinement holds only if the
+/// enforcer (1) checks that [address] is the trajectory's own address
+/// before granting, since the module vouches for it, and (2) builds the
+/// driver's `SendToAddress` itself, by `SendToAddress.answering` the
+/// endpoint it granted, never from anything the writer or the module
+/// handed it.
 final class RepliesThroughDriverToAddress extends ReplyEndpoint {
   const RepliesThroughDriverToAddress(this.address);
 

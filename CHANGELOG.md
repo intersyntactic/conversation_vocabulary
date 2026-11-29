@@ -22,8 +22,11 @@
   empty. JSON: `{"address": <address>, "pieces": [<text>, ...]}`, which
   the decoder refuses with no pieces or a blank one.
 - `package:is_conversation_vocabulary/reply_endpoint.dart` now also
-  exports `AddressInExternalSystem` and `missionAddress`, which the new
-  case is built from.
+  exports `AddressInExternalSystem`, `missionAddress` and `SendToAddress`,
+  so a driver can read its input without loading a decoder of what
+  strangers sent.
+- Rollout: a reader still on 0.2.x refuses a logbook entry with the new
+  case. Move every reader to ^0.3.0 before any module or driver writes it.
 
 ## 0.2.1
 

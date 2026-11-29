@@ -58,6 +58,8 @@ void main() {
       'src/address_in_external_system.dart',
       'src/reply_endpoint.dart',
       'src/reply_endpoint_case.dart',
+      'src/reply_text.dart',
+      'src/send_to_address.dart',
       'src/strict_object_reader.dart',
     });
     expect(reached.packages, {

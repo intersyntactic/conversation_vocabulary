@@ -10,8 +10,10 @@ import 'reply_text.dart';
 import 'strict_object_reader.dart';
 
 /// [pieces], in order, for a driver to send to [address], each as a message
-/// of its own. Made only by [answering] or [decodeSendToAddress], so its
-/// address is the endpoint's and there is always a piece.
+/// of its own. Made only by [answering] or [decodeSendToAddress], so there
+/// is always a piece. [answering] takes its address from an endpoint; the
+/// decoder takes it from the wire, so a driver trusts it only because the
+/// enforcer is the only caller its socket accepts.
 final class SendToAddress {
   const SendToAddress._(this.address, this.pieces);
 
