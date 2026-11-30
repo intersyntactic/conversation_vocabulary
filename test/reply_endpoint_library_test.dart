@@ -55,8 +55,12 @@ void main() {
     final reached = reach('lib/reply_endpoint.dart');
     expect(reached.files, {
       'reply_endpoint.dart',
+      'src/address_in_external_system.dart',
+      'src/granted_reply_key.dart',
       'src/reply_endpoint.dart',
       'src/reply_endpoint_case.dart',
+      'src/reply_text.dart',
+      'src/send_to_address.dart',
       'src/strict_object_reader.dart',
     });
     expect(reached.packages, {

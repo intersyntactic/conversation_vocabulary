@@ -9,6 +9,9 @@ enum ReplyEndpointCase {
   /// The conversation is in fields the reply's body must carry.
   withPinnedBodyFields('with-pinned-body-fields'),
 
+  /// The conversation is the address a driver sends the reply to.
+  throughDriverToAddress('through-driver-to-address'),
+
   /// A Slack conversation as logbooks before 0.2.0 wrote it: read, never
   /// written, as the [withPinnedBodyFields] it always meant.
   slackConversationAsFirstWritten('in-slack-conversation');

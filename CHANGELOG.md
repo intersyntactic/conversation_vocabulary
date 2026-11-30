@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0
+
+- Breaking: `origin`, `admitsAddress` and `redirectsStayUnder` move from
+  `ReplyEndpoint` to a new sealed `WebReplyEndpoint`, which
+  `RepliesUnderWebAddress` and `RepliesWithPinnedBodyFields` now extend.
+  Code that reads them off a bare `ReplyEndpoint` matches on
+  `WebReplyEndpoint` first. A `switch` over `ReplyEndpoint` or
+  `PostedMessage` needs an arm for the new case.
+- `RepliesThroughDriverToAddress(address)`: replies a driver sends to an
+  `AddressInExternalSystem` over its service's own protocol, with no web
+  request, as a WhatsApp linked device does. JSON:
+  `{"case": "through-driver-to-address", "address": <address>}`.
+- `PostedThroughDriverToAddress`: the message such a reply posted, made
+  by `answering` the endpoint with its `SourceMessageId`. JSON:
+  `{"case": "through-driver-to-address", "address": <address>, "id": <id>}`.
+- `SendToAddress`: the pieces of a reply, in order, that a driver sends to
+  a `RepliesThroughDriverToAddress` endpoint's address, each as a message
+  of its own, with the `GrantedReplyKey` of the granted reply it is. It is
+  made only by `answering(endpoint, key, pieces)`, which returns null for
+  no pieces, so its address is the endpoint's, it always has a key, and it
+  is never empty. JSON: `{"address": <address>, "key": <key>,
+  "pieces": [<text>, ...]}`, which the decoder refuses without a key, with
+  no pieces, or with a blank one.
+- `GrantedReplyKey`: equal exactly when two sends carry the same granted
+  reply, including when the enforcer decides it again after a crash. The
+  enforcer sets it from the grant entry's content hash; a driver that
+  chooses its own message ids derives each from the key and the piece's
+  index, so sending the same reply again reuses them. Made only by
+  `parse`: non-empty, no whitespace.
+- `package:is_conversation_vocabulary/reply_endpoint.dart` now also
+  exports `AddressInExternalSystem`, `missionAddress` and `SendToAddress`,
+  so a driver can read its input without loading a decoder of what
+  strangers sent.
+- Rollout: a reader still on 0.2.x refuses a logbook entry with the new
+  case. Move every reader to ^0.3.0 before any module or driver writes it.
+
 ## 0.2.1
 
 - `AddressInExternalSystem`, an address in an external system such as a

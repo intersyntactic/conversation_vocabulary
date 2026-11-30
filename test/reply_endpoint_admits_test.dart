@@ -173,8 +173,8 @@ void main() {
     expect(_teams.admitsAddress(_slackOrigin, _path('${under}abc')), isFalse);
   });
 
-  test('every endpoint names the site its replies are sent to', () {
-    expect(<ReplyEndpoint>[_slack, _teams].map((e) => e.origin), [
+  test('every web endpoint names the site its replies are sent to', () {
+    expect(<WebReplyEndpoint>[_slack, _teams].map((e) => e.origin), [
       _slackOrigin,
       _teamsOrigin,
     ]);
