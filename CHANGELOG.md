@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Depends on `checked_json` ^0.5.0 (from ^0.4.0) and `is_shapes` ^0.6.2.
+  `checked_json` 0.5.0 only adds to its API, so nothing this package
+  exposes changes, and the JSON it reads and writes is the same.
+
 ## 0.3.0
 
 - Breaking: `origin`, `admitsAddress` and `redirectsStayUnder` move from
