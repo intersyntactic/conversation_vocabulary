@@ -17,8 +17,9 @@ const _pinned = {
   'mustEqual': {'channel': 'C1'},
 };
 
-/// Every `FormatException(...)` and every `JsonFieldException(...)` whose
-/// field isn't a plain literal, built in the source it visits.
+/// Every `FormatException(...)`, and every `JsonFieldException(...)` with an
+/// argument that isn't a plain literal, built in the source it visits, with
+/// or without an import prefix.
 final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
   final formatExceptions = <String>[];
   final fieldsNotLiteral = <String>[];
@@ -28,7 +29,7 @@ final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
       case 'FormatException':
         formatExceptions.add(node.toSource());
       case 'JsonFieldException'
-          when arguments.arguments.first is! SimpleStringLiteral:
+          when !arguments.arguments.every((a) => a is SimpleStringLiteral):
         fieldsNotLiteral.add(node.toSource());
     }
   }
@@ -40,10 +41,11 @@ final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
     super.visitInstanceCreationExpression(node);
   }
 
-  // Without type information, `FormatException('x')` parses as a call.
+  // Without type information, `FormatException('x')` parses as a call, and
+  // `core.FormatException('x')` as a call on the prefix.
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (node.target == null) {
+    if (node.target case null || SimpleIdentifier()) {
       _built(node.methodName.name, node.argumentList, node);
     }
     super.visitMethodInvocation(node);
@@ -161,6 +163,19 @@ void main() {
         WhatChanged.fromJson(JsonObject.of({'shape': _secret})),
     'an unknown quoted author': () =>
         QuotedAuthor.fromJson(JsonObject.of({'shape': _secret})),
+    for (final (what, json, decode, key) in [
+      ('UserSaid', _valid['UserSaid']!.$1, UserSaid.fromJson, 'author'),
+      ('UserSaid', _valid['UserSaid']!.$1, UserSaid.fromJson, 'source'),
+      ('a quote', _quote.toJson(), Quote.fromJson, 'source'),
+      (
+        'a quoted author',
+        JsonObject.of({'shape': 'KnownAuthor', 'actor': 'agent:1'}),
+        QuotedAuthor.fromJson,
+        'actor',
+      ),
+    ])
+      "$what's malformed $key": () =>
+          decode(json.withFields({key: '$_secret has a space'})),
   };
 
   group('a refusal never repeats what it refused:', () {
