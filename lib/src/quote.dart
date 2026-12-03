@@ -23,10 +23,7 @@ sealed class QuotedAuthor {
   factory QuotedAuthor.fromJson(JsonObject json) {
     final (author, shape, fields) = switch (json.string('shape')) {
       'KnownAuthor' => (
-        KnownAuthor(
-          ActorId.parse(json.string('actor')) ??
-              (throw JsonFieldException('actor', 'an actor id')),
-        ),
+        KnownAuthor(json.parsed('actor', ActorId.parse, 'an actor id')),
         'KnownAuthor',
         const {'shape', 'actor'},
       ),
@@ -97,9 +94,11 @@ final class Quote {
       refused('Quote', RefusalReason.keyNotExpected);
     }
     return Quote(
-      source:
-          SourceMessageId.parse(json.string('source')) ??
-          (throw JsonFieldException('source', 'a source message id')),
+      source: json.parsed(
+        'source',
+        SourceMessageId.parse,
+        'a source message id',
+      ),
       author: QuotedAuthor.fromJson(json.object('author')),
       preview: json.stringOrNull('preview'),
     );
