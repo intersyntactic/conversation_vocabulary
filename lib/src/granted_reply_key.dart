@@ -6,9 +6,10 @@ library;
 /// chooses its own message ids derives each from this key and the piece's
 /// index, so sending the same reply again reuses them.
 ///
-/// Opaque here. The enforcer sets it from the grant entry's content hash,
-/// never from a row number, a sequence or anything random, since a second
-/// decision would give those a new value.
+/// Opaque here. The enforcer sets it from the id of the proposal entry the
+/// reply answers. Not from the decision's: a decision decided again after a
+/// crash can be written with different content, and so a different id. Nor
+/// from a row number, a sequence or anything random.
 final class GrantedReplyKey {
   const GrantedReplyKey._(this.value);
 

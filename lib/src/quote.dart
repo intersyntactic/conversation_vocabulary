@@ -4,6 +4,7 @@ library;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 
+import 'refused.dart';
 import 'source_message_id.dart';
 
 /// Who wrote the message a [Quote] quotes.
@@ -20,28 +21,24 @@ sealed class QuotedAuthor {
   /// missing, extra or of the wrong type, or a malformed id, is a
   /// [FormatException].
   factory QuotedAuthor.fromJson(JsonObject json) {
-    final (author, fields) = switch (json.string('shape')) {
+    final (author, shape, fields) = switch (json.string('shape')) {
       'KnownAuthor' => (
         KnownAuthor(
           ActorId.parse(json.string('actor')) ??
               (throw JsonFieldException('actor', 'an actor id')),
         ),
+        'KnownAuthor',
         const {'shape', 'actor'},
       ),
       'UnknownAuthor' => (
         UnknownAuthor(json.stringOrNull('displayName')),
+        'UnknownAuthor',
         const {'shape', 'displayName'},
       ),
-      final shape => throw FormatException(
-        '`shape` is not a quoted author: $shape',
-      ),
+      _ => refused('shape', RefusalReason.unknownShape),
     };
-    for (final key in json.keys) {
-      if (!fields.contains(key)) {
-        throw FormatException(
-          '`$key` is not a field of ${json.string('shape')}',
-        );
-      }
+    if (!fields.containsAll(json.keys)) {
+      refused(shape, RefusalReason.keyNotExpected);
     }
     return author;
   }
@@ -96,10 +93,8 @@ final class Quote {
   /// wrong type, or a malformed id, is a [FormatException].
   factory Quote.fromJson(JsonObject json) {
     const fields = {'source', 'author', 'preview'};
-    for (final key in json.keys) {
-      if (!fields.contains(key)) {
-        throw FormatException('`$key` is not a field of Quote');
-      }
+    if (!fields.containsAll(json.keys)) {
+      refused('Quote', RefusalReason.keyNotExpected);
     }
     return Quote(
       source:

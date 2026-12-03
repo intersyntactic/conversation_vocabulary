@@ -4,6 +4,7 @@ library;
 import 'package:checked_json/checked_json.dart';
 
 import 'quote.dart';
+import 'refused.dart';
 
 /// What an earlier `UserSaid` became, in message terms: the source's own
 /// account of the change, naming the message by its `SourceMessageId`,
@@ -26,7 +27,7 @@ sealed class WhatChanged {
   /// missing, extra or of the wrong type, or a malformed id, is a
   /// [FormatException].
   factory WhatChanged.fromJson(JsonObject json) {
-    final (change, fields) = switch (json.string('shape')) {
+    final (change, shape, fields) = switch (json.string('shape')) {
       Edited.shapeName => (
         Edited(
           text: json.string('text'),
@@ -34,18 +35,23 @@ sealed class WhatChanged {
               ? Quote.fromJson(json.object('quotes'))
               : null,
         ),
+        Edited.shapeName,
         const {'shape', 'text', 'quotes'},
       ),
-      Deleted.shapeName => (const Deleted(), const {'shape'}),
-      Restored.shapeName => (const Restored(), const {'shape'}),
-      final shape => throw FormatException('`shape` is not a change: $shape'),
+      Deleted.shapeName => (
+        const Deleted(),
+        Deleted.shapeName,
+        const {'shape'},
+      ),
+      Restored.shapeName => (
+        const Restored(),
+        Restored.shapeName,
+        const {'shape'},
+      ),
+      _ => refused('shape', RefusalReason.unknownShape),
     };
-    for (final key in json.keys) {
-      if (!fields.contains(key)) {
-        throw FormatException(
-          '`$key` is not a field of ${json.string('shape')}',
-        );
-      }
+    if (!fields.containsAll(json.keys)) {
+      refused(shape, RefusalReason.keyNotExpected);
     }
     return change;
   }

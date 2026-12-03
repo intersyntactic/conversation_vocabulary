@@ -89,7 +89,8 @@ top-level shapes, for a check that no two packages' shapes collide.
   endpoint, never with no pieces or no key.
 - `GrantedReplyKey`: equal exactly when two sends are the same granted
   reply, even after the enforcer decides it again. The enforcer sets it
-  from the grant entry's content hash; a driver that picks its own message
+  from the proposal entry's id, which deciding again never changes, as it
+  can the decision's; a driver that picks its own message
   ids derives each from it and the piece's index, so a resend reuses them.
 - `ReplyText`: what a reply says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length

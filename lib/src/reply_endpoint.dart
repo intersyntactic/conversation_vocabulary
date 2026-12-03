@@ -18,6 +18,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
         encodeOrigin;
 
 import 'address_in_external_system.dart';
+import 'refused.dart';
 import 'reply_endpoint_case.dart';
 import 'strict_object_reader.dart';
 
@@ -387,7 +388,7 @@ JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
 /// reply in an unthreaded direct message was sent.
 ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
   final object = StrictObjectReader.of(json, field);
-  switch (object.kind('a reply endpoint')) {
+  switch (object.kind()) {
     case ReplyEndpointCase.underWebAddress:
       object.allowOnly(const {'case', 'addressPrefix'});
       return RepliesUnderWebAddress(
@@ -400,20 +401,24 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
       object.allowOnly(const {'case', 'origin', 'path', 'pinned'});
       return RepliesWithPinnedBodyFields.at(
             origin: decodeOrigin(object.raw('origin'), object.nested('origin')),
-            path: object.parsed('path', WebPath.parse, 'a web path'),
+            path: object.parsed(
+              'path',
+              WebPath.parse,
+              RefusalReason.notAWebPath,
+            ),
             pinned: decodePinnedBodyFields(
               object.raw('pinned'),
               object.nested('pinned'),
             ),
           ) ??
-          object.refuse('`path` has a query or is empty');
+          refused(object.nested('path'), RefusalReason.hasQueryOrIsEmpty);
     case ReplyEndpointCase.throughDriverToAddress:
       object.allowOnly(const {'case', 'address'});
       return RepliesThroughDriverToAddress(
         object.parsed(
           'address',
           AddressInExternalSystem.parse,
-          'an address in an external system',
+          RefusalReason.notAnAddressInExternalSystem,
         ),
       );
     case ReplyEndpointCase.slackConversationAsFirstWritten:
@@ -421,12 +426,12 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
       final channel = object.parsed(
         'channel',
         slackChannelIdAsFirstWritten,
-        'a Slack channel id',
+        RefusalReason.notASlackChannelId,
       );
       final thread = object.parsedIfPresent(
         'thread',
         slackTimestampAsFirstWritten,
-        'a Slack thread timestamp',
+        RefusalReason.notASlackThreadTimestamp,
       );
       return RepliesWithPinnedBodyFields._(
         decodeOrigin(object.raw('origin'), object.nested('origin')),
@@ -456,15 +461,21 @@ PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
     object.raw('mustEqual'),
     object.nested('mustEqual'),
   );
+  // A dictionary: its keys are data, so a refusal here never names one.
   final mustEqual = <String, String>{
     for (final name in equal.keys)
-      name: equal.parsed(name, (s) => s, 'a string'),
+      name: switch (equal.raw(name)) {
+        final String value => value,
+        _ => equal.refuse(RefusalReason.holdsAValueNotAString),
+      },
   };
   final pinned = switch ((
     object.has('mustBeAbsent'),
     object.has('onlyOtherFields'),
   )) {
-    (true, true) => object.refuse('both `mustBeAbsent` and `onlyOtherFields`'),
+    (true, true) => object.refuse(
+      RefusalReason.bothMustBeAbsentAndOnlyOtherFields,
+    ),
     (false, false) => PinnedBodyFields.of(mustEqual),
     (true, false) => PinnedBodyFields.of(
       mustEqual,
@@ -475,11 +486,7 @@ PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
       otherFields: _sortedNames(object, 'onlyOtherFields', mayBeEmpty: true),
     ),
   };
-  return pinned ??
-      object.refuse(
-        'no fields to equal, a field with no name, or one both pinned and '
-        'named again',
-      );
+  return pinned ?? object.refuse(RefusalReason.noValidPinnedFields);
 }
 
 /// The list of names at [key], refused unless every one is a string, they
@@ -495,14 +502,14 @@ Set<String> _sortedNames(
       for (final name in list)
         switch (name) {
           final String s => s,
-          _ => throw FormatException('$at: not a list of names'),
+          _ => refused(at, RefusalReason.notAListOfNames),
         },
     ],
-    _ => throw FormatException('$at: not a list of names'),
+    _ => refused(at, RefusalReason.notAListOfNames),
   };
   for (var i = 1; i < names.length; i++) {
     if (names[i - 1].compareTo(names[i]) >= 0) {
-      throw FormatException('$at: names repeated or not sorted');
+      refused(at, RefusalReason.namesRepeatedOrNotSorted);
     }
   }
   return {...names};
