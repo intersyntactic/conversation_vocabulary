@@ -48,10 +48,10 @@ sealed class WhatChanged {
         Restored.shapeName,
         const {'shape'},
       ),
-      _ => refused('shape', 'not a change'),
+      _ => refused('shape', RefusalReason.unknownShape),
     };
     if (!fields.containsAll(json.keys)) {
-      refused(shape, 'carries a key not expected here');
+      refused(shape, RefusalReason.keyNotExpected);
     }
     return change;
   }

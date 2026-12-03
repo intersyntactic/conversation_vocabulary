@@ -8,6 +8,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:test/test.dart';
 
 const _secret = 'SECRET';
@@ -49,15 +50,91 @@ final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
   }
 }
 
+/// An object nested one level past what `checked_json` holds, each level
+/// under the key [_secret].
+Map<String, Object?> _tooDeep() {
+  Map<String, Object?> m = {};
+  for (var i = 0; i <= jsonObjectNestingLimit; i++) {
+    m = {_secret: m};
+  }
+  return m;
+}
+
+final _driverEndpoint = RepliesThroughDriverToAddress(
+  AddressInExternalSystem.parse('teams:19:abc@thread.v2')!,
+);
+
+final _quote = Quote(
+  source: SourceMessageId.parse('1')!,
+  author: const UnknownAuthor(null),
+);
+
+/// For each decoder, what its encoder wrote for a valid value, and the
+/// decoder. Each decodes as it is, so with one key added, that key is the
+/// only thing a refusal can be refusing.
+final _valid = <String, (JsonObject, void Function(JsonObject))>{
+  'an endpoint': (
+    encodeReplyEndpoint(_driverEndpoint),
+    (j) => decodeReplyEndpoint(j, 'endpoint'),
+  ),
+  'a posted message': (
+    encodePostedMessage(
+      PostedThroughDriverToAddress.answering(
+        _driverEndpoint,
+        SourceMessageId.parse('2')!,
+      ),
+    ),
+    (j) => decodePostedMessage(j, 'posted'),
+  ),
+  'pinned fields': (
+    encodePinnedBodyFields(PinnedBodyFields.of({'channel': 'C1'})!),
+    (j) => decodePinnedBodyFields(j, 'pinned'),
+  ),
+  'reply content': (
+    encodeReplyContent(ReplyContent(text: ReplyText.parse('hi')!)),
+    (j) => decodeReplyContent(j, 'content'),
+  ),
+  'a send': (
+    encodeSendToAddress(
+      SendToAddress.answering(_driverEndpoint, GrantedReplyKey.parse('k')!, [
+        ReplyText.parse('hi')!,
+      ])!,
+    ),
+    (j) => decodeSendToAddress(j, 'send'),
+  ),
+  'UserSaid': (
+    UserSaid(
+      author: ActorId.parse('agent:7f3a9c21')!,
+      source: SourceMessageId.parse('3')!,
+      text: 'hi',
+      quotes: _quote,
+    ).toJson(),
+    UserSaid.fromJson,
+  ),
+  'a change': (const Edited(text: 'hi').toJson(), WhatChanged.fromJson),
+  'a quoted author': (
+    const UnknownAuthor('Peter').toJson(),
+    QuotedAuthor.fromJson,
+  ),
+  'a quote': (_quote.toJson(), Quote.fromJson),
+};
+
 void main() {
+  group('each valid value decodes as it is:', () {
+    for (final MapEntry(key: what, value: (json, decode)) in _valid.entries) {
+      test(what, () => decode(json));
+    }
+  });
+
   final refusals = <String, void Function()>{
+    for (final MapEntry(key: what, value: (json, decode)) in _valid.entries)
+      'a key $what never writes': () => decode(json.withFields({_secret: 1})),
+    'a key path nested too deep': () =>
+        decodeReplyEndpoint(_tooDeep(), 'endpoint'),
+    'a key holding no JSON value': () =>
+        decodeReplyEndpoint({_secret: DateTime(0)}, 'endpoint'),
     'an unknown endpoint case': () =>
         decodeReplyEndpoint({'case': _secret}, 'endpoint'),
-    'a key an endpoint never writes': () => decodeReplyEndpoint({
-      'case': 'through-driver-to-address',
-      'address': 'x',
-      _secret: 1,
-    }, 'endpoint'),
     'an endpoint path': () => decodeReplyEndpoint({
       'case': 'with-pinned-body-fields',
       'origin': 'https://a.example',
@@ -66,25 +143,13 @@ void main() {
     }, 'endpoint'),
     'an unknown posted message case': () =>
         decodePostedMessage({'case': _secret}, 'posted'),
-    'a key a posted message never writes': () => decodePostedMessage({
-      'case': 'with-pinned-body-fields',
-      'pinned': _pinned,
-      'id': '1',
-      _secret: 1,
-    }, 'posted'),
     'a field to equal that is not a string': () => decodePinnedBodyFields({
       'mustEqual': {_secret: 1},
     }, 'pinned'),
-    'a key pinned fields never write': () =>
-        decodePinnedBodyFields({..._pinned, _secret: 1}, 'pinned'),
     'names out of order': () => decodePinnedBodyFields({
       ..._pinned,
       'mustBeAbsent': ['${_secret}b', '${_secret}a'],
     }, 'pinned'),
-    'a key reply content never writes': () =>
-        decodeReplyContent({'text': 'hi', _secret: 1}, 'content'),
-    'a key a send never writes': () =>
-        decodeSendToAddress({_secret: 1}, 'send'),
     'an address to send to': () => decodeSendToAddress({
       'address': _secret,
       'key': 'k',
@@ -92,21 +157,10 @@ void main() {
     }, 'send'),
     'an unknown UserSaid shape': () =>
         UserSaid.fromJson(JsonObject.of({'shape': _secret})),
-    'a key UserSaid never writes': () => UserSaid.fromJson(
-      JsonObject.of({'shape': UserSaid.shapeName, _secret: 1}),
-    ),
     'an unknown change': () =>
         WhatChanged.fromJson(JsonObject.of({'shape': _secret})),
-    'a key a change never writes': () => WhatChanged.fromJson(
-      JsonObject.of({'shape': Deleted.shapeName, _secret: 1}),
-    ),
     'an unknown quoted author': () =>
         QuotedAuthor.fromJson(JsonObject.of({'shape': _secret})),
-    'a key a quoted author never writes': () => QuotedAuthor.fromJson(
-      JsonObject.of({'shape': 'UnknownAuthor', _secret: 1}),
-    ),
-    'a key a quote never writes': () =>
-        Quote.fromJson(JsonObject.of({_secret: 1})),
   };
 
   group('a refusal never repeats what it refused:', () {
@@ -127,6 +181,7 @@ void main() {
   test('only refused.dart builds a FormatException, and every '
       'JsonFieldException names its field with a literal', () {
     final elsewhere = <String>[];
+    final inRefused = <String>[];
     for (final file in Directory('lib').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;
       final built = _ExceptionsBuilt();
@@ -134,12 +189,16 @@ void main() {
         content: file.readAsStringSync(),
         throwIfDiagnostics: false,
       ).unit.accept(built);
+      final isRefused = file.path.endsWith('/src/refused.dart');
+      (isRefused ? inRefused : elsewhere).addAll([
+        for (final e in built.formatExceptions) '${file.path}: $e',
+      ]);
       elsewhere.addAll([
-        if (!file.path.endsWith('/src/refused.dart'))
-          for (final e in built.formatExceptions) '${file.path}: $e',
         for (final e in built.fieldsNotLiteral) '${file.path}: $e',
       ]);
     }
+    // The walk sees the one it must, so an empty list below is a finding.
+    expect(inRefused, hasLength(1));
     expect(elsewhere, isEmpty);
   });
 }

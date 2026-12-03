@@ -13,9 +13,18 @@ final class StrictObjectReader {
   StrictObjectReader._(this._json, this._field);
 
   /// [json] as an object to read, refused naming [field] unless it is one.
+  ///
+  /// `checked_json`'s own refusals of a map it can't hold name the path to
+  /// the fault, which is made of the sender's keys, so each is refused here
+  /// again, naming only [field].
   factory StrictObjectReader.of(Object? json, String field) {
-    final object = JsonObject.parse(json);
-    if (object == null) refused(field, 'not an object');
+    final JsonObject? object;
+    try {
+      object = JsonObject.parse(json);
+    } on FormatException {
+      refused(field, RefusalReason.notJsonWithinLimits);
+    }
+    if (object == null) refused(field, RefusalReason.notAnObject);
     return StrictObjectReader._(object, field);
   }
 
@@ -35,39 +44,37 @@ final class StrictObjectReader {
   Object? raw(String key) => _json.raw(key);
 
   /// Refuses the object, naming the field, because of [why].
-  Never refuse(String why) => refused(_field, why);
+  Never refuse(RefusalReason why) => refused(_field, why);
 
   /// Refuses any key not in [keys], without naming it, since a key can be
   /// any text a sender chose.
   void allowOnly(Set<String> keys) {
-    if (!keys.containsAll(_json.keys)) {
-      refuse('carries a key not expected here');
-    }
+    if (!keys.containsAll(_json.keys)) refuse(RefusalReason.keyNotExpected);
   }
 
-  /// The `case` field as a [ReplyEndpointCase], refused as not [what].
-  ReplyEndpointCase kind(String what) =>
+  /// The `case` field as a [ReplyEndpointCase].
+  ReplyEndpointCase kind() =>
       ReplyEndpointCase.parse(_json.raw('case')) ??
-      refuse('`case` is not $what');
+      refused(nested('case'), RefusalReason.unknownCase);
 
-  /// The string field [key] read by [parse], refused as not [what] when it
-  /// is absent, not a string, or one [parse] rejects.
+  /// The string field [key] read by [parse], refused for [why] when it is
+  /// absent, not a string, or one [parse] rejects.
   T parsed<T extends Object>(
     String key,
     T? Function(String) parse,
-    String what,
+    RefusalReason why,
   ) =>
       switch (_json.raw(key)) {
         final String s => parse(s),
         _ => null,
       } ??
-      refuse('`$key` is not $what');
+      refused(nested(key), why);
 
   /// As [parsed], but null when [key] is absent. A field present as null
   /// is refused, since the encoder leaves it out instead.
   T? parsedIfPresent<T extends Object>(
     String key,
     T? Function(String) parse,
-    String what,
-  ) => _json.has(key) ? parsed(key, parse, what) : null;
+    RefusalReason why,
+  ) => _json.has(key) ? parsed(key, parse, why) : null;
 }

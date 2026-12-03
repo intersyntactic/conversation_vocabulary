@@ -9,6 +9,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, decodeAddressPrefix, encodeAddressPrefix;
 
 import 'address_in_external_system.dart';
+import 'refused.dart';
 import 'reply_endpoint.dart';
 import 'reply_endpoint_case.dart';
 import 'source_message_id.dart';
@@ -178,7 +179,7 @@ JsonObject encodePostedMessage(PostedMessage message) =>
 /// the timestamp.
 PostedMessage decodePostedMessage(Object? json, String field) {
   final object = StrictObjectReader.of(json, field);
-  switch (object.kind('a posted message')) {
+  switch (object.kind()) {
     case ReplyEndpointCase.underWebAddress:
       object.allowOnly(const {'case', 'addressPrefix', 'id'});
       return PostedUnderWebAddress._(
@@ -186,13 +187,21 @@ PostedMessage decodePostedMessage(Object? json, String field) {
           object.raw('addressPrefix'),
           object.nested('addressPrefix'),
         ),
-        object.parsed('id', ServerAssignedMessageId.parse, 'a message id'),
+        object.parsed(
+          'id',
+          ServerAssignedMessageId.parse,
+          RefusalReason.notAMessageId,
+        ),
       );
     case ReplyEndpointCase.withPinnedBodyFields:
       object.allowOnly(const {'case', 'pinned', 'id'});
       return PostedWithPinnedBodyFields._(
         decodePinnedBodyFields(object.raw('pinned'), object.nested('pinned')),
-        object.parsed('id', ServerAssignedMessageId.parse, 'a message id'),
+        object.parsed(
+          'id',
+          ServerAssignedMessageId.parse,
+          RefusalReason.notAMessageId,
+        ),
       );
     case ReplyEndpointCase.throughDriverToAddress:
       object.allowOnly(const {'case', 'address', 'id'});
@@ -200,16 +209,16 @@ PostedMessage decodePostedMessage(Object? json, String field) {
         object.parsed(
           'address',
           AddressInExternalSystem.parse,
-          'an address in an external system',
+          RefusalReason.notAnAddressInExternalSystem,
         ),
-        object.parsed('id', SourceMessageId.parse, 'a message id'),
+        object.parsed('id', SourceMessageId.parse, RefusalReason.notAMessageId),
       );
     case ReplyEndpointCase.slackConversationAsFirstWritten:
       object.allowOnly(const {'case', 'channel', 'timestamp'});
       final channel = object.parsed(
         'channel',
         slackChannelIdAsFirstWritten,
-        'a Slack channel id',
+        RefusalReason.notASlackChannelId,
       );
       return PostedWithPinnedBodyFields._(
         PinnedBodyFields.of({'channel': channel})!,
@@ -219,7 +228,7 @@ PostedMessage decodePostedMessage(Object? json, String field) {
             final ts? => ServerAssignedMessageId.parse(ts),
             null => null,
           },
-          'a Slack message timestamp',
+          RefusalReason.notASlackMessageTimestamp,
         ),
       );
   }

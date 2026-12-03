@@ -3,6 +3,7 @@ library;
 
 import 'package:checked_json/checked_json.dart' show JsonObject;
 
+import 'refused.dart';
 import 'reply_text.dart';
 import 'strict_object_reader.dart';
 
@@ -41,7 +42,11 @@ ReplyContent decodeReplyContent(Object? json, String field) {
   final object = StrictObjectReader.of(json, field)
     ..allowOnly(const {'text', 'footer'});
   return ReplyContent(
-    text: object.parsed('text', ReplyText.parse, 'a reply text'),
-    footer: object.parsedIfPresent('footer', ReplyText.parse, 'a reply text'),
+    text: object.parsed('text', ReplyText.parse, RefusalReason.notAReplyText),
+    footer: object.parsedIfPresent(
+      'footer',
+      ReplyText.parse,
+      RefusalReason.notAReplyText,
+    ),
   );
 }

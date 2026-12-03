@@ -6,9 +6,14 @@
   here names the field and what was wrong with it, never the value or the
   key: an unknown `shape` or `case`, a key a decoder doesn't read, and a
   `mustEqual` value that isn't a string used to be quoted, and a sender
-  chooses all of them. Each exception's `source` is null. Messages change
-  wording (an unknown key is now "carries a key not expected here"); the
-  exception types, and the JSON read and written, do not.
+  chooses all of them. So were the sender's keys in `checked_json`'s
+  refusal of a map nested too deep or holding a non-JSON value, which the
+  `decode*` functions now refuse again, naming only their field. Each
+  exception's `source` is null. What was wrong is one of a closed set of
+  reasons, so no message can carry other text. Messages change wording (an
+  unknown key is now "carries a key not expected here", a bad id
+  `endpoint.address: not an address in an external system`); the exception
+  types, and the JSON read and written, do not.
 - `GrantedReplyKey`'s docs say the enforcer sets it from the proposal
   entry's id. They said the grant entry's, but a decision decided again
   can be written with different content, so its id can change.

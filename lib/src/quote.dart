@@ -35,10 +35,10 @@ sealed class QuotedAuthor {
         'UnknownAuthor',
         const {'shape', 'displayName'},
       ),
-      _ => refused('shape', 'not a quoted author'),
+      _ => refused('shape', RefusalReason.unknownShape),
     };
     if (!fields.containsAll(json.keys)) {
-      refused(shape, 'carries a key not expected here');
+      refused(shape, RefusalReason.keyNotExpected);
     }
     return author;
   }
@@ -94,7 +94,7 @@ final class Quote {
   factory Quote.fromJson(JsonObject json) {
     const fields = {'source', 'author', 'preview'};
     if (!fields.containsAll(json.keys)) {
-      refused('Quote', 'carries a key not expected here');
+      refused('Quote', RefusalReason.keyNotExpected);
     }
     return Quote(
       source:

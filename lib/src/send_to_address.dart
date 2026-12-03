@@ -6,6 +6,7 @@ import 'package:checked_json/checked_json.dart' show JsonObject;
 
 import 'address_in_external_system.dart';
 import 'granted_reply_key.dart';
+import 'refused.dart';
 import 'reply_endpoint.dart';
 import 'reply_text.dart';
 import 'strict_object_reader.dart';
@@ -73,19 +74,19 @@ SendToAddress decodeSendToAddress(Object? json, String field) {
   final address = object.parsed(
     'address',
     AddressInExternalSystem.parse,
-    'an address in an external system',
+    RefusalReason.notAnAddressInExternalSystem,
   );
   final key = object.parsed(
     'key',
     GrantedReplyKey.parse,
-    'a granted reply key',
+    RefusalReason.notAGrantedReplyKey,
   );
   final at = object.nested('pieces');
   final pieces = switch (object.raw('pieces')) {
     final List<Object?> list when list.isNotEmpty => [
       for (final (i, piece) in list.indexed) decodeReplyText(piece, '$at[$i]'),
     ],
-    _ => object.refuse('`pieces` is not a list of one or more texts'),
+    _ => refused(at, RefusalReason.notOneOrMoreReplyTexts),
   };
   return SendToAddress._(address, key, List.unmodifiable(pieces));
 }

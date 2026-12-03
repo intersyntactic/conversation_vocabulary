@@ -52,10 +52,12 @@ final class UserSaid {
   /// missing, extra or of the wrong type, or a malformed id, is a
   /// [FormatException].
   factory UserSaid.fromJson(JsonObject json) {
-    if (json.string('shape') != shapeName) refused('shape', 'not $shapeName');
+    if (json.string('shape') != shapeName) {
+      refused('shape', RefusalReason.unknownShape);
+    }
     const fields = {'shape', 'author', 'source', 'text', 'quotes'};
     if (!fields.containsAll(json.keys)) {
-      refused(shapeName, 'carries a key not expected here');
+      refused(shapeName, RefusalReason.keyNotExpected);
     }
     return UserSaid(
       author:

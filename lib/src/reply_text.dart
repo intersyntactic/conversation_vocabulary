@@ -43,5 +43,5 @@ ReplyText decodeReplyText(Object? json, String field) {
     final String s => ReplyText.parse(s),
     _ => null,
   };
-  return text ?? refused(field, 'not a reply text, which is never blank');
+  return text ?? refused(field, RefusalReason.notAReplyText);
 }
