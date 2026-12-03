@@ -57,6 +57,7 @@ void main() {
       'reply_endpoint.dart',
       'src/address_in_external_system.dart',
       'src/granted_reply_key.dart',
+      'src/refused.dart',
       'src/reply_endpoint.dart',
       'src/reply_endpoint_case.dart',
       'src/reply_text.dart',

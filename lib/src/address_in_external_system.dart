@@ -36,10 +36,9 @@ final class AddressInExternalSystem {
 /// the address it sits inside, such as a thread's channel; or [address]
 /// itself when it sits inside none, as a chat with no threads does.
 ///
-/// Every side that groups addresses into missions (the docking station,
-/// the airlock, flight rules) reads it here, so they can't disagree. Both
-/// parameters are named because they share a type, and swapped they
-/// would still compile.
+/// Whatever groups addresses into missions reads it here, so no two
+/// sides can disagree. Both parameters are named because they share a
+/// type, and swapped they would still compile.
 AddressInExternalSystem missionAddress({
   required AddressInExternalSystem address,
   required AddressInExternalSystem? containingAddress,

@@ -18,6 +18,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
         encodeOrigin;
 
 import 'address_in_external_system.dart';
+import 'refused.dart';
 import 'reply_endpoint_case.dart';
 import 'strict_object_reader.dart';
 
@@ -456,9 +457,13 @@ PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
     object.raw('mustEqual'),
     object.nested('mustEqual'),
   );
+  // A dictionary: its keys are data, so a refusal here never names one.
   final mustEqual = <String, String>{
     for (final name in equal.keys)
-      name: equal.parsed(name, (s) => s, 'a string'),
+      name: switch (equal.raw(name)) {
+        final String value => value,
+        _ => equal.refuse('holds a value that is not a string'),
+      },
   };
   final pinned = switch ((
     object.has('mustBeAbsent'),
@@ -495,14 +500,14 @@ Set<String> _sortedNames(
       for (final name in list)
         switch (name) {
           final String s => s,
-          _ => throw FormatException('$at: not a list of names'),
+          _ => refused(at, 'not a list of names'),
         },
     ],
-    _ => throw FormatException('$at: not a list of names'),
+    _ => refused(at, 'not a list of names'),
   };
   for (var i = 1; i < names.length; i++) {
     if (names[i - 1].compareTo(names[i]) >= 0) {
-      throw FormatException('$at: names repeated or not sorted');
+      refused(at, 'names repeated or not sorted');
     }
   }
   return {...names};

@@ -4,6 +4,7 @@ library;
 
 import 'package:checked_json/checked_json.dart';
 
+import 'refused.dart';
 import 'reply_endpoint_case.dart';
 
 /// [_json], the object found at [_field], read so that anything the
@@ -14,7 +15,7 @@ final class StrictObjectReader {
   /// [json] as an object to read, refused naming [field] unless it is one.
   factory StrictObjectReader.of(Object? json, String field) {
     final object = JsonObject.parse(json);
-    if (object == null) throw FormatException('$field: not an object');
+    if (object == null) refused(field, 'not an object');
     return StrictObjectReader._(object, field);
   }
 
@@ -34,19 +35,20 @@ final class StrictObjectReader {
   Object? raw(String key) => _json.raw(key);
 
   /// Refuses the object, naming the field, because of [why].
-  Never refuse(String why) => throw FormatException('$_field: $why');
+  Never refuse(String why) => refused(_field, why);
 
-  /// Refuses any key not in [keys].
+  /// Refuses any key not in [keys], without naming it, since a key can be
+  /// any text a sender chose.
   void allowOnly(Set<String> keys) {
-    for (final key in _json.keys) {
-      if (!keys.contains(key)) refuse('`$key` is not expected here');
+    if (!keys.containsAll(_json.keys)) {
+      refuse('carries a key not expected here');
     }
   }
 
   /// The `case` field as a [ReplyEndpointCase], refused as not [what].
   ReplyEndpointCase kind(String what) =>
       ReplyEndpointCase.parse(_json.raw('case')) ??
-      refuse('`case` is not $what: ${_json.raw('case')}');
+      refuse('`case` is not $what');
 
   /// The string field [key] read by [parse], refused as not [what] when it
   /// is absent, not a string, or one [parse] rejects.

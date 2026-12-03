@@ -5,6 +5,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 
 import 'quote.dart';
+import 'refused.dart';
 import 'source_message_id.dart';
 
 /// What a person said, as a module received it from its source.
@@ -51,14 +52,10 @@ final class UserSaid {
   /// missing, extra or of the wrong type, or a malformed id, is a
   /// [FormatException].
   factory UserSaid.fromJson(JsonObject json) {
-    if (json.string('shape') != shapeName) {
-      throw FormatException('`shape` is not $shapeName: ${json.raw('shape')}');
-    }
+    if (json.string('shape') != shapeName) refused('shape', 'not $shapeName');
     const fields = {'shape', 'author', 'source', 'text', 'quotes'};
-    for (final key in json.keys) {
-      if (!fields.contains(key)) {
-        throw FormatException('`$key` is not a field of $shapeName');
-      }
+    if (!fields.containsAll(json.keys)) {
+      refused(shapeName, 'carries a key not expected here');
     }
     return UserSaid(
       author:

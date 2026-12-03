@@ -1,6 +1,8 @@
 /// The text of a reply, which is never blank, and its form in JSON.
 library;
 
+import 'refused.dart';
+
 /// A reply's text: anything but empty or whitespace only, kept exactly as
 /// given, so what is approved and recorded is byte for byte what is sent.
 ///
@@ -41,8 +43,5 @@ ReplyText decodeReplyText(Object? json, String field) {
     final String s => ReplyText.parse(s),
     _ => null,
   };
-  if (text == null) {
-    throw FormatException('$field: not a reply text, which is never blank');
-  }
-  return text;
+  return text ?? refused(field, 'not a reply text, which is never blank');
 }

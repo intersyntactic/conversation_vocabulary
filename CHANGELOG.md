@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.2
+
+- No refusal repeats what it refused. A `FormatException` from any decoder
+  here names the field and what was wrong with it, never the value or the
+  key: an unknown `shape` or `case`, a key a decoder doesn't read, and a
+  `mustEqual` value that isn't a string used to be quoted, and a sender
+  chooses all of them. Each exception's `source` is null. Messages change
+  wording (an unknown key is now "carries a key not expected here"); the
+  exception types, and the JSON read and written, do not.
+- `GrantedReplyKey`'s docs say the enforcer sets it from the proposal
+  entry's id. They said the grant entry's, but a decision decided again
+  can be written with different content, so its id can change.
+- `missionAddress`'s docs no longer name the programs that call it.
+
 ## 0.3.1
 
 - Depends on `checked_json` ^0.5.0 (from ^0.4.0) and `is_shapes` ^0.6.2.
@@ -31,7 +45,7 @@
   no pieces, or with a blank one.
 - `GrantedReplyKey`: equal exactly when two sends carry the same granted
   reply, including when the enforcer decides it again after a crash. The
-  enforcer sets it from the grant entry's content hash; a driver that
+  enforcer sets it from the proposal entry's id; a driver that
   chooses its own message ids derives each from the key and the piece's
   index, so sending the same reply again reuses them. Made only by
   `parse`: non-empty, no whitespace.
