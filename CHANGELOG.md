@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3
+
+- Depends on `is_shapes` ^0.7.0 (from ^0.6.2). This package takes only
+  `ActorId` from it, which 0.7.0 leaves unchanged, so nothing this package
+  exposes changes, and the JSON it reads and writes is the same.
+
 ## 0.3.2
 
 - No refusal repeats what it refused. A `FormatException` from any decoder
