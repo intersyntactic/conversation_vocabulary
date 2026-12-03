@@ -18,21 +18,13 @@ enum RefusalReason {
   notAMessageId('not a message id'),
   notAnAddressInExternalSystem('not an address in an external system'),
   notAGrantedReplyKey('not a granted reply key'),
-  notASlackChannelId('not a Slack channel id'),
-  notASlackThreadTimestamp('not a Slack thread timestamp'),
-  notASlackMessageTimestamp('not a Slack message timestamp'),
   notAReplyText('not a reply text, which is never blank'),
   notOneOrMoreReplyTexts('not a list of one or more reply texts'),
   holdsAValueNotAString('holds a value that is not a string'),
-  bothMustBeAbsentAndOnlyOtherFields(
-    'has both `mustBeAbsent` and `onlyOtherFields`',
-  ),
+  notABodyFieldName('holds a name that is not a body field name'),
   noValidPinnedFields(
-    'no fields to equal, a field with no name, or one both pinned and '
-    'named again',
-  ),
-  notAListOfNames('not a list of names'),
-  namesRepeatedOrNotSorted('names repeated or not sorted');
+    'no fields to equal, or a text field that is also pinned',
+  );
 
   const RefusalReason(this.text);
 

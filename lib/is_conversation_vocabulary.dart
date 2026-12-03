@@ -20,6 +20,7 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/body_field_name.dart';
 export 'src/conversation_kind.dart';
 export 'src/granted_reply_key.dart';
 export 'src/posted_message.dart';

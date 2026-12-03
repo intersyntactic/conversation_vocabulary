@@ -52,15 +52,23 @@ top-level shapes, for a check that no two packages' shapes collide.
 - `ReplyEndpoint`: where replies to an event go, sealed, one case for each
   way a reply is kept to its conversation. No case names a chat service.
   - `WebReplyEndpoint`, sealed, for replies sent as web requests. It has
-    an `origin`; `admitsAddress(to, path)`, whether a request goes to an
-    address the endpoint's replies are sent to (it checks the address,
-    never the conversation); and `redirectsStayUnder`, which bounds where
-    a redirect of an admitted request may go.
+    an `origin`.
     - `RepliesUnderWebAddress`: an `AddressPrefix` that names the
       conversation, as Teams' Bot Connector takes replies.
+      `admitsAddress(to, path)` says whether a request is under it.
     - `RepliesWithPinnedBodyFields`: one path on an origin, and the
-      `PinnedBodyFields` every reply's JSON body must carry, as Slack's
-      `chat.postMessage` takes replies. `admitsBody` checks the body.
+      `PinnedBodyFields` that name the conversation in a reply's JSON body,
+      as Slack's `chat.postMessage` takes replies. No writer authors a
+      request to one: the enforcer builds each from the reply's text alone.
+  - `PinnedBodyFields`: the fields that put a reply in its conversation,
+    `mustEqual` (each `BodyFieldName` with the exact string it holds), and
+    the `textField` a reply's text goes in. `pinning(mustEqual,
+    textField:)` makes one a reply can be sent to; `pinningOnly(mustEqual)`
+    one this version can't send to, as WhatsApp's body takes more than one
+    text field. `replyBody(text)` is the only body a reply is sent with:
+    the pins and the text under `textField`, nothing else, or null for a
+    conversation pinned only.
+  - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or `_`.
   - `RepliesThroughDriverToAddress`: an `AddressInExternalSystem` that a
     driver sends the reply to over its service's own protocol, as a
     WhatsApp linked device does. No web request is made. The reply's
@@ -76,9 +84,10 @@ top-level shapes, for a check that no two packages' shapes collide.
   `decodePostedMessage`.
   - `PostedUnderWebAddress`: the conversation's `AddressPrefix` and the
     `ServerAssignedMessageId` its server gave the message.
-  - `PostedWithPinnedBodyFields`: the endpoint's `PinnedBodyFields` and
-    the `ServerAssignedMessageId` the service gave the message, such as a
-    Slack `ts`.
+  - `PostedWithPinnedBodyFields`: the whole endpoint (origin, path and
+    `PinnedBodyFields`, since a path can name the account that posted, as
+    WhatsApp's sending number does) and the `ServerAssignedMessageId` the
+    service gave the message, such as a Slack `ts`.
   - `PostedThroughDriverToAddress`: the endpoint's
     `AddressInExternalSystem` and the message's `SourceMessageId`, which a
     sender may choose, as a WhatsApp linked device does.
@@ -95,9 +104,9 @@ top-level shapes, for a check that no two packages' shapes collide.
 - `ReplyText`: what a reply says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.
-- `ServerAssignedMessageId` and `SourceMessageId` (each non-empty, no
-  whitespace) are made only by `parse`, which returns null for anything
-  else.
+- `ServerAssignedMessageId` (1 to 256 printable ASCII characters, no
+  space) and `SourceMessageId` (non-empty, no whitespace) are made only by
+  `parse`, which returns null for anything else.
 
 `package:is_conversation_vocabulary/reply_endpoint.dart` exports
 `ReplyEndpoint`, `SendToAddress` and their JSON alone, for code that must
@@ -109,11 +118,11 @@ a `FormatException` naming the field for an unknown case or a field that
 is missing, extra or malformed. An endpoint and the message a reply to it
 posted name their case the same way:
 
-    {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"}}}
-    {"case":"with-pinned-body-fields","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"}},"id":"1700000000.000200"}
+    {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"}}
+    {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"},"id":"1700000000.000200"}
     {"case":"through-driver-to-address","address":"whatsapp-linked:61400000000@s.whatsapp.net"}
     {"case":"through-driver-to-address","address":"whatsapp-linked:61400000000@s.whatsapp.net","id":"3EB0C767D26A1D8E4F21"}
 
-A logbook written before 0.2.0 still reads: its `in-slack-conversation`
-endpoints and messages decode as the `with-pinned-body-fields` ones they
-meant. Nothing writes that case any more.
+Each form is read only as this version writes it. A logbook entry records
+the code that wrote it, so a logbook from an earlier version is replayed
+under that version, and a breaking upgrade starts a new logbook.

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0
+
+Breaking. A reply to a pinned-body endpoint is built from its text alone,
+and every form is read only as this version writes it.
+
+- `PinnedBodyFields` holds `mustEqual` and an optional `textField`, the
+  one field a reply's text goes in. Made by `pinning(mustEqual,
+  textField:)`, or `pinningOnly(mustEqual)` for a conversation this
+  version can't send to (WhatsApp's). `replyBody(text)` builds the only
+  body a reply is sent with: the pins and the text, nothing else. `of`,
+  `allowingOnly`, `others`, `OtherBodyFields`, `AnyOtherFieldsExcept` and
+  `OnlyTheseOtherFields` are removed.
+- Field names are a `BodyFieldName`: a letter or `_`, then up to 63
+  letters, digits or `_`.
+- `RepliesWithPinnedBodyFields.admitsBody` and
+  `WebReplyEndpoint.redirectsStayUnder` are removed: no writer authors a
+  pinned request, and the enforcer picks a reply's redirect rule from the
+  endpoint's case. `admitsAddress` moves from `WebReplyEndpoint` to
+  `RepliesUnderWebAddress`, the one case it confines.
+- `PostedWithPinnedBodyFields` keeps its whole `endpoint` (origin, path
+  and pins), not only the pins, so two sending numbers' messages to one
+  chat are told apart. Its JSON gains `origin` and `path`.
+- `ServerAssignedMessageId` is 1 to 256 printable ASCII characters with no
+  space. It used to admit control characters, text direction overrides
+  and any length.
+- The pinned fields' JSON is `{"mustEqual": {…}, "textField": <name>?}`.
+  `onlyOtherFields`, `mustBeAbsent` and the `in-slack-conversation` case
+  are refused, along with every earlier form: a logbook entry records the
+  code that wrote it, so an earlier logbook is replayed under its own
+  version, and the upgrade starts a new one.
+- `UserSaid` and `Quote` read their ids with `checked_json`'s `parsed`,
+  with the same refusals as before.
+
 ## 0.4.0
 
 Breaking, though no type here changes: what decodes does.

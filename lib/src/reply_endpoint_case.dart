@@ -10,11 +10,7 @@ enum ReplyEndpointCase {
   withPinnedBodyFields('with-pinned-body-fields'),
 
   /// The conversation is the address a driver sends the reply to.
-  throughDriverToAddress('through-driver-to-address'),
-
-  /// A Slack conversation as logbooks before 0.2.0 wrote it: read, never
-  /// written, as the [withPinnedBodyFields] it always meant.
-  slackConversationAsFirstWritten('in-slack-conversation');
+  throughDriverToAddress('through-driver-to-address');
 
   const ReplyEndpointCase(this.wire);
 
@@ -29,13 +25,3 @@ enum ReplyEndpointCase {
     return null;
   }
 }
-
-/// [s] when it is a Slack channel id as `in-slack-conversation` was written
-/// with one (`C…`, `D…` or `G…`); null otherwise.
-String? slackChannelIdAsFirstWritten(String s) =>
-    RegExp(r'^[CDG][A-Z0-9]+$').hasMatch(s) ? s : null;
-
-/// [s] when it is a Slack message timestamp as `in-slack-conversation` was
-/// written with one, such as `1700000000.000100`; null otherwise.
-String? slackTimestampAsFirstWritten(String s) =>
-    RegExp(r'^\d+\.\d+$').hasMatch(s) ? s : null;
