@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+Breaking, though no type here changes: what decodes does.
+
+- Depends on `is_web_address_vocabulary` ^0.2.0 (from ^0.1.2). Its `Origin`
+  keeps a host in the URL Standard's form, so two spellings of one site
+  are equal, and `Origin.parse` refuses more: a non-decimal port, a
+  non-ASCII domain, a domain with a trailing dot. An endpoint or posted
+  message whose stored origin 0.2.0 refuses no longer decodes. A minor
+  release, so a dependent takes the stricter reading only by moving its
+  range, not on its next `pub upgrade`.
+
 ## 0.3.3
 
 - Depends on `is_shapes` ^0.7.0 (from ^0.6.2). This package takes only
