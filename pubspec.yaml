@@ -3,7 +3,7 @@ description: >-
   An external chat conversation, both ways: what a person said in it and
   what became of that message, and a reply posted back into it (where it
   goes, what it says, the id it was posted under), with their JSON.
-version: 0.3.3
+version: 0.3.4
 repository: https://github.com/intersyntactic/conversation_vocabulary
 
 environment:
@@ -12,7 +12,7 @@ environment:
 dependencies:
   checked_json: ^0.5.0
   is_shapes: ^0.7.0
-  is_web_address_vocabulary: ^0.1.2
+  is_web_address_vocabulary: ^0.2.0
 
 dev_dependencies:
   analyzer: ^14.7.0
