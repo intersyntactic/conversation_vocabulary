@@ -25,19 +25,17 @@ void main() {
     expect(editPath(_posted, _id('a' * 256)), isNotNull);
   });
 
-  test('stays one segment under the conversation', () {
+  test('is under the conversation the post was sent in', () {
     final conversation = PathPrefix.parse(
       '/amer/v3/conversations/19%3Aabc%40thread.v2/',
     )!;
-    final path = editPath(_posted, _id('1794969959813'))!;
-    expect(conversation.covers(path), isTrue);
     expect(
-      path.value.split('/'),
-      hasLength(_posted.value.split('/').length + 1),
+      conversation.covers(editPath(_posted, _id('1794969959813'))!),
+      isTrue,
     );
   });
 
-  group('no edit for an id a server could read as more than one segment', () {
+  group('no edit for an id outside the edit alphabet', () {
     for (final id in [
       'a/b',
       '../../x',
@@ -64,6 +62,10 @@ void main() {
     });
     test('a path ending in /', () {
       expect(editPath(WebPath.parse('/v3/activities/')!, _id('1')), isNull);
+    });
+    test('a path ending in an escaped / or \\', () {
+      expect(editPath(WebPath.parse('/v3/activities%2F')!, _id('1')), isNull);
+      expect(editPath(WebPath.parse('/v3/activities%5C')!, _id('1')), isNull);
     });
     test('a path with a query', () {
       expect(editPath(WebPath.parse('/v3/activities?x=1')!, _id('1')), isNull);

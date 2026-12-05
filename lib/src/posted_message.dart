@@ -119,8 +119,10 @@ final class PostedThroughDriverToAddress extends PostedMessage {
 /// server named [id]: [postedTo], `/`, then [id], as Teams' Bot Connector
 /// takes `PUT .../activities/<id>` after `POST .../activities`.
 ///
-/// Null when [postedTo] is the bare origin, ends in `/` or has a query, or
-/// when [id] isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`. That
+/// Null when [postedTo] is the bare origin, ends in `/` (or `%2F` or `%5C`,
+/// which a server that decodes before routing reads as a separator) or has
+/// a query, or when [id] isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or
+/// `-`. That
 /// alphabet has nothing a server could decode into a separator, a query or
 /// a dot segment, so the edit stays one segment under the path the post
 /// was granted, however the server reads it. An id outside it is kept as
@@ -129,6 +131,8 @@ WebPath? editPath(WebPath postedTo, ServerAssignedMessageId id) {
   final posted = postedTo.value;
   if (posted.isEmpty ||
       posted.endsWith('/') ||
+      posted.endsWith('%2F') ||
+      posted.endsWith('%5C') ||
       posted.contains('?') ||
       !_editableId.hasMatch(id.value)) {
     return null;
