@@ -49,6 +49,15 @@ void main() {
     );
   });
 
+  test('a pin is read by its typed name, and the pins as pairs', () {
+    expect(_slackThread.pinned(_name('channel')), 'C0123ABC');
+    expect(_slackThread.pinned(_name('text')), isNull);
+    expect(_slackThread.pins.toSet(), {
+      (_name('channel'), 'C0123ABC'),
+      (_name('thread_ts'), '1700000000.000100'),
+    });
+  });
+
   test('a conversation pinned only has no reply body', () {
     expect(_whatsAppChat.textField, isNull);
     expect(_whatsAppChat.replyBody(ReplyText.parse('hi')!), isNull);

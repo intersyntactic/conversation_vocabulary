@@ -9,8 +9,11 @@ Deploy together: a module on 0.5.0 writes pinned endpoints with
 `textField`, which an enforcer on an earlier version refuses. Modules on
 0.5.0 and an airlock on 0.5.0 go out in one window, on a new logbook.
 
-- `PinnedBodyFields` holds `mustEqual` and an optional `textField`, the
-  one field a reply's text goes in. Made by `pinning(mustEqual,
+- `PinnedBodyFields` holds its pins and an optional `textField`, the
+  one field a reply's text goes in. The pins are read with
+  `pinned(BodyFieldName)` and `pins`; the `mustEqual` map is no longer
+  public, since a `String` lookup on it compiled and answered null, and a
+  spread of it into JSON compiled and threw. Made by `pinning(mustEqual,
   textField:)`, or `pinningOnly(mustEqual)` for a conversation this
   version can't send to (WhatsApp's, whose text goes in the nested
   `text.body`). `replyBody(text)` builds the only

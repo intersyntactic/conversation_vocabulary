@@ -140,13 +140,17 @@ final class RepliesThroughDriverToAddress extends ReplyEndpoint {
   String toString() => 'RepliesThroughDriverToAddress($address)';
 }
 
-/// The body fields that put a reply in its conversation, [mustEqual], each
+/// The body fields that put a reply in its conversation, its [pins], each
 /// with the exact string it holds, such as Slack's
 /// `{"channel": "C0123ABC", "thread_ts": "1700000000.000100"}`; and
 /// [textField], the one field a reply's text goes in, when this version
 /// can send to the conversation at all.
+///
+/// The pins are read by [pinned] or [pins], never as a map: a map takes a
+/// `String` key and answers null, and spreads into JSON with keys that
+/// aren't strings, and neither fails until it runs.
 final class PinnedBodyFields {
-  const PinnedBodyFields._(this.mustEqual, this.textField);
+  const PinnedBodyFields._(this._pins, this.textField);
 
   /// A conversation a reply can be sent to: [mustEqual], with the text in
   /// [textField]. Null when [mustEqual] is empty or pins [textField].
@@ -167,42 +171,43 @@ final class PinnedBodyFields {
       ? null
       : PinnedBodyFields._(Map.unmodifiable(mustEqual), null);
 
-  /// Each field's name and the string it holds.
-  final Map<BodyFieldName, String> mustEqual;
+  final Map<BodyFieldName, String> _pins;
+
+  /// The string [name] is pinned to; null when it isn't pinned.
+  String? pinned(BodyFieldName name) => _pins[name];
+
+  /// Each pinned field's name and the string it holds.
+  Iterable<(BodyFieldName, String)> get pins =>
+      _pins.entries.map((e) => (e.key, e.value));
 
   /// The field a reply's text goes in; null when no reply can be sent.
   final BodyFieldName? textField;
 
-  /// The body of a reply carrying [text]: every field of [mustEqual] and
-  /// [text] under [textField], and nothing else. Null when there is no
+  /// The body of a reply carrying [text]: every pinned field and [text]
+  /// under [textField], and nothing else. Null when there is no
   /// [textField].
   JsonObject? replyBody(ReplyText text) => switch (textField) {
     final field? => JsonObject.of({..._pinsAsJson, field.value: text.value}),
     null => null,
   };
 
-  /// [mustEqual] as the JSON both a reply's body and the logbook carry.
+  /// The pins as the JSON both a reply's body and the logbook carry.
   Map<String, String> get _pinsAsJson => {
-    for (final MapEntry(:key, :value) in mustEqual.entries) key.value: value,
+    for (final (name, value) in pins) name.value: value,
   };
 
   @override
   bool operator ==(Object other) =>
       other is PinnedBodyFields &&
       other.textField == textField &&
-      other.mustEqual.length == mustEqual.length &&
-      mustEqual.entries.every((e) => other.mustEqual[e.key] == e.value);
+      other._pins.length == _pins.length &&
+      pins.every((p) => other.pinned(p.$1) == p.$2);
 
   @override
-  int get hashCode => Object.hash(
-    Object.hashAllUnordered(
-      mustEqual.entries.map((e) => Object.hash(e.key, e.value)),
-    ),
-    textField,
-  );
+  int get hashCode => Object.hash(Object.hashAllUnordered(pins), textField);
 
   @override
-  String toString() => 'PinnedBodyFields($mustEqual, text: $textField)';
+  String toString() => 'PinnedBodyFields($_pins, text: $textField)';
 }
 
 /// [endpoint] as JSON:

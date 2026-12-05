@@ -68,6 +68,9 @@ top-level shapes, for a check that no two packages' shapes collide.
         WhatsApp's text goes in the nested `text.body`. `replyBody(text)`
         is the only body a reply is sent with: the pins and the text under
         `textField`, nothing else, or null for a conversation pinned only.
+        A pin is read with `pinned(name)`, and all of them as `pins`, pairs
+        of name and string; the map itself is private, so a `String` key
+        or a spread into JSON doesn't compile.
       - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or
         `_`.
   - `RepliesThroughDriverToAddress`: an `AddressInExternalSystem` that a
