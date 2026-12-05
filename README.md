@@ -126,7 +126,7 @@ posted name their case the same way:
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed
-under that version, and a breaking upgrade starts a new logbook. That, not
-this reader, is what keeps an earlier entry out: a pinned endpoint 0.4.0
-wrote with nothing to keep absent is `{"mustEqual": {…}}`, which this
-version reads as a conversation pinned only.
+under that version, and a breaking upgrade starts a new logbook. No form
+an earlier version wrote matches one this version writes: `textField` is
+always written, null for a conversation pinned only, so 0.4.0's
+`{"mustEqual": {…}}` is refused rather than read as one.

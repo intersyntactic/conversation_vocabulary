@@ -26,13 +26,13 @@ and every form is read only as this version writes it.
 - `ServerAssignedMessageId` is 1 to 256 printable ASCII characters with no
   space. It used to admit control characters, text direction overrides
   and any length.
-- The pinned fields' JSON is `{"mustEqual": {…}, "textField": <name>?}`.
-  `onlyOtherFields`, `mustBeAbsent` and the `in-slack-conversation` case
-  are refused. An earlier pinned form with nothing to keep absent,
-  `{"mustEqual": {…}}`, reads as a conversation pinned only, so it is the
-  logbook, not this reader, that keeps earlier entries out: an entry
-  records the code that wrote it, an earlier logbook is replayed under its
-  own version, and the upgrade starts a new one.
+- The pinned fields' JSON is `{"mustEqual": {…}, "textField": <name> or
+  null}`, with `textField` always written, so no earlier form matches it.
+  `onlyOtherFields`, `mustBeAbsent`, a pinned object with no `textField`
+  and the `in-slack-conversation` case are refused, along with every
+  earlier form: a logbook entry records the code that wrote it, so an
+  earlier logbook is replayed under its own version, and the upgrade
+  starts a new one.
 - `UserSaid` and `Quote` read their ids with `checked_json`'s `parsed`,
   with the same refusals as before.
 

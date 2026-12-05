@@ -235,12 +235,13 @@ JsonObject encodeReplyEndpoint(ReplyEndpoint endpoint) =>
 
 /// [pinned] as JSON:
 ///
-///     {"mustEqual": {<name>: <string>, ...}, "textField": <name>}
+///     {"mustEqual": {<name>: <string>, ...}, "textField": <name> or null}
 ///
-/// with `textField` left out when there is none.
+/// `textField` is always written, null when there is none, so this form
+/// never matches one only earlier versions wrote.
 JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
   'mustEqual': JsonObject.of(pinned._pinsAsJson),
-  'textField': ?pinned.textField?.value,
+  'textField': pinned.textField?.value,
 });
 
 /// [json] read back as the endpoint [encodeReplyEndpoint] wrote. A
@@ -274,8 +275,8 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
 
 /// [json] read back as the fields [encodePinnedBodyFields] wrote. A
 /// [FormatException] naming [field] for anything else, including a name
-/// outside [BodyFieldName]'s alphabet, an empty `mustEqual`, or a
-/// `textField` that is also pinned.
+/// outside [BodyFieldName]'s alphabet, an empty `mustEqual`, no `textField`
+/// key, or a `textField` that is also pinned.
 PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
   final object = StrictObjectReader.of(json, field);
   object.allowOnly(const {'mustEqual', 'textField'});
@@ -294,11 +295,16 @@ PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
         _ => equal.refuse(RefusalReason.holdsAValueNotAString),
       },
   };
-  final textField = object.parsedIfPresent(
-    'textField',
-    BodyFieldName.parse,
-    RefusalReason.notABodyFieldName,
-  );
+  if (!object.has('textField')) {
+    object.refuse(RefusalReason.noTextFieldKey);
+  }
+  final textField = object.raw('textField') == null
+      ? null
+      : object.parsed(
+          'textField',
+          BodyFieldName.parse,
+          RefusalReason.notABodyFieldName,
+        );
   final pinned = switch (textField) {
     final text? => PinnedBodyFields.pinning(mustEqual, textField: text),
     null => PinnedBodyFields.pinningOnly(mustEqual),

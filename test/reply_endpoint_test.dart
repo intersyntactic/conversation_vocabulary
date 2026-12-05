@@ -1,8 +1,8 @@
 // Where replies go is read back exactly as written, and strictly: the
 // airlock grants a trajectory's replies to it, so nothing about it may be
-// guessed. Forms only earlier versions wrote are refused; one with nothing
-// to keep absent reads as pinned only, and the logbook, which replays
-// each entry under the version that wrote it, keeps it out.
+// guessed. Forms only earlier versions wrote are refused, including a
+// pinned form with no `textField` key, which 0.4.0 wrote meaning
+// something this version doesn't.
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
@@ -66,7 +66,9 @@ void main() {
     );
     expect(
       jsonEncode(encodeReplyEndpoint(_pinnedOnly)),
-      endsWith('"pinned":{"mustEqual":{"channel":"C0123ABC"}}}'),
+      endsWith(
+        '"pinned":{"mustEqual":{"channel":"C0123ABC"},"textField":null}}',
+      ),
     );
     expect(
       jsonEncode(encodeReplyEndpoint(_teams)),
@@ -85,6 +87,9 @@ void main() {
         'channel': 'C0123ABC',
       },
       for (final old in <Object?>[
+        {
+          'mustEqual': {'channel': 'C1'},
+        },
         {
           'mustEqual': {'channel': 'C1'},
           'onlyOtherFields': ['text'],
@@ -151,10 +156,6 @@ void main() {
         {
           'mustEqual': {'channel': 'C1'},
           'textField': 'te xt',
-        },
-        {
-          'mustEqual': {'channel': 'C1'},
-          'textField': null,
         },
         {
           'mustEqual': {'channel': 'C1'},
