@@ -5,6 +5,10 @@
 Breaking. A reply to a pinned-body endpoint is built from its text alone,
 and every form is read only as this version writes it.
 
+Deploy together: a module on 0.5.0 writes pinned endpoints with
+`textField`, which an enforcer on an earlier version refuses. Modules on
+0.5.0 and an airlock on 0.5.0 go out in one window, on a new logbook.
+
 - `PinnedBodyFields` holds `mustEqual` and an optional `textField`, the
   one field a reply's text goes in. Made by `pinning(mustEqual,
   textField:)`, or `pinningOnly(mustEqual)` for a conversation this
