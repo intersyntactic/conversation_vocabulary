@@ -5,9 +5,10 @@
 - `editPath(postedTo, id)`: the path that edits a posted message, the
   path the post was sent to plus `/` and the server's id. Null when the
   id isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`, or the
-  posted path is the bare origin, ends in `/`, has a query, or holds an
-  escaped `/`, `\`, `?` or `#`, which a server that decodes before
-  routing reads as structure. An id
+  posted path is the bare origin, ends in `/`, has a query, or has a
+  segment that, percent-decoded, holds `/`, `\`, `?` or `#` or is a dot
+  segment, which a server that decodes before routing reads as
+  structure. An id
   outside that alphabet is still recorded as `ServerAssignedMessageId`
   but can't be edited: nothing in the alphabet decodes into a separator,
   query or dot segment at any server, so the edit stays one segment

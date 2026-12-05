@@ -119,28 +119,43 @@ final class PostedThroughDriverToAddress extends PostedMessage {
 /// server named [id]: [postedTo], `/`, then [id], as Teams' Bot Connector
 /// takes `PUT .../activities/<id>` after `POST .../activities`.
 ///
-/// Null when [postedTo] is the bare origin, ends in `/`, has a query, or
-/// holds an escaped `/`, `\`, `?` or `#` (`%2F`, `%5C`, `%3F`, `%23`; a
-/// [WebPath] spells escapes in uppercase only), which a server that decodes
-/// before routing reads as a separator, a query or a fragment, moving the
-/// appended id off the end of the path. Null too when [id] isn't 1 to 256
-/// of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`: that alphabet has nothing a
-/// server could decode into structure, so the edit is one segment under
-/// the path the post was granted, however the server reads it. An id
-/// outside it is kept as posted but can't be edited.
+/// Null when [postedTo] is the bare origin, ends in `/` or has a query, or
+/// when one of its segments, percent-decoded, holds `/`, `\`, `?` or `#` or
+/// is `.` or `..`: a server that decodes before routing reads those as
+/// structure, moving the appended id off the end of the path. Null too when
+/// [id] isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`: that
+/// alphabet has nothing a server could decode into structure, so the edit
+/// is one segment under the path the post was granted, however the server
+/// reads it. An id outside it is kept as posted but can't be edited.
 WebPath? editPath(WebPath postedTo, ServerAssignedMessageId id) {
   final posted = postedTo.value;
   if (posted.isEmpty ||
       posted.endsWith('/') ||
       posted.contains('?') ||
-      posted.contains(_escapedStructure) ||
+      _someSegmentDecodesToStructure(posted) ||
       !_editableId.hasMatch(id.value)) {
     return null;
   }
   return WebPath.parse('$posted/${id.value}');
 }
 
-final _escapedStructure = RegExp('%(2F|5C|3F|23)');
+/// Whether a segment of [path], once a server percent-decodes it, holds a
+/// separator, query or fragment mark or is a dot segment.
+bool _someSegmentDecodesToStructure(String path) {
+  for (final segment in path.substring(1).split('/')) {
+    final String decoded;
+    try {
+      decoded = Uri.decodeComponent(segment);
+    } on FormatException {
+      return true;
+    }
+    if (_structure.hasMatch(decoded)) return true;
+  }
+  return false;
+}
+
+// A separator, query or fragment mark anywhere, or a whole dot segment.
+final _structure = RegExp(r'[/\\?#]|^\.{1,2}$');
 
 final _editableId = RegExp(r'^[A-Za-z0-9_-]{1,256}$');
 

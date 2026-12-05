@@ -115,8 +115,9 @@ top-level shapes, for a check that no two packages' shapes collide.
   path the post was sent to plus `/` and its `ServerAssignedMessageId`.
   Null when the id isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or
   `-`, or when the posted path is the bare origin, ends in `/`, has a
-  query, or holds an escaped `/`, `\`, `?` or `#` (`%2F`, `%5C`, `%3F`,
-  `%23`), so the edit is one segment under the post's path at any server.
+  query, or has a segment that, percent-decoded, holds `/`, `\`, `?` or
+  `#` or is `.` or `..`, so the edit is one segment under the post's path
+  at any server.
 
 `package:is_conversation_vocabulary/reply_endpoint.dart` exports
 `ReplyEndpoint`, `SendToAddress` and their JSON alone, for code that must
