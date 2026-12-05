@@ -111,6 +111,10 @@ top-level shapes, for a check that no two packages' shapes collide.
 - `ServerAssignedMessageId` (1 to 256 printable ASCII characters, no
   space) and `SourceMessageId` (non-empty, no whitespace) are made only by
   `parse`, which returns null for anything else.
+- `editPath(postedTo, id)`: the path that edits a posted message, the
+  path the post was sent to plus `/` and its `ServerAssignedMessageId`.
+  Null unless the id is 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or
+  `-`, so the edit is one segment under the post's path at any server.
 
 `package:is_conversation_vocabulary/reply_endpoint.dart` exports
 `ReplyEndpoint`, `SendToAddress` and their JSON alone, for code that must

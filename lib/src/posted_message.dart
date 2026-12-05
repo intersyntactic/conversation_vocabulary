@@ -6,7 +6,7 @@ library;
 
 import 'package:checked_json/checked_json.dart' show JsonObject;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, decodeAddressPrefix, encodeAddressPrefix;
+    show AddressPrefix, WebPath, decodeAddressPrefix, encodeAddressPrefix;
 
 import 'address_in_external_system.dart';
 import 'pinned_endpoint_fields.dart';
@@ -114,6 +114,29 @@ final class PostedThroughDriverToAddress extends PostedMessage {
   @override
   String toString() => 'PostedThroughDriverToAddress($address, $id)';
 }
+
+/// The path that edits the message a post to [postedTo] created, which the
+/// server named [id]: [postedTo], `/`, then [id], as Teams' Bot Connector
+/// takes `PUT .../activities/<id>` after `POST .../activities`.
+///
+/// Null when [postedTo] is the bare origin, ends in `/` or has a query, or
+/// when [id] isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`. That
+/// alphabet has nothing a server could decode into a separator, a query or
+/// a dot segment, so the edit stays one segment under the path the post
+/// was granted, however the server reads it. An id outside it is kept as
+/// posted but can't be edited.
+WebPath? editPath(WebPath postedTo, ServerAssignedMessageId id) {
+  final posted = postedTo.value;
+  if (posted.isEmpty ||
+      posted.endsWith('/') ||
+      posted.contains('?') ||
+      !_editableId.hasMatch(id.value)) {
+    return null;
+  }
+  return WebPath.parse('$posted/${id.value}');
+}
+
+final _editableId = RegExp(r'^[A-Za-z0-9_-]{1,256}$');
 
 /// The id a server gave a message posted to it, such as the `id` in Teams'
 /// Bot Connector's `{"id": "..."}` response. Its form is not documented as
