@@ -63,9 +63,26 @@ void main() {
     test('a path ending in /', () {
       expect(editPath(WebPath.parse('/v3/activities/')!, _id('1')), isNull);
     });
-    test('a path ending in an escaped / or \\', () {
-      expect(editPath(WebPath.parse('/v3/activities%2F')!, _id('1')), isNull);
-      expect(editPath(WebPath.parse('/v3/activities%5C')!, _id('1')), isNull);
+    // A server that decodes before routing reads these as structure, so the
+    // appended id would land after a separator, in a query or in a fragment.
+    for (final posted in [
+      '/v3/activities%2F',
+      '/v3/activities%5C',
+      '/v3/activities%3F',
+      '/v3/activities%23',
+      '/v3/a%2Fb/activities',
+      '/v3/a%3Fb/activities',
+      '/v3/a%23b/activities',
+    ]) {
+      test(
+        'a path holding an escaped separator, query or fragment: $posted',
+        () {
+          expect(editPath(WebPath.parse(posted)!, _id('1')), isNull);
+        },
+      );
+    }
+    test('a path holding other escapes, such as a Teams conversation id', () {
+      expect(editPath(_posted, _id('1')), isNotNull);
     });
     test('a path with a query', () {
       expect(editPath(WebPath.parse('/v3/activities?x=1')!, _id('1')), isNull);
