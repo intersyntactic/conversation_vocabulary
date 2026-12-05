@@ -60,15 +60,16 @@ top-level shapes, for a check that no two packages' shapes collide.
       `PinnedBodyFields` that name the conversation in a reply's JSON body,
       as Slack's `chat.postMessage` takes replies. No writer authors a
       request to one: the enforcer builds each from the reply's text alone.
-  - `PinnedBodyFields`: the fields that put a reply in its conversation,
-    `mustEqual` (each `BodyFieldName` with the exact string it holds), and
-    the `textField` a reply's text goes in. `pinning(mustEqual,
-    textField:)` makes one a reply can be sent to; `pinningOnly(mustEqual)`
-    one this version can't send to, as WhatsApp's body takes more than one
-    text field. `replyBody(text)` is the only body a reply is sent with:
-    the pins and the text under `textField`, nothing else, or null for a
-    conversation pinned only.
-  - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or `_`.
+      - `PinnedBodyFields`: the fields that put a reply in its
+        conversation, `mustEqual` (each `BodyFieldName` with the exact
+        string it holds), and the `textField` a reply's text goes in.
+        `pinning(mustEqual, textField:)` makes one a reply can be sent to;
+        `pinningOnly(mustEqual)` one this version can't send to, as
+        WhatsApp's text goes in the nested `text.body`. `replyBody(text)`
+        is the only body a reply is sent with: the pins and the text under
+        `textField`, nothing else, or null for a conversation pinned only.
+      - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or
+        `_`.
   - `RepliesThroughDriverToAddress`: an `AddressInExternalSystem` that a
     driver sends the reply to over its service's own protocol, as a
     WhatsApp linked device does. No web request is made. The reply's
@@ -125,4 +126,7 @@ posted name their case the same way:
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed
-under that version, and a breaking upgrade starts a new logbook.
+under that version, and a breaking upgrade starts a new logbook. That, not
+this reader, is what keeps an earlier entry out: a pinned endpoint 0.4.0
+wrote with nothing to keep absent is `{"mustEqual": {…}}`, which this
+version reads as a conversation pinned only.

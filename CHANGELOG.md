@@ -8,7 +8,8 @@ and every form is read only as this version writes it.
 - `PinnedBodyFields` holds `mustEqual` and an optional `textField`, the
   one field a reply's text goes in. Made by `pinning(mustEqual,
   textField:)`, or `pinningOnly(mustEqual)` for a conversation this
-  version can't send to (WhatsApp's). `replyBody(text)` builds the only
+  version can't send to (WhatsApp's, whose text goes in the nested
+  `text.body`). `replyBody(text)` builds the only
   body a reply is sent with: the pins and the text, nothing else. `of`,
   `allowingOnly`, `others`, `OtherBodyFields`, `AnyOtherFieldsExcept` and
   `OnlyTheseOtherFields` are removed.
@@ -27,9 +28,11 @@ and every form is read only as this version writes it.
   and any length.
 - The pinned fields' JSON is `{"mustEqual": {…}, "textField": <name>?}`.
   `onlyOtherFields`, `mustBeAbsent` and the `in-slack-conversation` case
-  are refused, along with every earlier form: a logbook entry records the
-  code that wrote it, so an earlier logbook is replayed under its own
-  version, and the upgrade starts a new one.
+  are refused. An earlier pinned form with nothing to keep absent,
+  `{"mustEqual": {…}}`, reads as a conversation pinned only, so it is the
+  logbook, not this reader, that keeps earlier entries out: an entry
+  records the code that wrote it, an earlier logbook is replayed under its
+  own version, and the upgrade starts a new one.
 - `UserSaid` and `Quote` read their ids with `checked_json`'s `parsed`,
   with the same refusals as before.
 

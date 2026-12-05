@@ -1,7 +1,8 @@
 // Where replies go is read back exactly as written, and strictly: the
 // airlock grants a trajectory's replies to it, so nothing about it may be
-// guessed. Forms written before 0.4.0 are refused: a logbook is replayed
-// under the versions that wrote it.
+// guessed. Forms only earlier versions wrote are refused; one with nothing
+// to keep absent reads as pinned only, and the logbook, which replays
+// each entry under the version that wrote it, keeps it out.
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
@@ -75,7 +76,7 @@ void main() {
     );
   });
 
-  test('a form written before 0.4.0 is refused', () {
+  test('a form only versions before 0.5.0 wrote is refused', () {
     final pinned = encodeReplyEndpoint(_thread);
     for (final json in <Object?>[
       {

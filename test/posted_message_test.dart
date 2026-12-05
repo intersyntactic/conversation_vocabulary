@@ -1,6 +1,6 @@
 // What a reply posted is read back exactly as written, and strictly: the
 // logbook records it as what was posted, so nothing about it may be
-// guessed. Forms written before 0.4.0 are refused.
+// guessed. Forms only versions before 0.5.0 wrote are refused.
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';

@@ -158,9 +158,10 @@ final class PinnedBodyFields {
       : PinnedBodyFields._(Map.unmodifiable(mustEqual), textField);
 
   /// A conversation named by [mustEqual] that this version can't send a
-  /// reply to, since its body takes more than one text field, as
-  /// WhatsApp's does. It reads, records and compares like any other. Null
-  /// when [mustEqual] is empty.
+  /// reply to, since its text goes in a nested field, as WhatsApp's
+  /// `text.body` does, and a [BodyFieldName] names only a top-level one.
+  /// It reads, records and compares like any other. Null when [mustEqual]
+  /// is empty.
   static PinnedBodyFields? pinningOnly(Map<BodyFieldName, String> mustEqual) =>
       mustEqual.isEmpty
       ? null
@@ -176,11 +177,13 @@ final class PinnedBodyFields {
   /// [text] under [textField], and nothing else. Null when there is no
   /// [textField].
   JsonObject? replyBody(ReplyText text) => switch (textField) {
-    final field? => JsonObject.of({
-      for (final MapEntry(:key, :value) in mustEqual.entries) key.value: value,
-      field.value: text.value,
-    }),
+    final field? => JsonObject.of({..._pinsAsJson, field.value: text.value}),
     null => null,
+  };
+
+  /// [mustEqual] as the JSON both a reply's body and the logbook carry.
+  Map<String, String> get _pinsAsJson => {
+    for (final MapEntry(:key, :value) in mustEqual.entries) key.value: value,
   };
 
   @override
@@ -236,10 +239,7 @@ JsonObject encodeReplyEndpoint(ReplyEndpoint endpoint) =>
 ///
 /// with `textField` left out when there is none.
 JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
-  'mustEqual': JsonObject.of({
-    for (final MapEntry(:key, :value) in pinned.mustEqual.entries)
-      key.value: value,
-  }),
+  'mustEqual': JsonObject.of(pinned._pinsAsJson),
   'textField': ?pinned.textField?.value,
 });
 
