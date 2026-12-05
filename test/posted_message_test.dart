@@ -1,6 +1,6 @@
 // What a reply posted is read back exactly as written, and strictly: the
 // logbook records it as what was posted, so nothing about it may be
-// guessed. A logbook from before 0.2.0 still reads.
+// guessed. Forms only versions before 0.5.0 wrote are refused.
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
@@ -18,7 +18,9 @@ final _teamsEndpoint = RepliesUnderWebAddress(
 final _slackEndpoint = RepliesWithPinnedBodyFields.at(
   origin: Origin.parse('https://slack.com')!,
   path: WebPath.parse('/api/chat.postMessage')!,
-  pinned: PinnedBodyFields.of({'channel': 'C0123ABC'})!,
+  pinned: PinnedBodyFields.pinning({
+    BodyFieldName.parse('channel')!: 'C0123ABC',
+  }, textField: BodyFieldName.parse('text')!)!,
 )!;
 
 final _teams = PostedUnderWebAddress.answering(
@@ -36,7 +38,7 @@ void main() {
     'a posted message is in the conversation of the endpoint it answers',
     () {
       expect(_teams.prefix, _teamsEndpoint.prefix);
-      expect(_slack.pinned, _slackEndpoint.pinned);
+      expect(_slack.endpoint, _slackEndpoint);
     },
   );
 
@@ -50,8 +52,9 @@ void main() {
   test('each case is written as its fields, named as its endpoint is', () {
     expect(
       jsonEncode(encodePostedMessage(_slack)),
-      '{"case":"with-pinned-body-fields",'
-      '"pinned":{"mustEqual":{"channel":"C0123ABC"}},'
+      '{"case":"with-pinned-body-fields","origin":"https://slack.com",'
+      '"path":"/api/chat.postMessage",'
+      '"pinned":{"mustEqual":{"channel":"C0123ABC"},"textField":"text"},'
       '"id":"1700000000.000200"}',
     );
     expect(
@@ -63,28 +66,25 @@ void main() {
     );
   });
 
-  test('a Slack message as a logbook before 0.2.0 wrote it reads as the '
-      'pinned message it meant', () {
+  test('two numbers posting to one chat are told apart by their path', () {
+    final other = PostedWithPinnedBodyFields.answering(
+      RepliesWithPinnedBodyFields.at(
+        origin: _slackEndpoint.origin,
+        path: WebPath.parse('/api/other.postMessage')!,
+        pinned: _slackEndpoint.pinned,
+      )!,
+      _slack.id,
+    );
+    expect(other, isNot(_slack));
     expect(
-      decodePostedMessage(
-        jsonDecode(
-          '{"case":"in-slack-conversation","channel":"C0123ABC",'
-          '"timestamp":"1700000000.000200"}',
-        ),
-        'posted',
-      ),
-      _slack,
+      jsonEncode(encodePostedMessage(other)),
+      isNot(jsonEncode(encodePostedMessage(_slack))),
     );
   });
 
   test('anything else is refused, naming the field', () {
     final slack = encodePostedMessage(_slack);
     final teams = encodePostedMessage(_teams);
-    final oldSlack = {
-      'case': 'in-slack-conversation',
-      'channel': 'C0123ABC',
-      'timestamp': '1700000000.000200',
-    };
     for (final json in <Object?>[
       null,
       'C0123ABC',
@@ -97,11 +97,22 @@ void main() {
       slack.withFields({'id': ''}),
       slack.withFields({'id': 'has space'}),
       slack.withFields({'pinned': <String, Object?>{}}),
-      slack.withFields({'origin': 'https://slack.com'}),
-      {...oldSlack, 'channel': 'general'},
-      {...oldSlack, 'timestamp': 'yesterday'},
-      {...oldSlack, 'thread': '1700000000.000100'},
-      {...oldSlack}..remove('timestamp'),
+      slack.without({'origin'}),
+      slack.without({'path'}),
+      slack.withFields({'path': '/api/chat.postMessage?channel=C9'}),
+      slack.withFields({'extra': 1}),
+      {
+        'case': 'in-slack-conversation',
+        'channel': 'C0123ABC',
+        'timestamp': '1700000000.000200',
+      },
+      {
+        'case': 'with-pinned-body-fields',
+        'pinned': {
+          'mustEqual': {'channel': 'C0123ABC'},
+        },
+        'id': '1700000000.000200',
+      },
       teams.without({'id'}),
       teams.without({'addressPrefix'}),
       teams.withFields({'id': ''}),
@@ -124,11 +135,31 @@ void main() {
     }
   });
 
-  test('a server-assigned id is any non-empty string with no whitespace', () {
-    for (final s in ['1', '1:1aBcD2eFgH', 'f:abc-123_x/y=', 'wamid.HBg=']) {
+  test('a server-assigned id is 1 to 256 printable ASCII, no space', () {
+    for (final s in [
+      '1',
+      '1:1aBcD2eFgH',
+      'f:abc-123_x/y=',
+      'wamid.HBgLMTY1MDUwNzY1MjAVAgARGBI5QTNDQTVCM0Q0Q0Q2RTY3RTcA',
+      '1700000000.000200',
+      '~' * 256,
+    ]) {
       expect(ServerAssignedMessageId.parse(s)?.value, s, reason: s);
     }
-    for (final s in ['', ' ', 'a b', 'ab\n', '\tab', 'a\u{a0}b']) {
+    for (final s in [
+      '',
+      ' ',
+      'a b',
+      'ab\n',
+      '\tab',
+      'a\u{a0}b',
+      'a\x1b[31mb',
+      'a\x00b',
+      'a\x7fb',
+      'a\u{202e}b',
+      'é',
+      '~' * 257,
+    ]) {
       expect(ServerAssignedMessageId.parse(s), isNull, reason: s);
     }
   });

@@ -60,12 +60,12 @@ final class UserSaid {
       refused(shapeName, RefusalReason.keyNotExpected);
     }
     return UserSaid(
-      author:
-          ActorId.parse(json.string('author')) ??
-          (throw JsonFieldException('author', 'an actor id')),
-      source:
-          SourceMessageId.parse(json.string('source')) ??
-          (throw JsonFieldException('source', 'a source message id')),
+      author: json.parsed('author', ActorId.parse, 'an actor id'),
+      source: json.parsed(
+        'source',
+        SourceMessageId.parse,
+        'a source message id',
+      ),
       text: json.string('text'),
       quotes: json.has('quotes') ? Quote.fromJson(json.object('quotes')) : null,
     );

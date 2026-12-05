@@ -89,7 +89,11 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     (j) => decodePostedMessage(j, 'posted'),
   ),
   'pinned fields': (
-    encodePinnedBodyFields(PinnedBodyFields.of({'channel': 'C1'})!),
+    encodePinnedBodyFields(
+      PinnedBodyFields.pinning({
+        BodyFieldName.parse('channel')!: 'C1',
+      }, textField: BodyFieldName.parse('text')!)!,
+    ),
     (j) => decodePinnedBodyFields(j, 'pinned'),
   ),
   'reply content': (
@@ -148,9 +152,17 @@ void main() {
     'a field to equal that is not a string': () => decodePinnedBodyFields({
       'mustEqual': {_secret: 1},
     }, 'pinned'),
-    'names out of order': () => decodePinnedBodyFields({
+    'a field to equal whose name is not a body field name': () =>
+        decodePinnedBodyFields({
+          'mustEqual': {'$_secret.x': 'a'},
+        }, 'pinned'),
+    'a text field that is not a body field name': () => decodePinnedBodyFields({
       ..._pinned,
-      'mustBeAbsent': ['${_secret}b', '${_secret}a'],
+      'textField': '$_secret x',
+    }, 'pinned'),
+    'a text field that is also pinned': () => decodePinnedBodyFields({
+      'mustEqual': {_secret: 'a'},
+      'textField': _secret,
     }, 'pinned'),
     'an address to send to': () => decodeSendToAddress({
       'address': _secret,

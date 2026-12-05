@@ -56,7 +56,9 @@ void main() {
     expect(reached.files, {
       'reply_endpoint.dart',
       'src/address_in_external_system.dart',
+      'src/body_field_name.dart',
       'src/granted_reply_key.dart',
+      'src/pinned_endpoint_fields.dart',
       'src/refused.dart',
       'src/reply_endpoint.dart',
       'src/reply_endpoint_case.dart',
