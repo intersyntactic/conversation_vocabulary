@@ -2,8 +2,8 @@
 library;
 
 /// A message's id in its source's own terms: a Teams activity id, a Slack
-/// `ts`. Opaque here: this package can't say what either source's ids look
-/// like, only that a message carries one rather than a bare [String].
+/// `ts`. This package doesn't read its parts, only that it is printable
+/// ASCII of a bounded length (see [parse]) rather than a bare [String].
 ///
 /// A module that must tell Teams' ids from Slack's wraps this on its own
 /// side.

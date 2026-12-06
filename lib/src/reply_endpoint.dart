@@ -67,8 +67,8 @@ final class RepliesUnderWebAddress extends WebReplyEndpoint {
 /// Replies go to exactly [path] on [origin], as a JSON body of [pinned]'s
 /// fields and the reply's text, as services that take every reply at one
 /// address and name the conversation in the body do: Slack's
-/// `chat.postMessage` pins `channel` and `thread_ts`, WhatsApp's
-/// `/<version>/<number id>/messages` pins `recipient_type` and `to`.
+/// `chat.postMessage` pins `channel` and `thread_ts`. A service whose text
+/// goes in a nested field has none (see [PinnedBodyFields]).
 ///
 /// No writer authors a request to one: the enforcer builds each from the
 /// reply's text alone, with [PinnedBodyFields.replyBody], so the body can
