@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+Breaking. Every pinned-body reply endpoint can be sent to, and a source
+message id is printable ASCII.
+
+Deploy together: modules and the airlock on 0.6.0 go out in one window,
+on a new logbook.
+
+- `PinnedBodyFields.pinningOnly` is removed. `textField` is a
+  `BodyFieldName`, never null, and `replyBody(text)` returns a
+  `JsonObject`, never null, so a reply granted to a pinned endpoint can
+  always be built. A conversation whose text goes in a nested field, as
+  WhatsApp Cloud's `text.body` does, has no reply endpoint: its module
+  emits none. A pinned form with `"textField": null`, which 0.5.x wrote
+  for a conversation pinned only, is refused.
+- `SourceMessageId.parse` takes 1 to 512 printable ASCII characters other
+  than space, where it took any text without whitespace. A control
+  character, a bidirectional override or an escape sequence no longer gets
+  in, and `toString` can't print one. A module that builds its id with
+  `parse(...)!` from parts it checks only for whitespace must check them
+  against this alphabet and length too.
+
 ## 0.5.1
 
 - `editPath(postedTo, id)`: the path that edits a posted message, the
