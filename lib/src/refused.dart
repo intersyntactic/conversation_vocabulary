@@ -22,7 +22,7 @@ enum RefusalReason {
   notOneOrMoreReplyTexts('not a list of one or more reply texts'),
   holdsAValueNotAString('holds a value that is not a string'),
   notABodyFieldName('holds a name that is not a body field name'),
-  noTextFieldKey('has no `textField`, which is a name or null'),
+  noTextField('absent, or not a body field name'),
   noValidPinnedFields(
     'no fields to equal, or a text field that is also pinned',
   );

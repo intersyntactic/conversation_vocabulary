@@ -63,11 +63,11 @@ top-level shapes, for a check that no two packages' shapes collide.
       - `PinnedBodyFields`: the fields that put a reply in its
         conversation, `mustEqual` (each `BodyFieldName` with the exact
         string it holds), and the `textField` a reply's text goes in.
-        `pinning(mustEqual, textField:)` makes one a reply can be sent to;
-        `pinningOnly(mustEqual)` one this version can't send to, as
-        WhatsApp's text goes in the nested `text.body`. `replyBody(text)`
-        is the only body a reply is sent with: the pins and the text under
-        `textField`, nothing else, or null for a conversation pinned only.
+        Made by `pinning(mustEqual, textField:)`. `replyBody(text)` is the
+        only body a reply is sent with: the pins and the text under
+        `textField`, nothing else. A conversation whose text goes in a
+        nested field, as WhatsApp Cloud's `text.body` does, has no reply
+        endpoint: its module emits none.
         A pin is read with `pinned(name)`, and all of them as `pins`, pairs
         of name and string; the map itself is private, so a `String` key
         or a spread into JSON doesn't compile.
@@ -136,9 +136,4 @@ posted name their case the same way:
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed
-under that version, and a breaking upgrade starts a new logbook. Only the
-pinned forms changed in 0.5.0, and no pinned form an earlier version
-wrote matches one this version writes: `textField` is always written,
-null for a conversation pinned only, so 0.4.0's `{"mustEqual": {…}}` is
-refused rather than read as one. The other cases' forms are unchanged
-and still read.
+under that version, and a breaking upgrade starts a new logbook.
