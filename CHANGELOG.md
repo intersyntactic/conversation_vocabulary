@@ -21,6 +21,8 @@ on a new logbook.
   in, and `toString` can't print one. A module that builds its id with
   `parse(...)!` from parts it checks only for whitespace must check them
   against this alphabet and length too.
+- `PinnedBodyFields.toString` prints the pinned names and the text field,
+  never a pin's value, since a value is any string.
 
 ## 0.5.1
 

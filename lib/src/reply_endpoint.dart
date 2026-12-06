@@ -68,7 +68,7 @@ final class RepliesUnderWebAddress extends WebReplyEndpoint {
 /// fields and the reply's text, as services that take every reply at one
 /// address and name the conversation in the body do: Slack's
 /// `chat.postMessage` pins `channel` and `thread_ts`. A service whose text
-/// goes in a nested field has none (see [PinnedBodyFields]).
+/// goes in a nested field gets no endpoint (see [PinnedBodyFields]).
 ///
 /// No writer authors a request to one: the enforcer builds each from the
 /// reply's text alone, with [PinnedBodyFields.replyBody], so the body can
@@ -196,8 +196,11 @@ final class PinnedBodyFields {
   @override
   int get hashCode => Object.hash(Object.hashAllUnordered(pins), textField);
 
+  /// The pinned names and [textField], never a pin's value: a value is any
+  /// string, so printing it could put a control character in a log.
   @override
-  String toString() => 'PinnedBodyFields($_pins, text: $textField)';
+  String toString() =>
+      'PinnedBodyFields(${_pins.keys.join(', ')}, text: $textField)';
 }
 
 /// [endpoint] as JSON:

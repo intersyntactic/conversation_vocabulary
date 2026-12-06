@@ -194,17 +194,20 @@ void main() {
     });
 
     test('refuses a malformed source message id', () {
-      expect(
-        () => UserSaid.fromJson(
-          JsonObject.of({
-            'shape': 'UserSaid',
-            'author': 'teams:a',
-            'source': 'has space',
-            'text': 't',
-          }),
-        ),
-        throwsA(isA<JsonFieldException>()),
-      );
+      for (final source in ['has space', 'a\x1b[31mb', 'a\u{202e}b', 'é']) {
+        expect(
+          () => UserSaid.fromJson(
+            JsonObject.of({
+              'shape': 'UserSaid',
+              'author': 'teams:a',
+              'source': source,
+              'text': 't',
+            }),
+          ),
+          throwsA(isA<JsonFieldException>()),
+          reason: source,
+        );
+      }
     });
   });
 

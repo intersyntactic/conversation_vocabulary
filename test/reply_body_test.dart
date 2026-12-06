@@ -43,6 +43,13 @@ void main() {
     );
   });
 
+  test('pinned fields print their names, never a pin value', () {
+    final hostile = PinnedBodyFields.pinning({
+      _name('channel'): 'C1\n\x1b[31mforged',
+    }, textField: _text)!;
+    expect(hostile.toString(), 'PinnedBodyFields(channel, text: text)');
+  });
+
   test('a pin is read by its typed name, and the pins as pairs', () {
     expect(_slackThread.pinned(_name('channel')), 'C0123ABC');
     expect(_slackThread.pinned(_name('text')), isNull);

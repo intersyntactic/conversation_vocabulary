@@ -40,11 +40,7 @@ final _driver = RepliesThroughDriverToAddress(
 
 void main() {
   test('each case reads back from its JSON text as itself', () {
-    for (final endpoint in <ReplyEndpoint>[
-      _teams,
-      _thread,
-      _driver,
-    ]) {
+    for (final endpoint in <ReplyEndpoint>[_teams, _thread, _driver]) {
       final text = jsonEncode(encodeReplyEndpoint(endpoint));
       expect(decodeReplyEndpoint(jsonDecode(text), 'replyEndpoint'), endpoint);
     }
