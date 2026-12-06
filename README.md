@@ -36,7 +36,7 @@ its dependency and every import to this name in one change:
 - `WhatChanged`: what an earlier message became at its source, sealed:
   `Edited` (the new text and quote, wholesale), `Deleted` or `Restored`.
 - `SourceMessageId`: a message's id in its source's own terms, made only
-  by `parse` (non-empty, no whitespace).
+  by `parse` (1 to 512 printable ASCII characters, no space).
 
 These travel in a node's map form, `{"shape": "<class name>", ...fields}`,
 through `fromJson` and `toJson`. `fromJson` throws a `FormatException` for
@@ -109,7 +109,7 @@ top-level shapes, for a check that no two packages' shapes collide.
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.
 - `ServerAssignedMessageId` (1 to 256 printable ASCII characters, no
-  space) and `SourceMessageId` (non-empty, no whitespace) are made only by
+  space) and `SourceMessageId` (1 to 512 of them) are made only by
   `parse`, which returns null for anything else.
 - `editPath(postedTo, id)`: the path that edits a posted message, the
   path the post was sent to plus `/` and its `ServerAssignedMessageId`.

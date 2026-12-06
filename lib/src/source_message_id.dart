@@ -13,11 +13,15 @@ final class SourceMessageId {
   /// The id, as its source wrote it.
   final String value;
 
-  /// [s] as a source message id, read back from text; null for an empty
-  /// string or one with leading, trailing or inner whitespace, since no
-  /// known source's ids have any.
+  /// [s] as a source message id, read back from text; null unless it is 1
+  /// to 512 printable ASCII characters other than space. A sender chooses
+  /// it and [toString] prints it, so a control character, a bidirectional
+  /// override or an escape sequence never gets in. 512 leaves room for a
+  /// module that joins a long conversation id and a message id.
   static SourceMessageId? parse(String s) =>
-      s.isNotEmpty && !s.contains(RegExp(r'\s')) ? SourceMessageId._(s) : null;
+      _alphabet.hasMatch(s) ? SourceMessageId._(s) : null;
+
+  static final _alphabet = RegExp(r'^[\x21-\x7e]{1,512}$');
 
   @override
   bool operator ==(Object other) =>

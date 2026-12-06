@@ -209,14 +209,34 @@ void main() {
   });
 
   group('SourceMessageId', () {
-    test('is refused when empty or holding whitespace', () {
-      expect(SourceMessageId.parse(''), isNull);
-      expect(SourceMessageId.parse(' 1'), isNull);
-      expect(SourceMessageId.parse('1\n'), isNull);
-      expect(
-        SourceMessageId.parse('1234567890.123456')?.value,
+    test('is 1 to 512 printable ASCII, no space', () {
+      for (final s in [
         '1234567890.123456',
-      );
+        'C0123ABC|1700000000.000100',
+        '19:x@thread.tacv2;messageid=1700000000000|1700000000000',
+        'a:odd|chat|1794727863400',
+        'wamid.HBgLMTY1MDUwNzY1MjAVAgARGBI5QTNDQTVCM0Q0Q0Q2RTY3RTcA==',
+        '3EB0C767D26A1D8E4F21',
+        'owner/repo/issues/comments/1',
+        '~' * 512,
+      ]) {
+        expect(SourceMessageId.parse(s)?.value, s, reason: s);
+      }
+      for (final s in [
+        '',
+        ' 1',
+        '1\n',
+        'a b',
+        'a\u{a0}b',
+        'a\x1b[31mb',
+        'a\x00b',
+        'a\x7fb',
+        'a\u{202e}b',
+        'é',
+        '~' * 513,
+      ]) {
+        expect(SourceMessageId.parse(s), isNull, reason: s);
+      }
     });
   });
 
