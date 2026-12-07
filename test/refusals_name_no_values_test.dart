@@ -35,18 +35,33 @@ final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
   }
 
   // With `new` or `const` written, a constructor call parses as this.
+  // Unresolved, `const JsonFieldException.at(...)` reads the class as an
+  // import prefix and `at` as the type, so the prefix is checked too.
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    _built(node.constructorName.type.name.lexeme, node.argumentList, node);
+    final type = node.constructorName.type;
+    if (type.importPrefix case final prefix?) {
+      _built(prefix.name.lexeme, node.argumentList, node);
+    }
+    _built(type.name.lexeme, node.argumentList, node);
     super.visitInstanceCreationExpression(node);
   }
 
-  // Without type information, `FormatException('x')` parses as a call, and
-  // `core.FormatException('x')` as a call on the prefix.
+  // Without type information, a construction parses as a call:
+  // `FormatException('x')`, `core.FormatException('x')` on the prefix,
+  // `JsonFieldException.at(...)` on the class, and
+  // `checked.JsonFieldException.at(...)` on the prefixed class. So the
+  // method's name and the class's are both checked.
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (node.target case null || SimpleIdentifier()) {
-      _built(node.methodName.name, node.argumentList, node);
+    switch (node.target) {
+      case null:
+        _built(node.methodName.name, node.argumentList, node);
+      case SimpleIdentifier(:final name):
+        _built(name, node.argumentList, node);
+        _built(node.methodName.name, node.argumentList, node);
+      case PrefixedIdentifier(:final identifier):
+        _built(identifier.name, node.argumentList, node);
     }
     super.visitMethodInvocation(node);
   }
@@ -227,5 +242,31 @@ void main() {
     // The walk sees the one it must, so an empty list below is a finding.
     expect(inRefused, hasLength(1));
     expect(elsewhere, isEmpty);
+  });
+
+  test('the walk sees every way an exception can be built', () {
+    // Each keyword, prefix and constructor name, in every combination.
+    final spellings = [
+      for (final keyword in ['', 'new ', 'const '])
+        for (final prefix in ['', 'core.'])
+          for (final named in ['', '.at']) '$keyword$prefix{type}$named',
+    ];
+    String built(String type, String spelling, String args) =>
+        '${spelling.replaceFirst('{type}', type)}($args);';
+    final source = [
+      for (final spelling in spellings) ...[
+        built('FormatException', spelling, "'$spelling'"),
+        built('JsonFieldException', spelling, "path, '$spelling'"),
+      ],
+      built('JsonFieldException', '{type}', "'literal', 'literal'"),
+    ];
+    final walk = _ExceptionsBuilt();
+    parseString(
+      content: 'f() {\n${source.join('\n')}\n}',
+      throwIfDiagnostics: false,
+    ).unit.accept(walk);
+    String spellingIn(String source) => source.split("'")[1];
+    expect(walk.formatExceptions.map(spellingIn), spellings);
+    expect(walk.fieldsNotLiteral.map(spellingIn), spellings);
   });
 }
