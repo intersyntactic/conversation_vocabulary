@@ -15,8 +15,8 @@ final class StrictObjectReader {
   /// [json] as an object to read, refused naming [field] unless it is one.
   ///
   /// `checked_json`'s own refusals of a map it can't hold name the path to
-  /// the fault, which is made of the sender's keys, so each is refused here
-  /// again, naming only [field].
+  /// the fault, inside the map and not from [field], so each is refused
+  /// here again, naming only [field], as every refusal here does.
   factory StrictObjectReader.of(Object? json, String field) {
     final JsonObject? object;
     try {

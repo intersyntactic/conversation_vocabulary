@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+Breaking only in its dependencies: on `checked_json` ^0.6.0 and
+`is_shapes` ^0.8.0. No type, wire form or refusal message here changed.
+
 ## 0.6.0
 
 Breaking. Every pinned-body reply endpoint can be sent to, and a source
