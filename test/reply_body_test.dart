@@ -20,12 +20,6 @@ final _slackThread = PinnedBodyFields.pinning({
   _name('thread_ts'): '1700000000.000100',
 }, textField: _text)!;
 
-final _whatsAppChat = PinnedBodyFields.pinningOnly({
-  _name('messaging_product'): 'whatsapp',
-  _name('recipient_type'): 'individual',
-  _name('to'): '61400000000',
-})!;
-
 final _teams = RepliesUnderWebAddress(
   AddressPrefix.of(
     _teamsOrigin,
@@ -43,10 +37,17 @@ void main() {
     );
     final hostile = ReplyText.parse('","channel":"C0999XYZ')!;
     expect(
-      _slackThread.replyBody(hostile)!.raw('channel'),
+      _slackThread.replyBody(hostile).raw('channel'),
       'C0123ABC',
       reason: 'text is a string value, never a key or a pin',
     );
+  });
+
+  test('pinned fields print their names, never a pin value', () {
+    final hostile = PinnedBodyFields.pinning({
+      _name('channel'): 'C1\n\x1b[31mforged',
+    }, textField: _text)!;
+    expect(hostile.toString(), 'PinnedBodyFields(channel, text: text)');
   });
 
   test('a pin is read by its typed name, and the pins as pairs', () {
@@ -58,14 +59,8 @@ void main() {
     });
   });
 
-  test('a conversation pinned only has no reply body', () {
-    expect(_whatsAppChat.textField, isNull);
-    expect(_whatsAppChat.replyBody(ReplyText.parse('hi')!), isNull);
-  });
-
   test('pinned fields need one pin, and never pin the text field', () {
     expect(PinnedBodyFields.pinning({}, textField: _text), isNull);
-    expect(PinnedBodyFields.pinningOnly({}), isNull);
     expect(PinnedBodyFields.pinning({_text: 'C1'}, textField: _text), isNull);
     expect(
       PinnedBodyFields.pinning({
@@ -76,10 +71,6 @@ void main() {
         _name('b'): '2',
         _name('a'): '1',
       }, textField: _text),
-    );
-    expect(
-      PinnedBodyFields.pinning({_name('a'): '1'}, textField: _text),
-      isNot(PinnedBodyFields.pinningOnly({_name('a'): '1'})),
     );
     expect(
       PinnedBodyFields.pinning({_name('a'): '1'}, textField: _text),

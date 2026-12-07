@@ -67,8 +67,8 @@ final class RepliesUnderWebAddress extends WebReplyEndpoint {
 /// Replies go to exactly [path] on [origin], as a JSON body of [pinned]'s
 /// fields and the reply's text, as services that take every reply at one
 /// address and name the conversation in the body do: Slack's
-/// `chat.postMessage` pins `channel` and `thread_ts`, WhatsApp's
-/// `/<version>/<number id>/messages` pins `recipient_type` and `to`.
+/// `chat.postMessage` pins `channel` and `thread_ts`. A service whose text
+/// goes in a nested field gets no endpoint (see [PinnedBodyFields]).
 ///
 /// No writer authors a request to one: the enforcer builds each from the
 /// reply's text alone, with [PinnedBodyFields.replyBody], so the body can
@@ -143,8 +143,11 @@ final class RepliesThroughDriverToAddress extends ReplyEndpoint {
 /// The body fields that put a reply in its conversation, its [pins], each
 /// with the exact string it holds, such as Slack's
 /// `{"channel": "C0123ABC", "thread_ts": "1700000000.000100"}`; and
-/// [textField], the one field a reply's text goes in, when this version
-/// can send to the conversation at all.
+/// [textField], the one field a reply's text goes in.
+///
+/// A conversation whose text goes in a nested field, as WhatsApp Cloud's
+/// `text.body` does, has none: a [BodyFieldName] names only a top-level
+/// field, so its module emits no reply endpoint for it.
 ///
 /// The pins are read by [pinned] or [pins], never as a map: a map takes a
 /// `String` key and answers null, and spreads into JSON with keys that
@@ -161,16 +164,6 @@ final class PinnedBodyFields {
       ? null
       : PinnedBodyFields._(Map.unmodifiable(mustEqual), textField);
 
-  /// A conversation named by [mustEqual] that this version can't send a
-  /// reply to, since its text goes in a nested field, as WhatsApp's
-  /// `text.body` does, and a [BodyFieldName] names only a top-level one.
-  /// It reads, records and compares like any other. Null when [mustEqual]
-  /// is empty.
-  static PinnedBodyFields? pinningOnly(Map<BodyFieldName, String> mustEqual) =>
-      mustEqual.isEmpty
-      ? null
-      : PinnedBodyFields._(Map.unmodifiable(mustEqual), null);
-
   final Map<BodyFieldName, String> _pins;
 
   /// The string [name] is pinned to; null when it isn't pinned.
@@ -180,16 +173,13 @@ final class PinnedBodyFields {
   Iterable<(BodyFieldName, String)> get pins =>
       _pins.entries.map((e) => (e.key, e.value));
 
-  /// The field a reply's text goes in; null when no reply can be sent.
-  final BodyFieldName? textField;
+  /// The field a reply's text goes in.
+  final BodyFieldName textField;
 
   /// The body of a reply carrying [text]: every pinned field and [text]
-  /// under [textField], and nothing else. Null when there is no
-  /// [textField].
-  JsonObject? replyBody(ReplyText text) => switch (textField) {
-    final field? => JsonObject.of({..._pinsAsJson, field.value: text.value}),
-    null => null,
-  };
+  /// under [textField], and nothing else.
+  JsonObject replyBody(ReplyText text) =>
+      JsonObject.of({..._pinsAsJson, textField.value: text.value});
 
   /// The pins as the JSON both a reply's body and the logbook carry.
   Map<String, String> get _pinsAsJson => {
@@ -206,8 +196,11 @@ final class PinnedBodyFields {
   @override
   int get hashCode => Object.hash(Object.hashAllUnordered(pins), textField);
 
+  /// The pinned names and [textField], never a pin's value: a value is any
+  /// string, so printing it could put a control character in a log.
   @override
-  String toString() => 'PinnedBodyFields($_pins, text: $textField)';
+  String toString() =>
+      'PinnedBodyFields(${_pins.keys.join(', ')}, text: $textField)';
 }
 
 /// [endpoint] as JSON:
@@ -240,13 +233,10 @@ JsonObject encodeReplyEndpoint(ReplyEndpoint endpoint) =>
 
 /// [pinned] as JSON:
 ///
-///     {"mustEqual": {<name>: <string>, ...}, "textField": <name> or null}
-///
-/// `textField` is always written, null when there is none, so this form
-/// never matches one only earlier versions wrote.
+///     {"mustEqual": {<name>: <string>, ...}, "textField": <name>}
 JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
   'mustEqual': JsonObject.of(pinned._pinsAsJson),
-  'textField': pinned.textField?.value,
+  'textField': pinned.textField.value,
 });
 
 /// [json] read back as the endpoint [encodeReplyEndpoint] wrote. A
@@ -280,8 +270,8 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
 
 /// [json] read back as the fields [encodePinnedBodyFields] wrote. A
 /// [FormatException] naming [field] for anything else, including a name
-/// outside [BodyFieldName]'s alphabet, an empty `mustEqual`, no `textField`
-/// key, or a `textField` that is also pinned.
+/// outside [BodyFieldName]'s alphabet, an empty `mustEqual`, a `textField`
+/// that is absent or null, or a `textField` that is also pinned.
 PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
   final object = StrictObjectReader.of(json, field);
   object.allowOnly(const {'mustEqual', 'textField'});
@@ -300,19 +290,11 @@ PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
         _ => equal.refuse(RefusalReason.holdsAValueNotAString),
       },
   };
-  if (!object.has('textField')) {
-    object.refuse(RefusalReason.noTextFieldKey);
-  }
-  final textField = object.raw('textField') == null
-      ? null
-      : object.parsed(
-          'textField',
-          BodyFieldName.parse,
-          RefusalReason.notABodyFieldName,
-        );
-  final pinned = switch (textField) {
-    final text? => PinnedBodyFields.pinning(mustEqual, textField: text),
-    null => PinnedBodyFields.pinningOnly(mustEqual),
-  };
-  return pinned ?? object.refuse(RefusalReason.noValidPinnedFields);
+  final textField = object.parsed(
+    'textField',
+    BodyFieldName.parse,
+    RefusalReason.noTextField,
+  );
+  return PinnedBodyFields.pinning(mustEqual, textField: textField) ??
+      object.refuse(RefusalReason.noValidPinnedFields);
 }

@@ -1,8 +1,7 @@
 // Where replies go is read back exactly as written, and strictly: the
 // airlock grants a trajectory's replies to it, so nothing about it may be
 // guessed. Forms only earlier versions wrote are refused, including a
-// pinned form with no `textField` key, which 0.4.0 wrote meaning
-// something this version doesn't.
+// pinned form with no `textField` or a null one.
 import 'dart:convert';
 
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
@@ -35,22 +34,13 @@ final _thread = _at(
   }, textField: _name('text'))!,
 );
 
-final _pinnedOnly = _at(
-  PinnedBodyFields.pinningOnly({_name('channel'): 'C0123ABC'})!,
-);
-
 final _driver = RepliesThroughDriverToAddress(
   AddressInExternalSystem.parse('whatsapp:61400000000@s.whatsapp.net')!,
 );
 
 void main() {
   test('each case reads back from its JSON text as itself', () {
-    for (final endpoint in <ReplyEndpoint>[
-      _teams,
-      _thread,
-      _pinnedOnly,
-      _driver,
-    ]) {
+    for (final endpoint in <ReplyEndpoint>[_teams, _thread, _driver]) {
       final text = jsonEncode(encodeReplyEndpoint(endpoint));
       expect(decodeReplyEndpoint(jsonDecode(text), 'replyEndpoint'), endpoint);
     }
@@ -63,12 +53,6 @@ void main() {
       '"path":"/api/chat.postMessage",'
       '"pinned":{"mustEqual":{"channel":"C0123ABC",'
       '"thread_ts":"1700000000.000100"},"textField":"text"}}',
-    );
-    expect(
-      jsonEncode(encodeReplyEndpoint(_pinnedOnly)),
-      endsWith(
-        '"pinned":{"mustEqual":{"channel":"C0123ABC"},"textField":null}}',
-      ),
     );
     expect(
       jsonEncode(encodeReplyEndpoint(_teams)),
@@ -135,6 +119,13 @@ void main() {
       for (final bad in <Object?>[
         {'mustEqual': <String, Object?>{}},
         {'mustEqual': <String, Object?>{}, 'textField': 'text'},
+        {
+          'mustEqual': {'channel': 'C1'},
+        },
+        {
+          'mustEqual': {'channel': 'C1'},
+          'textField': null,
+        },
         {
           'mustEqual': {'channel': 7},
         },

@@ -2,8 +2,8 @@
 library;
 
 /// A message's id in its source's own terms: a Teams activity id, a Slack
-/// `ts`. Opaque here: this package can't say what either source's ids look
-/// like, only that a message carries one rather than a bare [String].
+/// `ts`. This package doesn't read its parts; it only checks that it is
+/// printable ASCII of a bounded length (see [parse]).
 ///
 /// A module that must tell Teams' ids from Slack's wraps this on its own
 /// side.
@@ -13,11 +13,15 @@ final class SourceMessageId {
   /// The id, as its source wrote it.
   final String value;
 
-  /// [s] as a source message id, read back from text; null for an empty
-  /// string or one with leading, trailing or inner whitespace, since no
-  /// known source's ids have any.
+  /// [s] as a source message id, read back from text; null unless it is 1
+  /// to 512 printable ASCII characters other than space. A sender chooses
+  /// it and [toString] prints it, so a control character, a bidirectional
+  /// override or an escape sequence never gets in. 512 leaves room for a
+  /// module that joins a long conversation id and a message id.
   static SourceMessageId? parse(String s) =>
-      s.isNotEmpty && !s.contains(RegExp(r'\s')) ? SourceMessageId._(s) : null;
+      _alphabet.hasMatch(s) ? SourceMessageId._(s) : null;
+
+  static final _alphabet = RegExp(r'^[\x21-\x7e]{1,512}$');
 
   @override
   bool operator ==(Object other) =>
