@@ -15,9 +15,14 @@ final class SourceMessageId {
 
   /// [s] as a source message id, read back from text; null unless it is 1
   /// to 512 printable ASCII characters other than space. A sender chooses
-  /// it and [toString] prints it, so a control character, a bidirectional
+  /// it, and it leaves this type three ways: through [toString], in the
+  /// logbook's JSON, and through [value] to every consumer. Making
+  /// [toString] hide it would close only the first, so the alphabet is
+  /// checked here instead, and a control character, a bidirectional
   /// override or an escape sequence never gets in. 512 leaves room for a
   /// module that joins a long conversation id and a message id.
+  ///
+  /// Safe to print, not to put in a URL: it may hold `/`, `?`, `#` and `%`.
   static SourceMessageId? parse(String s) =>
       _alphabet.hasMatch(s) ? SourceMessageId._(s) : null;
 
