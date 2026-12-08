@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+Breaking only for code that reads a printed form. No wire form or refusal
+message changed.
+
+`ReplyText` and `GrantedReplyKey` print their length, never their text:
+`ReplyText(code points: 16)`, `GrantedReplyKey(code points: 4)`. Either
+can hold a control character, an escape sequence or a direction override,
+and any log line that printed one carried it. `ReplyContent` and
+`SendToAddress` print their parts the same way. Read `.value` for the text
+itself; no consumer read the printed form when this was released.
+
+`SourceMessageId.parse`'s doc names every way its id leaves the type.
+
 ## 0.8.0
 
 Breaking only in its dependencies: on `is_web_address_vocabulary` ^0.3.0.

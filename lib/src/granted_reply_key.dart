@@ -29,6 +29,9 @@ final class GrantedReplyKey {
   @override
   int get hashCode => value.hashCode;
 
+  /// How long the key is, never the key: any non-whitespace is allowed,
+  /// so printing it could put a control character or a direction
+  /// override in a log. Read [value] for the key itself.
   @override
-  String toString() => value;
+  String toString() => 'GrantedReplyKey(code points: ${value.runes.length})';
 }
