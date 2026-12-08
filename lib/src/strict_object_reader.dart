@@ -43,6 +43,18 @@ final class StrictObjectReader {
   /// The field [key] as it was decoded, for a decoder that reads it.
   Object? raw(String key) => _json.raw(key);
 
+  /// The field [key] read by [decode], a decoder that takes a [JsonValue],
+  /// refused for [why] when it is absent or [decode] refuses it. Its own
+  /// refusal names a path that starts at [key], not at the field, so it is
+  /// raised again here, naming the field, as every refusal here does.
+  T decoded<T>(String key, T Function(JsonValue) decode, RefusalReason why) {
+    try {
+      return decode(_json.value(key));
+    } on JsonFieldException {
+      refused(nested(key), why);
+    }
+  }
+
   /// Refuses the object, naming the field, because of [why].
   Never refuse(RefusalReason why) => refused(_field, why);
 

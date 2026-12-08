@@ -23,7 +23,7 @@ Map<String, Object?> encodePinnedEndpointFields(
 /// other key.
 RepliesWithPinnedBodyFields readPinnedEndpoint(StrictObjectReader object) =>
     RepliesWithPinnedBodyFields.at(
-      origin: decodeOrigin(object.raw('origin'), object.nested('origin')),
+      origin: object.decoded('origin', decodeOrigin, RefusalReason.notAnOrigin),
       path: object.parsed('path', WebPath.parse, RefusalReason.notAWebPath),
       pinned: decodePinnedBodyFields(
         object.raw('pinned'),

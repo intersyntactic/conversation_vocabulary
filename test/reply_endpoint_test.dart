@@ -180,4 +180,41 @@ void main() {
       );
     }
   });
+
+  test('an origin or address prefix is refused as one, naming its field', () {
+    final pinned = encodeReplyEndpoint(_thread);
+    const underWebAddress = {
+      'case': 'under-web-address',
+      'addressPrefix': {'origin': 'https://x.example', 'pathPrefix': '/'},
+    };
+    for (final (json, message) in <(Object?, String)>[
+      (pinned.without({'origin'}), 'replyEndpoint.origin: not an origin'),
+      (
+        pinned.withFields({'origin': 'not a url'}),
+        'replyEndpoint.origin: not an origin',
+      ),
+      (
+        {'case': 'under-web-address'},
+        'replyEndpoint.addressPrefix: not an address prefix',
+      ),
+      for (final bad in <Object?>[
+        'https://x.example/',
+        {'origin': 'https://x.example'},
+        {'origin': 'not a url', 'pathPrefix': '/'},
+        {'origin': 'https://x.example', 'pathPrefix': '/', 'extra': 1},
+      ])
+        (
+          {...underWebAddress, 'addressPrefix': bad},
+          'replyEndpoint.addressPrefix: not an address prefix',
+        ),
+    ]) {
+      expect(
+        () => decodeReplyEndpoint(json, 'replyEndpoint'),
+        throwsA(
+          isA<FormatException>().having((e) => e.message, 'message', message),
+        ),
+        reason: '$json',
+      );
+    }
+  });
 }

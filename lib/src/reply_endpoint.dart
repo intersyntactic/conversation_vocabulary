@@ -248,9 +248,10 @@ ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
     case ReplyEndpointCase.underWebAddress:
       object.allowOnly(const {'case', 'addressPrefix'});
       return RepliesUnderWebAddress(
-        decodeAddressPrefix(
-          object.raw('addressPrefix'),
-          object.nested('addressPrefix'),
+        object.decoded(
+          'addressPrefix',
+          decodeAddressPrefix,
+          RefusalReason.notAnAddressPrefix,
         ),
       );
     case ReplyEndpointCase.withPinnedBodyFields:

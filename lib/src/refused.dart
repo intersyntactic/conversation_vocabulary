@@ -13,6 +13,8 @@ enum RefusalReason {
   keyNotExpected('carries a key not expected here'),
   unknownCase('not a case this decodes'),
   unknownShape('not a shape this decodes'),
+  notAnOrigin('not an origin'),
+  notAnAddressPrefix('not an address prefix'),
   notAWebPath('not a web path'),
   hasQueryOrIsEmpty('has a query or is empty'),
   notAMessageId('not a message id'),
