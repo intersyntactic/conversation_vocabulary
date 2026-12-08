@@ -28,8 +28,11 @@ final class ReplyText {
   @override
   int get hashCode => value.hashCode;
 
+  /// How long the text is, never the text: it is any string, so printing
+  /// it could put a control character or a direction override in a log.
+  /// Read [value] for the text itself.
   @override
-  String toString() => value;
+  String toString() => 'ReplyText(code points: ${value.runes.length})';
 }
 
 /// [text] as JSON: a string, exactly the text.
