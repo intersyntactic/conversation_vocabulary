@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+Breaking only in its dependencies: on `is_web_address_vocabulary` ^0.3.0.
+No type or wire form here changed.
+
+Two refusal messages are more exact. A reply endpoint or posted message
+whose `origin` is missing or not a string said `<field>.origin: not a
+string`, and now says `<field>.origin: not an origin`. Any fault inside an
+`addressPrefix` now says `<field>.addressPrefix: not an address prefix`,
+not which part of it was wrong.
+
 ## 0.7.0
 
 Breaking only in its dependencies: on `checked_json` ^0.6.0 and
