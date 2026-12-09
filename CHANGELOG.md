@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0
+
+Breaking: `GrantedReplyKey.parse` reads only 64 lower-case hex digits,
+the way the enforcer writes the proposal entry id it sets the key from.
+Anything else, including upper-case hex or a `sha256:` prefix, is null,
+and a `SendToAddress` carrying it is refused as `not a granted reply key`.
+No package outside this one made a key when this was released.
+
+A key can no longer hold a control character, so it prints as itself:
+`GrantedReplyKey(9f86…0a08)` with all 64 digits, not its length.
+
 ## 0.9.0
 
 Breaking only for code that reads a printed form. No wire form or refusal

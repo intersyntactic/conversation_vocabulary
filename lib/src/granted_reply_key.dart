@@ -6,21 +6,22 @@ library;
 /// chooses its own message ids derives each from this key and the piece's
 /// index, so sending the same reply again reuses them.
 ///
-/// Opaque here. The enforcer sets it from the id of the proposal entry the
-/// reply answers. Not from the decision's: a decision decided again after a
-/// crash can be written with different content, and so a different id. Nor
-/// from a row number, a sequence or anything random.
+/// The enforcer sets it from the id of the proposal entry the reply
+/// answers: a sha256, written as 64 lower-case hex digits. Not from the
+/// decision's: a decision decided again after a crash can be written with
+/// different content, and so a different id. Nor from a row number, a
+/// sequence or anything random.
 final class GrantedReplyKey {
   const GrantedReplyKey._(this.value);
 
-  /// The key, as text.
+  /// The key, as 64 lower-case hex digits.
   final String value;
 
-  /// [s] as a key; null for an empty string or one with any whitespace.
+  /// [s] as a key; null unless it is exactly 64 lower-case hex digits.
   static GrantedReplyKey? parse(String s) =>
       _key.hasMatch(s) ? GrantedReplyKey._(s) : null;
 
-  static final _key = RegExp(r'^\S+$');
+  static final _key = RegExp(r'^[0-9a-f]{64}$');
 
   @override
   bool operator ==(Object other) =>
@@ -29,9 +30,6 @@ final class GrantedReplyKey {
   @override
   int get hashCode => value.hashCode;
 
-  /// How long the key is, never the key: any non-whitespace is allowed,
-  /// so printing it could put a control character or a direction
-  /// override in a log. Read [value] for the key itself.
   @override
-  String toString() => 'GrantedReplyKey(code points: ${value.runes.length})';
+  String toString() => 'GrantedReplyKey($value)';
 }

@@ -105,6 +105,8 @@ top-level shapes, for a check that no two packages' shapes collide.
   from the proposal entry's id, which deciding again never changes, as it
   can the decision's; a driver that picks its own message
   ids derives each from it and the piece's index, so a resend reuses them.
+  It is exactly 64 lower-case hex digits, the way an entry id is written,
+  and prints as itself.
 - `ReplyText`: what a reply says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.

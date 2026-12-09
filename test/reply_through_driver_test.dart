@@ -142,9 +142,19 @@ void _sendToAddressTests() {
     );
   });
 
-  test('a key is any non-empty text with no whitespace', () {
+  test('a key is exactly 64 lower-case hex digits', () {
     expect(GrantedReplyKey.parse(_keyHex)?.value, _keyHex);
-    for (final bad in ['', ' ', 'a b', 'a\n', '\tx']) {
+    for (final bad in [
+      '',
+      'k',
+      _keyHex.toUpperCase(),
+      _keyHex.substring(1),
+      '${_keyHex}0',
+      ' $_keyHex',
+      '$_keyHex\n',
+      'g${_keyHex.substring(1)}',
+      'sha256:$_keyHex',
+    ]) {
       expect(GrantedReplyKey.parse(bad), isNull, reason: jsonEncode(bad));
     }
   });
@@ -157,6 +167,7 @@ void _sendToAddressTests() {
       json.without({'key'}),
       json.withFields({'key': ''}),
       json.withFields({'key': 'has space'}),
+      json.withFields({'key': _keyHex.toUpperCase()}),
       json.withFields({'key': 7}),
       json.without({'pieces'}),
       json.withFields({'pieces': <Object?>[]}),

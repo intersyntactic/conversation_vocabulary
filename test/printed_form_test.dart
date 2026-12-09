@@ -4,13 +4,16 @@
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
 
+const _keyHex =
+    '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+
 const _hostile = 'hi\x1b[31m\u{202e}\n\x00forged';
 
 final _printableAscii = RegExp(r'^[\x20-\x7e]*$');
 
 void main() {
   final text = ReplyText.parse(_hostile)!;
-  final key = GrantedReplyKey.parse('k\x1b\u{202e}\x00')!;
+  final key = GrantedReplyKey.parse(_keyHex)!;
   final send = SendToAddress.answering(
     RepliesThroughDriverToAddress(AddressInExternalSystem.parse('slack:C1')!),
     key,
@@ -25,8 +28,8 @@ void main() {
     );
   });
 
-  test('a granted reply key prints its length in code points', () {
-    expect(key.toString(), 'GrantedReplyKey(code points: 4)');
+  test('a granted reply key prints itself: it can only be hex', () {
+    expect(key.toString(), 'GrantedReplyKey($_keyHex)');
   });
 
   test('reply content prints its parts as reply text prints', () {
@@ -39,7 +42,7 @@ void main() {
   test('a send prints its address, and its key and pieces as they print', () {
     expect(
       send.toString(),
-      'SendToAddress(slack:C1, GrantedReplyKey(code points: 4), '
+      'SendToAddress(slack:C1, GrantedReplyKey($_keyHex), '
       '[ReplyText(code points: 16), ReplyText(code points: 2)])',
     );
   });
