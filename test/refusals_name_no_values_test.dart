@@ -117,9 +117,11 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   ),
   'a send': (
     encodeSendToAddress(
-      SendToAddress.answering(_driverEndpoint, GrantedReplyKey.parse('k')!, [
-        ReplyText.parse('hi')!,
-      ])!,
+      SendToAddress.answering(
+        _driverEndpoint,
+        GrantedReplyKey.parse('0' * 64)!,
+        [ReplyText.parse('hi')!],
+      )!,
     ),
     (j) => decodeSendToAddress(j, 'send'),
   ),
@@ -181,7 +183,7 @@ void main() {
     }, 'pinned'),
     'an address to send to': () => decodeSendToAddress({
       'address': _secret,
-      'key': 'k',
+      'key': '0' * 64,
       'pieces': ['hi'],
     }, 'send'),
     'an unknown UserSaid shape': () =>
