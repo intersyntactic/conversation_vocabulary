@@ -5,6 +5,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart' show Severity;
 
 /// What the resolved walk of a file found that could put a sender's text
 /// into a refusal, each as `<file>:<offset>: <source>`.
@@ -27,7 +28,9 @@ final class RefusalSites {
 
 /// [paths], each an absolute path to a Dart file inside this package,
 /// walked with full type resolution. [isBoundary] says which file may build
-/// a refusal and hand checked_json a `WantedValue`'s phrase.
+/// a refusal and hand checked_json a `WantedValue`'s phrase. It and every
+/// site recorded see a path in its URI form, separated by `/` on any
+/// platform.
 Future<RefusalSites> resolvedRefusalSites(
   List<String> paths, {
   required bool Function(String path) isBoundary,
@@ -44,10 +47,11 @@ Future<RefusalSites> resolvedRefusalSites(
     }
     final errors = [
       for (final d in result.diagnostics)
-        if (d.severity.name == 'ERROR') d.message,
+        if (d.severity == Severity.error) d.message,
     ];
     if (errors.isNotEmpty) throw StateError('$path has errors: $errors');
-    result.unit.accept(_Walk(path, isBoundary(path), sites));
+    final slashed = Uri.file(path).path;
+    result.unit.accept(_Walk(slashed, isBoundary(slashed), sites));
   }
   return sites;
 }
