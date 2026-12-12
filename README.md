@@ -19,10 +19,13 @@ inside `strictly`, and hand that on.
 
 A refusal is a `JsonFieldException` naming the whole path the read took
 to the fault and what it wanted there, such as
-`` `replyEndpoint.addressPrefix.origin` is not an origin ``. The path is
-built from the keys the code read and from positions, so it never repeats
-a sender's text: a name in `mustEqual` is the sender's, and is named by
-position, `mustEqual{2}`.
+`` `replyEndpoint.addressPrefix.origin` is not an origin ``. The path
+starts with the steps your own read took to the value, and this package
+adds only keys it names in code and positions: a name in `mustEqual` is
+the sender's, so it is named by position, `mustEqual{2}`. So a refusal
+repeats no sender text only if your read didn't put any there: reach the
+value by literal keys, never by a key the sender sent. An object keyed by
+the sender is read with `decodedFields`, which names a field by position.
 
 It replaces two packages, and declares its own types, so a package moves
 its dependency and every import to this name in one change:

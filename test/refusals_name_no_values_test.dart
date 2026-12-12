@@ -4,13 +4,12 @@
 // readers don't.
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:test/test.dart';
+
+import 'refusal_guard.dart';
 
 /// Lower case, so it is also a well-formed address source and a
 /// well-formed key; a refusal is checked for it in any case.
@@ -19,108 +18,6 @@ const _secret = 'secret';
 const _pinned = {
   'mustEqual': {'channel': 'C1'},
 };
-
-/// The refusal types, whose construction is counted.
-const _refusals = {'FormatException', 'JsonFieldException'};
-
-/// checked_json's readers that take the phrase a refusal says as a
-/// `String`. Only refused.dart calls them, handing each a `WantedValue`'s.
-const _takesWantedText = {'asParsed', 'parsed', 'parsedOrNull', 'oneOf'};
-
-/// checked_json's readers that take the key they read first, which a
-/// refusal's path then names.
-const _readsByKey = {
-  'value',
-  'valueOrNull',
-  'has',
-  'raw',
-  'string',
-  'stringOrNull',
-  'integer',
-  'integerOrNull',
-  'number',
-  'numberOrNull',
-  'boolean',
-  'booleanOrNull',
-  'object',
-  'objectOrNull',
-  'list',
-  'listOrNull',
-  'strings',
-  'stringsOrNull',
-  'objects',
-  'objectsOrNull',
-  'decoded',
-  'decodedOrNull',
-  'decodedList',
-  'named',
-  'parsed',
-  'parsedOrNull',
-  'oneOf',
-};
-
-/// What a source builds or calls that could put a sender's text in a
-/// refusal, each as its source text.
-final class _RefusalSites extends RecursiveAstVisitor<void> {
-  /// Each `FormatException` or `JsonFieldException` built.
-  final built = <String>[];
-
-  /// Each call to a reader in [_takesWantedText].
-  final wantedText = <String>[];
-
-  /// Each call to a reader in [_readsByKey] whose key is not a literal.
-  final keyNotLiteral = <String>[];
-
-  void _construction(String type, AstNode node) {
-    if (_refusals.contains(type)) built.add(node.toSource());
-  }
-
-  // With `new` or `const` written, a constructor call parses as this.
-  // Unresolved, `const JsonFieldException.at(...)` reads the class as an
-  // import prefix and `at` as the type, so the prefix is checked too.
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final type = node.constructorName.type;
-    final prefix = type.importPrefix?.name.lexeme;
-    if (_refusals.contains(prefix) || _refusals.contains(type.name.lexeme)) {
-      built.add(node.toSource());
-    }
-    super.visitInstanceCreationExpression(node);
-  }
-
-  // Without type information, a construction parses as a call:
-  // `FormatException('x')`, `core.FormatException('x')` on the prefix,
-  // `JsonFieldException.at(...)` on the class, and
-  // `checked.JsonFieldException.at(...)` on the prefixed class.
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    final name = node.methodName.name;
-    switch (node.target) {
-      case null:
-        _construction(name, node);
-      case SimpleIdentifier(name: final target):
-        _construction(_refusals.contains(target) ? target : name, node);
-      case PrefixedIdentifier(:final identifier):
-        _construction(identifier.name, node);
-      case _:
-        break;
-    }
-    if (node.target != null) {
-      if (_takesWantedText.contains(name)) wantedText.add(node.toSource());
-      final key = node.argumentList.arguments.firstOrNull;
-      if (_readsByKey.contains(name) && key is! SimpleStringLiteral) {
-        keyNotLiteral.add(node.toSource());
-      }
-    }
-    super.visitMethodInvocation(node);
-  }
-}
-
-_RefusalSites _sitesIn(String source) {
-  final sites = _RefusalSites();
-  parseString(content: source, throwIfDiagnostics: true).unit.accept(sites);
-  return sites;
-}
 
 /// An object nested one level past what `checked_json` holds, each level
 /// under the key [_secret].
@@ -193,6 +90,55 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   ),
   'a quote': (_quote.toJson(), Quote.fromJson),
 };
+
+/// Every spelling of the three things the guard exists to catch, in a
+/// file the resolved walk can read: inside the package, so
+/// `package:checked_json` resolves, and outside `lib` and `test`.
+const _fixture = r'''
+import 'package:checked_json/checked_json.dart';
+import 'package:checked_json/checked_json.dart' as cj;
+
+void readsAndBuilds(RecordingJsonReader r, JsonValue v, String k, FieldPath p) {
+  // Text not chosen by code: six.
+  r.value(k);
+  r..value(k);
+  r.string('a' 'b');
+  r.string('$k!');
+  p.named(k);
+  v.asParsed((s) => s, k);
+  // Torn off: two.
+  final read = r.value;
+  (r.value)('ok');
+  // Built: four.
+  final a = FormatException('x');
+  final b = JsonFieldException.at(p, 'x');
+  final c = cj.JsonFieldException.at(p, 'x');
+  final make = JsonFieldException.at;
+  // Allowed: a literal key.
+  r.value('ok');
+  print([read, a, b, c, make]);
+}
+''';
+
+/// A boundary file: only a `WantedValue`'s phrase may be handed over.
+const _boundaryFixture = r'''
+import 'package:checked_json/checked_json.dart';
+
+enum WantedValue {
+  a('an a');
+
+  const WantedValue(this.phrase);
+  final String phrase;
+}
+
+void phrases(JsonValue v, WantedValue w) {
+  // Phrases: one.
+  v.asParsed((s) => s, w.phrase);
+  // Text not chosen by code: two.
+  v.asParsed((s) => s, 'a literal');
+  v.asParsed((s) => s, '${w.phrase}!');
+}
+''';
 
 void main() {
   group('each valid value decodes as it is:', () {
@@ -287,62 +233,75 @@ void main() {
     }
   });
 
-  test('only refused.dart builds a refusal or hands one a phrase, and every '
-      'key read is a literal', () {
-    final inRefused = _RefusalSites();
-    final elsewhere = <String>[];
-    for (final file in Directory('lib').listSync(recursive: true)) {
-      if (file is! File || !file.path.endsWith('.dart')) continue;
-      final sites = _sitesIn(file.readAsStringSync());
-      if (file.path.endsWith('/src/refused.dart')) {
-        inRefused.built.addAll(sites.built);
-        inRefused.wantedText.addAll(sites.wantedText);
-      } else {
-        elsewhere.addAll([
-          for (final e in [...sites.built, ...sites.wantedText])
-            '${file.path}: $e',
-        ]);
-      }
-      elsewhere.addAll([
-        for (final e in sites.keyNotLiteral) '${file.path}: $e',
-      ]);
-    }
-    // The walk sees the ones it must, so an empty list below is a finding.
-    expect(inRefused.built, hasLength(1));
-    expect(inRefused.wantedText, hasLength(1));
-    expect(elsewhere, isEmpty);
-  });
-
-  test('the walk sees every way a refusal can be built', () {
-    final spellings = [
-      for (final keyword in ['', 'new ', 'const '])
-        for (final prefix in ['', 'core.'])
-          for (final named in ['', '.at'])
-            for (final type in _refusals) '$keyword$prefix$type$named',
-    ];
-    final sites = _sitesIn(
-      'f() {\n${[for (final s in spellings) "$s('$s');"].join('\n')}\n}',
+  test('in lib, only refused.dart builds a refusal and hands checked_json a '
+      "phrase, always a WantedValue's, and every other string checked_json "
+      'is handed is a literal', () async {
+    final sites = await resolvedRefusalSites(
+      dartFilesUnder('lib'),
+      isBoundary: (path) => path.endsWith('/lib/src/refused.dart'),
     );
-    expect(sites.built.map((s) => s.split("'")[1]), spellings);
+    bool inRefused(String site) => site.contains('/lib/src/refused.dart:');
+    expect(sites.textNotChosenByCode, isEmpty);
+    expect(sites.tornOff, isEmpty);
+    expect(sites.built.where((s) => !inRefused(s)), isEmpty);
+    // The walk sees the ones it must, so the empty lists above are findings.
+    expect(sites.built, hasLength(1));
+    expect(sites.phrases, hasLength(2));
   });
 
-  test('the walk sees a phrase handed over and a key that is not a '
-      'literal', () {
-    final sites = _sitesIn('''
-f(r, v, k) {
-  v.asParsed(p, 'x');
-  r.parsed('id', p, 'x');
-  r.value('ok');
-  r.value(k);
-  r.string('a' 'b');
-  v.path.named(k);
-}
-''');
-    expect(sites.wantedText, hasLength(2));
-    expect(sites.keyNotLiteral, [
-      "r.value(k)",
-      "r.string('a' 'b')",
-      'v.path.named(k)',
-    ]);
+  group('the resolved walk sees', () {
+    late RefusalSites sites;
+    late Directory dir;
+
+    setUpAll(() async {
+      dir = Directory('.dart_tool/refusal_guard_fixture')
+        ..createSync(recursive: true);
+      final plain = File('${dir.path}/plain.dart')..writeAsStringSync(_fixture);
+      final boundary = File('${dir.path}/boundary.dart')
+        ..writeAsStringSync(_boundaryFixture);
+      sites = await resolvedRefusalSites([
+        plain.absolute.path,
+        boundary.absolute.path,
+      ], isBoundary: (path) => path.endsWith('/boundary.dart'));
+    });
+
+    tearDownAll(() => dir.deleteSync(recursive: true));
+
+    List<String> from(List<String> found, String file) => [
+      for (final s in found)
+        if (s.contains('/$file:')) s.substring(s.indexOf(': ') + 2),
+    ];
+
+    test('every string not chosen by code, plain or in a cascade', () {
+      expect(from(sites.textNotChosenByCode, 'plain.dart'), [
+        'k',
+        'k',
+        "'a' 'b'",
+        "'\$k!'",
+        'k',
+        'k',
+      ]);
+    });
+
+    test('a literal or an interpolated phrase in the boundary file', () {
+      expect(from(sites.phrases, 'boundary.dart'), ['w.phrase']);
+      expect(from(sites.textNotChosenByCode, 'boundary.dart'), [
+        "'a literal'",
+        "'\${w.phrase}!'",
+      ]);
+    });
+
+    test('a reader torn off, stored or called through parentheses', () {
+      expect(from(sites.tornOff, 'plain.dart'), ['r.value', 'r.value']);
+    });
+
+    test('a refusal built or torn off, with or without a prefix', () {
+      expect(from(sites.built, 'plain.dart'), [
+        "FormatException('x')",
+        "JsonFieldException.at(p, 'x')",
+        "cj.JsonFieldException.at(p, 'x')",
+        'JsonFieldException.at',
+      ]);
+    });
   });
 }

@@ -11,7 +11,10 @@ path its read took, and an address's source is a closed set. Move to
   the `JsonValue` they read. Their `field` parameter is gone. Read your own
   field by a literal key, `r.value('replyEndpoint')` inside `strictly`,
   and hand that on; a plain value goes through `JsonValue.parse(x)`, and
-  wire text through `JsonValue.decode(text)`.
+  wire text through `JsonValue.decode(text)`. A refusal's path starts
+  with the steps your read took, so reach the value by literal keys,
+  never by a key the sender sent, as the `field` you passed before had to
+  hold no sender text.
 - A refusal is a `JsonFieldException` in checked_json's wording, naming
   the whole path to the fault: `` `replyEndpoint.addressPrefix.origin` is
   not an origin `` where 0.10 said `replyEndpoint.addressPrefix: not an
