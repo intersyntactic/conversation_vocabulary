@@ -1,42 +1,45 @@
-/// The one place this package builds a [FormatException], and every reason
-/// it gives.
+/// The one place this package builds a refusal, and every phrase it gives.
 library;
 
-/// What was wrong with a refused field, said without the field's value.
+import 'package:checked_json/checked_json.dart';
+
+/// What a refused value should have been, said without the value.
 ///
-/// A closed set, so a refusal's message holds only text written here: a key
-/// or value a sender chose can be a token, and an exception's message
+/// A closed set, so a refusal's message holds only text written here and a
+/// path checked_json built from the keys the code read and from positions:
+/// a value a sender chose can be a token, and an exception's message
 /// reaches logs with wider readers than the logbook.
-enum RefusalReason {
-  notAnObject('not an object'),
-  notJsonWithinLimits('not JSON values within the nesting limit'),
-  keyNotExpected('carries a key not expected here'),
-  unknownCase('not a case this decodes'),
-  unknownShape('not a shape this decodes'),
-  notAnOrigin('not an origin'),
-  notAnAddressPrefix('not an address prefix'),
-  notAWebPath('not a web path'),
-  hasQueryOrIsEmpty('has a query or is empty'),
-  notAMessageId('not a message id'),
-  notAnAddressInExternalSystem('not an address in an external system'),
-  notAGrantedReplyKey('not a granted reply key'),
-  notAReplyText('not a reply text, which is never blank'),
-  notOneOrMoreReplyTexts('not a list of one or more reply texts'),
-  holdsAValueNotAString('holds a value that is not a string'),
-  notABodyFieldName('holds a name that is not a body field name'),
-  noTextField('absent, or not a body field name'),
-  noValidPinnedFields(
-    'no fields to equal, or a text field that is also pinned',
+enum WantedValue {
+  replyEndpointCase('a reply endpoint case'),
+  shapeThisDecodes('a shape this decodes'),
+  pathWithNoQuery('a path with no query, other than the bare origin'),
+  serverAssignedMessageId('a server-assigned message id'),
+  sourceMessageId('a source message id'),
+  actorId('an actor id'),
+  addressInExternalSystem('an address in an external system'),
+  grantedReplyKey('a granted reply key'),
+  replyText('a reply text, which is never blank'),
+  oneOrMoreReplyTexts('a list of one or more reply texts'),
+  bodyFieldName('a body field name'),
+  pinnedBodyFields(
+    'pinned body fields: one or more to equal, and a text field not '
+    'among them',
   );
 
-  const RefusalReason(this.text);
+  const WantedValue(this.phrase);
 
-  /// The reason as a refusal's message says it.
-  final String text;
+  /// What a refusal says the value should have been: `a body field name`.
+  final String phrase;
 }
 
-/// Refuses [field] for [why]. Every decode refusal goes through here, and it
-/// is never given the refused value. [field] is built only from this
-/// package's own names and list positions, or a caller's field name.
-Never refused(String field, RefusalReason why) =>
-    throw FormatException('$field: ${why.text}');
+/// Refuses the value at [where] as not [wanted].
+Never refused(FieldPath where, WantedValue wanted) =>
+    throw JsonFieldException.at(where, wanted.phrase);
+
+/// [json] as a string read by [parse], or a refusal saying it should have
+/// been [wanted].
+T parsedOrRefused<T extends Object>(
+  JsonValue json,
+  T? Function(String) parse,
+  WantedValue wanted,
+) => json.asParsed(parse, wanted.phrase);

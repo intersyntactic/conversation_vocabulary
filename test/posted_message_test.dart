@@ -3,10 +3,13 @@
 // guessed. Forms only versions before 0.5.0 wrote are refused.
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, Origin, PathPrefix, WebPath;
 import 'package:test/test.dart';
+
+import 'read_under.dart';
 
 final _teamsEndpoint = RepliesUnderWebAddress(
   AddressPrefix.of(
@@ -45,7 +48,7 @@ void main() {
   test('each case reads back from its JSON text as itself', () {
     for (final message in <PostedMessage>[_teams, _slack]) {
       final text = jsonEncode(encodePostedMessage(message));
-      expect(decodePostedMessage(jsonDecode(text), 'posted'), message);
+      expect(decodePostedMessage(JsonValue.decode(text)), message);
     }
   });
 
@@ -122,14 +125,8 @@ void main() {
       slack.withFields({'case': 'under-web-address'}),
     ]) {
       expect(
-        () => decodePostedMessage(json, 'posted'),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('posted'),
-          ),
-        ),
+        () => decodePostedMessage(readUnder('posted', json)),
+        refusedUnder('posted'),
         reason: '$json',
       );
     }

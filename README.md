@@ -10,10 +10,22 @@ It holds types and does nothing. It depends on `checked_json`,
 file may import it: everything it imports is on import admission's pure
 list.
 
-Its decoders read JSON that is already decoded. Decode wire text with
-`checked_json`'s `decodeJsonRefusingDuplicateKeysAndUnsafeIntegers`, not
-`jsonDecode`: `jsonDecode` keeps the last of two same-named keys, so a
-duplicate is gone before any decoder here could refuse it.
+Its decoders read a `checked_json` value: a `JsonValue` for each
+`decodeX`, a `JsonObject` for each `fromJson`. Read wire text with
+`JsonValue.decode`, never `jsonDecode`, which keeps the last of two
+same-named keys, so a duplicate is gone before any decoder here could
+refuse it. Read a field of your own with `r.value('replyEndpoint')`
+inside `strictly`, and hand that on.
+
+A refusal is a `JsonFieldException` naming the whole path the read took
+to the fault and what it wanted there, such as
+`` `replyEndpoint.addressPrefix.origin` is not an origin ``. The path
+starts with the steps your own read took to the value, and this package
+adds only keys it names in code and positions: a name in `mustEqual` is
+the sender's, so it is named by position, `mustEqual{2}`. So a refusal
+repeats no sender text only if your read didn't put any there: reach the
+value by literal keys, never by a key the sender sent. An object keyed by
+the sender is read with `decodedFields`, which names a field by position.
 
 It replaces two packages, and declares its own types, so a package moves
 its dependency and every import to this name in one change:
@@ -39,9 +51,8 @@ its dependency and every import to this name in one change:
   by `parse` (1 to 512 printable ASCII characters, no space).
 
 These travel in a node's map form, `{"shape": "<class name>", ...fields}`,
-through `fromJson` and `toJson`. `fromJson` throws a `FormatException` for
-an unknown shape or a field that is missing, extra, of the wrong type or a
-malformed id. `UserSaid.shapeName` and `WhatChanged.shapeNames` name the
+through `fromJson` and `toJson`. `fromJson` refuses an unknown shape or a
+field that is missing, extra, of the wrong type or a malformed id. `UserSaid.shapeName` and `WhatChanged.shapeNames` name the
 top-level shapes, for a check that no two packages' shapes collide.
 
     {"shape":"UserSaid","author":"teams:f6a2","source":"1234567890.654321","text":"","quotes":{"source":"1234567890.123456","author":{"shape":"KnownAuthor","actor":"agent:7f3a9c21"}}}
@@ -121,15 +132,26 @@ top-level shapes, for a check that no two packages' shapes collide.
   `#` or is `.` or `..`, so the edit is one segment under the post's path
   at any server.
 
+## Where
+
+- `AddressInExternalSystem`: a source, a colon and the rest, such as
+  `teams:19:abc@thread.v2`. The source is an `AddressSource`, read by
+  `source`, so code that decides by where an address came from switches on
+  it and never reads the text: `teams`, `slack`, `whatsapp` (a business
+  number through the Cloud API), `whatsappLinked` (`whatsapp-linked`, a
+  linked device) and `github`. `parse` returns null for any other source.
+- `missionAddress(address:, containingAddress:)`: the address of the
+  mission an address belongs to.
+
 `package:is_conversation_vocabulary/reply_endpoint.dart` exports
 `ReplyEndpoint`, `SendToAddress` and their JSON alone, for code that must
 not load a decoder of what strangers sent, such as an enforcer or a
 driver: it reaches none of `UserSaid`, `Quote` or `WhatChanged`.
 
-Each sealed reply type has an `encodeX` / `decodeX` pair. A decode throws
-a `FormatException` naming the field for an unknown case or a field that
-is missing, extra or malformed. An endpoint and the message a reply to it
-posted name their case the same way:
+Each sealed reply type has an `encodeX` / `decodeX` pair. A decode
+refuses an unknown case or a field that is missing, extra or malformed.
+An endpoint and the message a reply to it posted name their case the same
+way:
 
     {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"}}
     {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"},"id":"1700000000.000200"}
