@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.11.0
+
+Breaking: every decoder reads a checked_json value and refuses with the
+path its read took, and an address's source is a closed set. Move to
+`^0.11.0`.
+
+- `decodeReplyEndpoint`, `decodePostedMessage`, `decodePinnedBodyFields`,
+  `decodeReplyContent`, `decodeReplyText` and `decodeSendToAddress` take
+  the `JsonValue` they read. Their `field` parameter is gone. Read your own
+  field by a literal key, `r.value('replyEndpoint')` inside `strictly`,
+  and hand that on; a plain value goes through `JsonValue.parse(x)`, and
+  wire text through `JsonValue.decode(text)`.
+- A refusal is a `JsonFieldException` in checked_json's wording, naming
+  the whole path to the fault: `` `replyEndpoint.addressPrefix.origin` is
+  not an origin `` where 0.10 said `replyEndpoint.addressPrefix: not an
+  address prefix`. A key the decoder doesn't read is refused by count,
+  `` `replyEndpoint` is not limited to the fields its decoder reads (1
+  more) ``, and a name in `mustEqual` by position, `mustEqual{2}`.
+- `UserSaid.fromJson`, `Quote.fromJson`, `QuotedAuthor.fromJson` and
+  `WhatChanged.fromJson` refuse the same way. Their signatures are
+  unchanged.
+- `AddressSource`: `teams`, `slack`, `whatsapp`, `whatsappLinked` (written
+  `whatsapp-linked`) and `github`, each holding its `prefix`.
+  `AddressInExternalSystem.parse` returns null for any other source, and
+  `source` says which one an address has. Code that read addresses from
+  config or test fixtures with another source, such as `test:chat`, now
+  gets null there: at a service's startup, that is a refusal to start.
+- `KnownAuthor.shapeName` and `UnknownAuthor.shapeName` name their shapes.
+
 ## 0.10.0
 
 Breaking: `GrantedReplyKey.parse` reads only 64 lower-case hex digits,

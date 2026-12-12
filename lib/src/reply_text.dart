@@ -1,6 +1,9 @@
 /// The text of a reply, which is never blank, and its form in JSON.
 library;
 
+import 'package:checked_json/checked_json.dart'
+    show JsonFieldException, JsonValue;
+
 import 'refused.dart';
 
 /// A reply's text: anything but empty or whitespace only, kept exactly as
@@ -39,12 +42,7 @@ final class ReplyText {
 String encodeReplyText(ReplyText text) => text.value;
 
 /// [json] read back as the text [encodeReplyText] wrote. A
-/// [FormatException] naming [field] unless it is a string [ReplyText.parse]
-/// accepts.
-ReplyText decodeReplyText(Object? json, String field) {
-  final text = switch (json) {
-    final String s => ReplyText.parse(s),
-    _ => null,
-  };
-  return text ?? refused(field, RefusalReason.notAReplyText);
-}
+/// [JsonFieldException] naming its path unless it is a string
+/// [ReplyText.parse] accepts.
+ReplyText decodeReplyText(JsonValue json) =>
+    parsedOrRefused(json, ReplyText.parse, WantedValue.replyText);

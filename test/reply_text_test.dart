@@ -2,8 +2,11 @@
 // airlock approves and the logbook records is what is sent.
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
+
+import 'read_under.dart';
 
 void main() {
   test('whitespace or format characters alone are not reply text', () {
@@ -57,8 +60,8 @@ void main() {
 
   test('reply text reads back from its JSON as itself', () {
     final text = ReplyText.parse(' Gr\u{fc}\u{df}e \u{1f44b}\n')!;
-    final json = jsonDecode(jsonEncode(encodeReplyText(text)));
-    expect(decodeReplyText(json, 'text'), text);
+    final json = JsonValue.decode(jsonEncode(encodeReplyText(text)));
+    expect(decodeReplyText(json), text);
   });
 
   test('anything else is refused, naming the field', () {
@@ -72,14 +75,8 @@ void main() {
       {'text': 'hi'},
     ]) {
       expect(
-        () => decodeReplyText(json, 'text'),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('text'),
-          ),
-        ),
+        () => decodeReplyText(readUnder('text', json)),
+        refusedAs('`text` is not a reply text, which is never blank'),
         reason: '$json',
       );
     }

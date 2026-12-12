@@ -5,13 +5,20 @@ AddressInExternalSystem _address(String s) => AddressInExternalSystem.parse(s)!;
 
 void main() {
   group('AddressInExternalSystem.parse', () {
-    for (final valid in [
-      'teams:19:abc@thread.v2',
-      'slack:C123',
-      'whats-app2:+61400000000',
+    for (final (valid, source) in [
+      ('teams:19:abc@thread.v2', AddressSource.teams),
+      ('slack:C123/1700000000.000100', AddressSource.slack),
+      ('whatsapp:chat:123:61400000000', AddressSource.whatsapp),
+      (
+        'whatsapp-linked:61400000000@s.whatsapp.net',
+        AddressSource.whatsappLinked,
+      ),
+      ('github:enspyrco/repo#12', AddressSource.github),
     ]) {
-      test('reads $valid', () {
-        expect(AddressInExternalSystem.parse(valid)?.value, valid);
+      test('reads $valid as from ${source.name}', () {
+        final address = AddressInExternalSystem.parse(valid);
+        expect(address?.value, valid);
+        expect(address?.source, source);
       });
     }
 
@@ -26,10 +33,25 @@ void main() {
       'slack:C 123',
       'slack:C123\n',
       'slack:Ç123',
+      // Well formed, but from no source this knows.
+      'test:chat',
+      'whats-app2:+61400000000',
+      'whatsapp-linked-2:x',
+      'teamsx:19:abc',
     ]) {
       test('refuses ${Uri.encodeComponent(invalid)}', () {
         expect(AddressInExternalSystem.parse(invalid), isNull);
       });
+    }
+  });
+
+  test('every source parses back from its own prefix', () {
+    for (final source in AddressSource.values) {
+      expect(AddressSource.parse(source.prefix), source);
+      expect(
+        AddressInExternalSystem.parse('${source.prefix}:x')?.source,
+        source,
+      );
     }
   });
 
