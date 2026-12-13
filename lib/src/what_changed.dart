@@ -25,36 +25,19 @@ sealed class WhatChanged {
 
   /// [json] as a [WhatChanged], read strictly: an unknown shape, a field
   /// missing, extra or of the wrong type, or a malformed id, is a
-  /// [FormatException].
-  factory WhatChanged.fromJson(JsonObject json) {
-    final (change, shape, fields) = switch (json.string('shape')) {
-      Edited.shapeName => (
-        Edited(
-          text: json.string('text'),
-          quotes: json.has('quotes')
-              ? Quote.fromJson(json.object('quotes'))
-              : null,
-        ),
-        Edited.shapeName,
-        const {'shape', 'text', 'quotes'},
+  /// [JsonFieldException] naming the path to the fault.
+  factory WhatChanged.fromJson(JsonObject json) => json.strictly((r) {
+    final shape = r.value('shape');
+    return switch (shape.asString()) {
+      Edited.shapeName => Edited(
+        text: r.string('text'),
+        quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
       ),
-      Deleted.shapeName => (
-        const Deleted(),
-        Deleted.shapeName,
-        const {'shape'},
-      ),
-      Restored.shapeName => (
-        const Restored(),
-        Restored.shapeName,
-        const {'shape'},
-      ),
-      _ => refused('shape', RefusalReason.unknownShape),
+      Deleted.shapeName => const Deleted(),
+      Restored.shapeName => const Restored(),
+      _ => refused(shape.path, WantedValue.shapeThisDecodes),
     };
-    if (!fields.containsAll(json.keys)) {
-      refused(shape, RefusalReason.keyNotExpected);
-    }
-    return change;
-  }
+  });
 
   /// This [WhatChanged] in a node's map form, for `jsonEncode`.
   JsonObject toJson();

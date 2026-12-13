@@ -1,71 +1,23 @@
-// A refusal names the field and what was wrong with it, never the value or
-// key it refused: those can be any text a sender chose, a token included,
-// and an exception's message reaches logs the logbook's readers don't.
+// A refusal names the path to the fault and what was wanted there, never
+// the value or key it refused: those can be any text a sender chose, a
+// token included, and an exception's message reaches logs the logbook's
+// readers don't.
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
 import 'package:test/test.dart';
 
-const _secret = 'SECRET';
+import 'refusal_guard.dart';
+
+/// Lower case, so it is also a well-formed address source and a
+/// well-formed key; a refusal is checked for it in any case.
+const _secret = 'secret';
 
 const _pinned = {
   'mustEqual': {'channel': 'C1'},
 };
-
-/// Every `FormatException(...)`, and every `JsonFieldException(...)` with an
-/// argument that isn't a plain literal, built in the source it visits, with
-/// or without an import prefix.
-final class _ExceptionsBuilt extends RecursiveAstVisitor<void> {
-  final formatExceptions = <String>[];
-  final fieldsNotLiteral = <String>[];
-
-  void _built(String type, ArgumentList arguments, AstNode node) {
-    switch (type) {
-      case 'FormatException':
-        formatExceptions.add(node.toSource());
-      case 'JsonFieldException'
-          when !arguments.arguments.every((a) => a is SimpleStringLiteral):
-        fieldsNotLiteral.add(node.toSource());
-    }
-  }
-
-  // With `new` or `const` written, a constructor call parses as this.
-  // Unresolved, `const JsonFieldException.at(...)` reads the class as an
-  // import prefix and `at` as the type, so the prefix is checked too.
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final type = node.constructorName.type;
-    if (type.importPrefix case final prefix?) {
-      _built(prefix.name.lexeme, node.argumentList, node);
-    }
-    _built(type.name.lexeme, node.argumentList, node);
-    super.visitInstanceCreationExpression(node);
-  }
-
-  // Without type information, a construction parses as a call:
-  // `FormatException('x')`, `core.FormatException('x')` on the prefix,
-  // `JsonFieldException.at(...)` on the class, and
-  // `checked.JsonFieldException.at(...)` on the prefixed class. So the
-  // method's name and the class's are both checked.
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    switch (node.target) {
-      case null:
-        _built(node.methodName.name, node.argumentList, node);
-      case SimpleIdentifier(:final name):
-        _built(name, node.argumentList, node);
-        _built(node.methodName.name, node.argumentList, node);
-      case PrefixedIdentifier(:final identifier):
-        _built(identifier.name, node.argumentList, node);
-    }
-    super.visitMethodInvocation(node);
-  }
-}
 
 /// An object nested one level past what `checked_json` holds, each level
 /// under the key [_secret].
@@ -90,10 +42,7 @@ final _quote = Quote(
 /// decoder. Each decodes as it is, so with one key added, that key is the
 /// only thing a refusal can be refusing.
 final _valid = <String, (JsonObject, void Function(JsonObject))>{
-  'an endpoint': (
-    encodeReplyEndpoint(_driverEndpoint),
-    (j) => decodeReplyEndpoint(j, 'endpoint'),
-  ),
+  'an endpoint': (encodeReplyEndpoint(_driverEndpoint), decodeReplyEndpoint),
   'a posted message': (
     encodePostedMessage(
       PostedThroughDriverToAddress.answering(
@@ -101,7 +50,7 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
         SourceMessageId.parse('2')!,
       ),
     ),
-    (j) => decodePostedMessage(j, 'posted'),
+    decodePostedMessage,
   ),
   'pinned fields': (
     encodePinnedBodyFields(
@@ -109,11 +58,11 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
         BodyFieldName.parse('channel')!: 'C1',
       }, textField: BodyFieldName.parse('text')!)!,
     ),
-    (j) => decodePinnedBodyFields(j, 'pinned'),
+    decodePinnedBodyFields,
   ),
   'reply content': (
     encodeReplyContent(ReplyContent(text: ReplyText.parse('hi')!)),
-    (j) => decodeReplyContent(j, 'content'),
+    decodeReplyContent,
   ),
   'a send': (
     encodeSendToAddress(
@@ -123,7 +72,7 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
         [ReplyText.parse('hi')!],
       )!,
     ),
-    (j) => decodeSendToAddress(j, 'send'),
+    decodeSendToAddress,
   ),
   'UserSaid': (
     UserSaid(
@@ -142,6 +91,55 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   'a quote': (_quote.toJson(), Quote.fromJson),
 };
 
+/// Every spelling of the three things the guard exists to catch, in a
+/// file the resolved walk can read: inside the package, so
+/// `package:checked_json` resolves, and outside `lib` and `test`.
+const _fixture = r'''
+import 'package:checked_json/checked_json.dart';
+import 'package:checked_json/checked_json.dart' as cj;
+
+void readsAndBuilds(RecordingJsonReader r, JsonValue v, String k, FieldPath p) {
+  // Text not chosen by code: six.
+  r.value(k);
+  r..value(k);
+  r.string('a' 'b');
+  r.string('$k!');
+  p.named(k);
+  v.asParsed((s) => s, k);
+  // Torn off: two.
+  final read = r.value;
+  (r.value)('ok');
+  // Built: four.
+  final a = FormatException('x');
+  final b = JsonFieldException.at(p, 'x');
+  final c = cj.JsonFieldException.at(p, 'x');
+  final make = JsonFieldException.at;
+  // Allowed: a literal key.
+  r.value('ok');
+  print([read, a, b, c, make]);
+}
+''';
+
+/// A boundary file: only a `WantedValue`'s phrase may be handed over.
+const _boundaryFixture = r'''
+import 'package:checked_json/checked_json.dart';
+
+enum WantedValue {
+  a('an a');
+
+  const WantedValue(this.phrase);
+  final String phrase;
+}
+
+void phrases(JsonValue v, WantedValue w) {
+  // Phrases: one.
+  v.asParsed((s) => s, w.phrase);
+  // Text not chosen by code: two.
+  v.asParsed((s) => s, 'a literal');
+  v.asParsed((s) => s, '${w.phrase}!');
+}
+''';
+
 void main() {
   group('each valid value decodes as it is:', () {
     for (final MapEntry(key: what, value: (json, decode)) in _valid.entries) {
@@ -152,40 +150,49 @@ void main() {
   final refusals = <String, void Function()>{
     for (final MapEntry(key: what, value: (json, decode)) in _valid.entries)
       'a key $what never writes': () => decode(json.withFields({_secret: 1})),
-    'a key path nested too deep': () =>
-        decodeReplyEndpoint(_tooDeep(), 'endpoint'),
-    'a key holding no JSON value': () =>
-        decodeReplyEndpoint({_secret: DateTime(0)}, 'endpoint'),
+    'a key path nested too deep, at the door a caller uses': () =>
+        decodeReplyEndpoint(JsonValue.parse(_tooDeep())),
+    'a key holding no JSON value, at the door a caller uses': () =>
+        decodeReplyEndpoint(JsonValue.parse({_secret: DateTime(0)})),
     'an unknown endpoint case': () =>
-        decodeReplyEndpoint({'case': _secret}, 'endpoint'),
-    'an endpoint path': () => decodeReplyEndpoint({
-      'case': 'with-pinned-body-fields',
-      'origin': 'https://a.example',
-      'path': '/a?sig=$_secret',
-      'pinned': _pinned,
-    }, 'endpoint'),
+        decodeReplyEndpoint(JsonValue.parse({'case': _secret})),
+    'an endpoint path': () => decodeReplyEndpoint(
+      JsonValue.parse({
+        'case': 'with-pinned-body-fields',
+        'origin': 'https://a.example',
+        'path': '/a?sig=$_secret',
+        'pinned': {..._pinned, 'textField': 'text'},
+      }),
+    ),
     'an unknown posted message case': () =>
-        decodePostedMessage({'case': _secret}, 'posted'),
-    'a field to equal that is not a string': () => decodePinnedBodyFields({
-      'mustEqual': {_secret: 1},
-    }, 'pinned'),
+        decodePostedMessage(JsonValue.parse({'case': _secret})),
+    'a field to equal that is not a string': () => decodePinnedBodyFields(
+      JsonValue.parse({
+        'mustEqual': {_secret: 1},
+      }),
+    ),
     'a field to equal whose name is not a body field name': () =>
-        decodePinnedBodyFields({
-          'mustEqual': {'$_secret.x': 'a'},
-        }, 'pinned'),
-    'a text field that is not a body field name': () => decodePinnedBodyFields({
-      ..._pinned,
-      'textField': '$_secret x',
-    }, 'pinned'),
-    'a text field that is also pinned': () => decodePinnedBodyFields({
-      'mustEqual': {_secret: 'a'},
-      'textField': _secret,
-    }, 'pinned'),
-    'an address to send to': () => decodeSendToAddress({
-      'address': _secret,
-      'key': '0' * 64,
-      'pieces': ['hi'],
-    }, 'send'),
+        decodePinnedBodyFields(
+          JsonValue.parse({
+            'mustEqual': {'$_secret.x': 'a'},
+          }),
+        ),
+    'a text field that is not a body field name': () => decodePinnedBodyFields(
+      JsonValue.parse({..._pinned, 'textField': '$_secret x'}),
+    ),
+    'a text field that is also pinned': () => decodePinnedBodyFields(
+      JsonValue.parse({
+        'mustEqual': {_secret: 'a'},
+        'textField': _secret,
+      }),
+    ),
+    'an address to send to': () => decodeSendToAddress(
+      JsonValue.parse({
+        'address': '$_secret:x',
+        'key': '0' * 64,
+        'pieces': ['hi'],
+      }),
+    ),
     'an unknown UserSaid shape': () =>
         UserSaid.fromJson(JsonObject.of({'shape': _secret})),
     'an unknown change': () =>
@@ -214,7 +221,11 @@ void main() {
           refuse,
           throwsA(
             isA<FormatException>()
-                .having((e) => e.toString(), 'text', isNot(contains(_secret)))
+                .having(
+                  (e) => e.toString().toLowerCase(),
+                  'text',
+                  isNot(contains(_secret)),
+                )
                 .having((e) => e.source, 'source', isNull),
           ),
         );
@@ -222,53 +233,75 @@ void main() {
     }
   });
 
-  test('only refused.dart builds a FormatException, and every '
-      'JsonFieldException names its field with a literal', () {
-    final elsewhere = <String>[];
-    final inRefused = <String>[];
-    for (final file in Directory('lib').listSync(recursive: true)) {
-      if (file is! File || !file.path.endsWith('.dart')) continue;
-      final built = _ExceptionsBuilt();
-      parseString(
-        content: file.readAsStringSync(),
-        throwIfDiagnostics: false,
-      ).unit.accept(built);
-      final isRefused = file.path.endsWith('/src/refused.dart');
-      (isRefused ? inRefused : elsewhere).addAll([
-        for (final e in built.formatExceptions) '${file.path}: $e',
-      ]);
-      elsewhere.addAll([
-        for (final e in built.fieldsNotLiteral) '${file.path}: $e',
-      ]);
-    }
-    // The walk sees the one it must, so an empty list below is a finding.
-    expect(inRefused, hasLength(1));
-    expect(elsewhere, isEmpty);
+  test('in lib, only refused.dart builds a refusal and hands checked_json a '
+      "phrase, always a WantedValue's, and every other string checked_json "
+      'is handed is a literal', () async {
+    final sites = await resolvedRefusalSites(
+      dartFilesUnder('lib'),
+      isBoundary: (path) => path.endsWith('/lib/src/refused.dart'),
+    );
+    bool inRefused(String site) => site.contains('/lib/src/refused.dart:');
+    expect(sites.textNotChosenByCode, isEmpty);
+    expect(sites.tornOff, isEmpty);
+    expect(sites.built.where((s) => !inRefused(s)), isEmpty);
+    // The walk sees the ones it must, so the empty lists above are findings.
+    expect(sites.built, hasLength(1));
+    expect(sites.phrases, hasLength(2));
   });
 
-  test('the walk sees every way an exception can be built', () {
-    // Each keyword, prefix and constructor name, in every combination.
-    final spellings = [
-      for (final keyword in ['', 'new ', 'const '])
-        for (final prefix in ['', 'core.'])
-          for (final named in ['', '.at']) '$keyword$prefix{type}$named',
+  group('the resolved walk sees', () {
+    late RefusalSites sites;
+    late Directory dir;
+
+    setUpAll(() async {
+      dir = Directory('.dart_tool/refusal_guard_fixture')
+        ..createSync(recursive: true);
+      final plain = File('${dir.path}/plain.dart')..writeAsStringSync(_fixture);
+      final boundary = File('${dir.path}/boundary.dart')
+        ..writeAsStringSync(_boundaryFixture);
+      sites = await resolvedRefusalSites([
+        plain.absolute.path,
+        boundary.absolute.path,
+      ], isBoundary: (path) => path.endsWith('/boundary.dart'));
+    });
+
+    tearDownAll(() => dir.deleteSync(recursive: true));
+
+    List<String> from(List<String> found, String file) => [
+      for (final s in found)
+        if (s.contains('/$file:')) s.substring(s.indexOf(': ') + 2),
     ];
-    String built(String type, String spelling, String args) =>
-        '${spelling.replaceFirst('{type}', type)}($args);';
-    final source = [
-      for (final spelling in spellings) ...[
-        built('FormatException', spelling, "'$spelling'"),
-        built('JsonFieldException', spelling, "path, '$spelling'"),
-      ],
-      built('JsonFieldException', '{type}', "'literal', 'literal'"),
-    ];
-    final walk = _ExceptionsBuilt();
-    parseString(
-      content: 'f() {\n${source.join('\n')}\n}',
-      throwIfDiagnostics: false,
-    ).unit.accept(walk);
-    String spellingIn(String source) => source.split("'")[1];
-    expect(walk.formatExceptions.map(spellingIn), spellings);
-    expect(walk.fieldsNotLiteral.map(spellingIn), spellings);
+
+    test('every string not chosen by code, plain or in a cascade', () {
+      expect(from(sites.textNotChosenByCode, 'plain.dart'), [
+        'k',
+        'k',
+        "'a' 'b'",
+        "'\$k!'",
+        'k',
+        'k',
+      ]);
+    });
+
+    test('a literal or an interpolated phrase in the boundary file', () {
+      expect(from(sites.phrases, 'boundary.dart'), ['w.phrase']);
+      expect(from(sites.textNotChosenByCode, 'boundary.dart'), [
+        "'a literal'",
+        "'\${w.phrase}!'",
+      ]);
+    });
+
+    test('a reader torn off, stored or called through parentheses', () {
+      expect(from(sites.tornOff, 'plain.dart'), ['r.value', 'r.value']);
+    });
+
+    test('a refusal built or torn off, with or without a prefix', () {
+      expect(from(sites.built, 'plain.dart'), [
+        "FormatException('x')",
+        "JsonFieldException.at(p, 'x')",
+        "cj.JsonFieldException.at(p, 'x')",
+        'JsonFieldException.at',
+      ]);
+    });
   });
 }

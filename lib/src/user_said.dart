@@ -50,26 +50,27 @@ final class UserSaid {
 
   /// [json] as a [UserSaid], read strictly: an unknown shape, a field
   /// missing, extra or of the wrong type, or a malformed id, is a
-  /// [FormatException].
-  factory UserSaid.fromJson(JsonObject json) {
-    if (json.string('shape') != shapeName) {
-      refused('shape', RefusalReason.unknownShape);
-    }
-    const fields = {'shape', 'author', 'source', 'text', 'quotes'};
-    if (!fields.containsAll(json.keys)) {
-      refused(shapeName, RefusalReason.keyNotExpected);
+  /// [JsonFieldException] naming the path to the fault.
+  factory UserSaid.fromJson(JsonObject json) => json.strictly((r) {
+    final shape = r.value('shape');
+    if (shape.asString() != shapeName) {
+      refused(shape.path, WantedValue.shapeThisDecodes);
     }
     return UserSaid(
-      author: json.parsed('author', ActorId.parse, 'an actor id'),
-      source: json.parsed(
-        'source',
-        SourceMessageId.parse,
-        'a source message id',
+      author: parsedOrRefused(
+        r.value('author'),
+        ActorId.parse,
+        WantedValue.actorId,
       ),
-      text: json.string('text'),
-      quotes: json.has('quotes') ? Quote.fromJson(json.object('quotes')) : null,
+      source: parsedOrRefused(
+        r.value('source'),
+        SourceMessageId.parse,
+        WantedValue.sourceMessageId,
+      ),
+      text: r.string('text'),
+      quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
     );
-  }
+  });
 
   /// This [UserSaid] in a node's map form, for `jsonEncode`.
   JsonObject toJson() => JsonObject.of({

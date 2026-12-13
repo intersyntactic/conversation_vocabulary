@@ -3,8 +3,11 @@
 // nothing about it may be guessed.
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
+
+import 'read_under.dart';
 
 final _chat = AddressInExternalSystem.parse(
   'whatsapp-linked:61400000000@s.whatsapp.net',
@@ -17,10 +20,6 @@ final _posted = PostedThroughDriverToAddress.answering(
   SourceMessageId.parse('3EB0C767D26A1D8E4F21')!,
 );
 
-Matcher _refusedNaming(String field) => throwsA(
-  isA<FormatException>().having((e) => e.message, 'message', startsWith(field)),
-);
-
 void main() {
   group('SendToAddress', _sendToAddressTests);
 
@@ -31,7 +30,7 @@ void main() {
       '{"case":"through-driver-to-address",'
       '"address":"whatsapp-linked:61400000000@s.whatsapp.net"}',
     );
-    expect(decodeReplyEndpoint(jsonDecode(text), 'replyEndpoint'), _endpoint);
+    expect(decodeReplyEndpoint(JsonValue.decode(text)), _endpoint);
   });
 
   test('a posted message is at the address of the endpoint it answers', () {
@@ -46,7 +45,7 @@ void main() {
       '"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
       '"id":"3EB0C767D26A1D8E4F21"}',
     );
-    expect(decodePostedMessage(jsonDecode(text), 'posted'), _posted);
+    expect(decodePostedMessage(JsonValue.decode(text)), _posted);
   });
 
   test('an endpoint with anything else is refused, naming the field', () {
@@ -61,8 +60,8 @@ void main() {
       json.withFields({'case': 'through-driver'}),
     ]) {
       expect(
-        () => decodeReplyEndpoint(bad, 'replyEndpoint'),
-        _refusedNaming('replyEndpoint'),
+        () => decodeReplyEndpoint(readUnder('replyEndpoint', bad)),
+        refusedUnder('replyEndpoint'),
         reason: '$bad',
       );
     }
@@ -79,8 +78,8 @@ void main() {
       json.withFields({'pinned': 'x'}),
     ]) {
       expect(
-        () => decodePostedMessage(bad, 'posted'),
-        _refusedNaming('posted'),
+        () => decodePostedMessage(readUnder('posted', bad)),
+        refusedUnder('posted'),
         reason: '$bad',
       );
     }
@@ -135,9 +134,9 @@ void _sendToAddressTests() {
       '{"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
       '"key":"$_keyHex","pieces":["first","second"]}',
     );
-    expect(decodeSendToAddress(jsonDecode(text), 'send'), send);
+    expect(decodeSendToAddress(JsonValue.decode(text)), send);
     expect(
-      decodeSendToAddress(jsonDecode(text), 'send'),
+      decodeSendToAddress(JsonValue.decode(text)),
       isNot(SendToAddress.answering(_endpoint, _key, [two, one])),
     );
   });
@@ -182,8 +181,8 @@ void _sendToAddressTests() {
       json.withFields({'case': 'through-driver-to-address'}),
     ]) {
       expect(
-        () => decodeSendToAddress(bad, 'send'),
-        _refusedNaming('send'),
+        () => decodeSendToAddress(readUnder('send', bad)),
+        refusedUnder('send'),
         reason: '$bad',
       );
     }

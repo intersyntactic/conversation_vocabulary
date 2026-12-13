@@ -4,10 +4,17 @@
 // pinned form with no `textField` or a null one.
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
+
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, Origin, PathPrefix, WebPath;
 import 'package:test/test.dart';
+
+import 'read_under.dart';
+
+ReplyEndpoint _decode(Object? json) =>
+    decodeReplyEndpoint(readUnder('replyEndpoint', json));
 
 final _slack = Origin.parse('https://slack.com')!;
 
@@ -42,7 +49,7 @@ void main() {
   test('each case reads back from its JSON text as itself', () {
     for (final endpoint in <ReplyEndpoint>[_teams, _thread, _driver]) {
       final text = jsonEncode(encodeReplyEndpoint(endpoint));
-      expect(decodeReplyEndpoint(jsonDecode(text), 'replyEndpoint'), endpoint);
+      expect(decodeReplyEndpoint(JsonValue.decode(text)), endpoint);
     }
   });
 
@@ -90,14 +97,8 @@ void main() {
         pinned.withFields({'pinned': old}),
     ]) {
       expect(
-        () => decodeReplyEndpoint(json, 'replyEndpoint'),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('replyEndpoint'),
-          ),
-        ),
+        () => _decode(json),
+        refusedUnder('replyEndpoint'),
         reason: '$json',
       );
     }
@@ -168,53 +169,112 @@ void main() {
       },
     ]) {
       expect(
-        () => decodeReplyEndpoint(json, 'replyEndpoint'),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('replyEndpoint'),
-          ),
-        ),
+        () => _decode(json),
+        refusedUnder('replyEndpoint'),
         reason: '$json',
       );
     }
   });
 
-  test('an origin or address prefix is refused as one, naming its field', () {
+  test('a refusal names the whole path to the fault, and what it wanted', () {
     final pinned = encodeReplyEndpoint(_thread);
     const underWebAddress = {
       'case': 'under-web-address',
       'addressPrefix': {'origin': 'https://x.example', 'pathPrefix': '/'},
     };
     for (final (json, message) in <(Object?, String)>[
-      (pinned.without({'origin'}), 'replyEndpoint.origin: not an origin'),
+      ('https://slack.com', '`replyEndpoint` is not an object'),
+      (
+        pinned.withFields({'case': 'in-whatsapp-chat'}),
+        '`replyEndpoint.case` is not a reply endpoint case',
+      ),
+      (pinned.without({'origin'}), '`replyEndpoint.origin` is not present'),
       (
         pinned.withFields({'origin': 'not a url'}),
-        'replyEndpoint.origin: not an origin',
+        '`replyEndpoint.origin` is not an origin',
+      ),
+      (
+        pinned.withFields({'path': '/api/chat.postMessage?channel=C9'}),
+        '`replyEndpoint.path` is not a path with no query, other than the '
+            'bare origin',
+      ),
+      (
+        pinned.withFields({'path': 'api/chat.postMessage'}),
+        '`replyEndpoint.path` is not a web path',
+      ),
+      (
+        pinned.withFields({'extra': 1}),
+        '`replyEndpoint` is not limited to the fields its decoder reads '
+            '(1 more)',
+      ),
+      (
+        pinned.withFields({
+          'pinned': {
+            'mustEqual': {'channel': 7},
+            'textField': 'text',
+          },
+        }),
+        '`replyEndpoint.pinned.mustEqual{0}` is not a string',
+      ),
+      (
+        pinned.withFields({
+          'pinned': {
+            'mustEqual': {'channel': 'C1', 'a.b': 'x'},
+            'textField': 'text',
+          },
+        }),
+        '`replyEndpoint.pinned.mustEqual{1}` is not a body field name',
+      ),
+      (
+        pinned.withFields({
+          'pinned': {
+            'mustEqual': {'channel': 'C1'},
+            'textField': 'channel',
+          },
+        }),
+        '`replyEndpoint.pinned` is not pinned body fields: one or more to '
+            'equal, and a text field not among them',
       ),
       (
         {'case': 'under-web-address'},
-        'replyEndpoint.addressPrefix: not an address prefix',
+        '`replyEndpoint.addressPrefix` is not present',
       ),
-      for (final bad in <Object?>[
-        'https://x.example/',
-        {'origin': 'https://x.example'},
-        {'origin': 'not a url', 'pathPrefix': '/'},
-        {'origin': 'https://x.example', 'pathPrefix': '/', 'extra': 1},
-      ])
-        (
-          {...underWebAddress, 'addressPrefix': bad},
-          'replyEndpoint.addressPrefix: not an address prefix',
-        ),
+      (
+        {...underWebAddress, 'addressPrefix': 'https://x.example/'},
+        '`replyEndpoint.addressPrefix` is not an object',
+      ),
+      (
+        {
+          ...underWebAddress,
+          'addressPrefix': {'origin': 'https://x.example'},
+        },
+        '`replyEndpoint.addressPrefix.pathPrefix` is not present',
+      ),
+      (
+        {
+          ...underWebAddress,
+          'addressPrefix': {'origin': 'not a url', 'pathPrefix': '/'},
+        },
+        '`replyEndpoint.addressPrefix.origin` is not an origin',
+      ),
+      (
+        {
+          ...underWebAddress,
+          'addressPrefix': {
+            'origin': 'https://x.example',
+            'pathPrefix': '/',
+            'extra': 1,
+          },
+        },
+        '`replyEndpoint.addressPrefix` is not limited to the fields its '
+            'decoder reads (1 more)',
+      ),
+      (
+        {'case': 'through-driver-to-address', 'address': 'test:chat'},
+        '`replyEndpoint.address` is not an address in an external system',
+      ),
     ]) {
-      expect(
-        () => decodeReplyEndpoint(json, 'replyEndpoint'),
-        throwsA(
-          isA<FormatException>().having((e) => e.message, 'message', message),
-        ),
-        reason: '$json',
-      );
+      expect(() => _decode(json), refusedAs(message), reason: '$json');
     }
   });
 }

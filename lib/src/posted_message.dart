@@ -4,7 +4,8 @@
 /// named the matching way.
 library;
 
-import 'package:checked_json/checked_json.dart' show JsonObject;
+import 'package:checked_json/checked_json.dart'
+    show JsonFieldException, JsonObject, JsonValue, RecordingJsonReader;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, WebPath, decodeAddressPrefix, encodeAddressPrefix;
 
@@ -14,7 +15,6 @@ import 'refused.dart';
 import 'reply_endpoint.dart';
 import 'reply_endpoint_case.dart';
 import 'source_message_id.dart';
-import 'strict_object_reader.dart';
 
 /// A message a reply posted: [PostedUnderWebAddress],
 /// [PostedWithPinnedBodyFields] or [PostedThroughDriverToAddress].
@@ -219,44 +219,41 @@ JsonObject encodePostedMessage(PostedMessage message) =>
     });
 
 /// [json] read back as the message [encodePostedMessage] wrote. A
-/// [FormatException] naming [field] for anything it doesn't write: an
-/// unknown case, a field missing, extra or malformed.
-PostedMessage decodePostedMessage(Object? json, String field) {
-  final object = StrictObjectReader.of(json, field);
-  switch (object.kind()) {
-    case ReplyEndpointCase.underWebAddress:
-      object.allowOnly(const {'case', 'addressPrefix', 'id'});
-      return PostedUnderWebAddress._(
-        object.decoded(
-          'addressPrefix',
-          decodeAddressPrefix,
-          RefusalReason.notAnAddressPrefix,
-        ),
-        object.parsed(
-          'id',
-          ServerAssignedMessageId.parse,
-          RefusalReason.notAMessageId,
-        ),
-      );
-    case ReplyEndpointCase.withPinnedBodyFields:
-      object.allowOnly(const {'case', 'origin', 'path', 'pinned', 'id'});
-      return PostedWithPinnedBodyFields._(
-        readPinnedEndpoint(object),
-        object.parsed(
-          'id',
-          ServerAssignedMessageId.parse,
-          RefusalReason.notAMessageId,
-        ),
-      );
-    case ReplyEndpointCase.throughDriverToAddress:
-      object.allowOnly(const {'case', 'address', 'id'});
-      return PostedThroughDriverToAddress._(
-        object.parsed(
-          'address',
-          AddressInExternalSystem.parse,
-          RefusalReason.notAnAddressInExternalSystem,
-        ),
-        object.parsed('id', SourceMessageId.parse, RefusalReason.notAMessageId),
-      );
-  }
-}
+/// [JsonFieldException] naming the path to the fault for anything it
+/// doesn't write: an unknown case, a field missing, extra or malformed.
+PostedMessage decodePostedMessage(JsonValue json) => json.asObject().strictly(
+  (r) => switch (parsedOrRefused(
+    r.value('case'),
+    ReplyEndpointCase.parse,
+    WantedValue.replyEndpointCase,
+  )) {
+    ReplyEndpointCase.underWebAddress => PostedUnderWebAddress._(
+      decodeAddressPrefix(r.value('addressPrefix')),
+      _serverAssignedId(r),
+    ),
+    ReplyEndpointCase.withPinnedBodyFields => PostedWithPinnedBodyFields._(
+      readPinnedEndpoint(r),
+      _serverAssignedId(r),
+    ),
+    ReplyEndpointCase.throughDriverToAddress => PostedThroughDriverToAddress._(
+      parsedOrRefused(
+        r.value('address'),
+        AddressInExternalSystem.parse,
+        WantedValue.addressInExternalSystem,
+      ),
+      parsedOrRefused(
+        r.value('id'),
+        SourceMessageId.parse,
+        WantedValue.sourceMessageId,
+      ),
+    ),
+  },
+);
+
+/// The `id` field [r] reads, as a [ServerAssignedMessageId].
+ServerAssignedMessageId _serverAssignedId(RecordingJsonReader r) =>
+    parsedOrRefused(
+      r.value('id'),
+      ServerAssignedMessageId.parse,
+      WantedValue.serverAssignedMessageId,
+    );

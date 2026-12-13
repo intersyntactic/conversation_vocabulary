@@ -64,7 +64,6 @@ void main() {
       'src/reply_endpoint_case.dart',
       'src/reply_text.dart',
       'src/send_to_address.dart',
-      'src/strict_object_reader.dart',
     });
     expect(reached.packages, {
       'package:checked_json/checked_json.dart',

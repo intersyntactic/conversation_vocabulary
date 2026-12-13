@@ -17,10 +17,10 @@ enum ReplyEndpointCase {
   /// The case as its JSON's `case` field writes it.
   final String wire;
 
-  /// The case whose [wire] is [json]; null unless one is.
-  static ReplyEndpointCase? parse(Object? json) {
+  /// The case whose [wire] is [s]; null unless one is.
+  static ReplyEndpointCase? parse(String s) {
     for (final kind in values) {
-      if (kind.wire == json) return kind;
+      if (kind.wire == s) return kind;
     }
     return null;
   }

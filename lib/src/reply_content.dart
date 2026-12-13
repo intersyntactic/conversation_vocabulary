@@ -1,11 +1,10 @@
 /// What a reply sends: its text and an optional footer, and their JSON.
 library;
 
-import 'package:checked_json/checked_json.dart' show JsonObject;
+import 'package:checked_json/checked_json.dart'
+    show JsonFieldException, JsonObject, JsonValue;
 
-import 'refused.dart';
 import 'reply_text.dart';
-import 'strict_object_reader.dart';
 
 /// A reply's [text], and a [footer] shown beside it when there is one,
 /// such as a turn's usage. Both leave the machine, so both are approved
@@ -36,17 +35,12 @@ JsonObject encodeReplyContent(ReplyContent content) => JsonObject.of({
 });
 
 /// [json] read back as the content [encodeReplyContent] wrote. A
-/// [FormatException] naming [field] for anything it doesn't write: a
-/// field missing, extra, blank or not a string, or a `footer` of null.
-ReplyContent decodeReplyContent(Object? json, String field) {
-  final object = StrictObjectReader.of(json, field)
-    ..allowOnly(const {'text', 'footer'});
-  return ReplyContent(
-    text: object.parsed('text', ReplyText.parse, RefusalReason.notAReplyText),
-    footer: object.parsedIfPresent(
-      'footer',
-      ReplyText.parse,
-      RefusalReason.notAReplyText,
-    ),
-  );
-}
+/// [JsonFieldException] naming the path to the fault for anything it
+/// doesn't write: a field missing, extra, blank or not a string, or a
+/// `footer` of null.
+ReplyContent decodeReplyContent(JsonValue json) => json.asObject().strictly(
+  (r) => ReplyContent(
+    text: decodeReplyText(r.value('text')),
+    footer: r.has('footer') ? decodeReplyText(r.value('footer')) : null,
+  ),
+);

@@ -2,12 +2,12 @@
 /// JSON and a posted message's carry. Not exported.
 library;
 
+import 'package:checked_json/checked_json.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show WebPath, decodeOrigin, encodeOrigin;
+    show decodeOrigin, decodeWebPath, encodeOrigin;
 
 import 'refused.dart';
 import 'reply_endpoint.dart';
-import 'strict_object_reader.dart';
 
 /// [endpoint]'s `origin`, `path` and `pinned` fields.
 Map<String, Object?> encodePinnedEndpointFields(
@@ -18,16 +18,14 @@ Map<String, Object?> encodePinnedEndpointFields(
   'pinned': encodePinnedBodyFields(endpoint.pinned),
 };
 
-/// The `origin`, `path` and `pinned` fields of [object] as the endpoint
-/// [encodePinnedEndpointFields] wrote. The caller has already refused any
-/// other key.
-RepliesWithPinnedBodyFields readPinnedEndpoint(StrictObjectReader object) =>
-    RepliesWithPinnedBodyFields.at(
-      origin: object.decoded('origin', decodeOrigin, RefusalReason.notAnOrigin),
-      path: object.parsed('path', WebPath.parse, RefusalReason.notAWebPath),
-      pinned: decodePinnedBodyFields(
-        object.raw('pinned'),
-        object.nested('pinned'),
-      ),
-    ) ??
-    refused(object.nested('path'), RefusalReason.hasQueryOrIsEmpty);
+/// The `origin`, `path` and `pinned` fields [r] reads, as the endpoint
+/// [encodePinnedEndpointFields] wrote.
+RepliesWithPinnedBodyFields readPinnedEndpoint(RecordingJsonReader r) {
+  final path = r.value('path');
+  return RepliesWithPinnedBodyFields.at(
+        origin: decodeOrigin(r.value('origin')),
+        path: decodeWebPath(path),
+        pinned: decodePinnedBodyFields(r.value('pinned')),
+      ) ??
+      refused(path.path, WantedValue.pathWithNoQuery);
+}

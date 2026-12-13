@@ -5,7 +5,8 @@
 /// service; a module turns its service's ids into one of these.
 library;
 
-import 'package:checked_json/checked_json.dart' show JsonObject;
+import 'package:checked_json/checked_json.dart'
+    show JsonFieldException, JsonObject, JsonValue;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show
         AddressPrefix,
@@ -20,7 +21,6 @@ import 'pinned_endpoint_fields.dart';
 import 'refused.dart';
 import 'reply_endpoint_case.dart';
 import 'reply_text.dart';
-import 'strict_object_reader.dart';
 
 /// Where replies to an event go: a [WebReplyEndpoint], sent as a web
 /// request, or [RepliesThroughDriverToAddress], sent by a driver that
@@ -240,62 +240,47 @@ JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
 });
 
 /// [json] read back as the endpoint [encodeReplyEndpoint] wrote. A
-/// [FormatException] naming [field] for anything it doesn't write: an
-/// unknown case, a field missing, extra or malformed.
-ReplyEndpoint decodeReplyEndpoint(Object? json, String field) {
-  final object = StrictObjectReader.of(json, field);
-  switch (object.kind()) {
-    case ReplyEndpointCase.underWebAddress:
-      object.allowOnly(const {'case', 'addressPrefix'});
-      return RepliesUnderWebAddress(
-        object.decoded(
-          'addressPrefix',
-          decodeAddressPrefix,
-          RefusalReason.notAnAddressPrefix,
-        ),
-      );
-    case ReplyEndpointCase.withPinnedBodyFields:
-      object.allowOnly(const {'case', 'origin', 'path', 'pinned'});
-      return readPinnedEndpoint(object);
-    case ReplyEndpointCase.throughDriverToAddress:
-      object.allowOnly(const {'case', 'address'});
-      return RepliesThroughDriverToAddress(
-        object.parsed(
-          'address',
-          AddressInExternalSystem.parse,
-          RefusalReason.notAnAddressInExternalSystem,
-        ),
-      );
-  }
-}
+/// [JsonFieldException] naming the path to the fault for anything it
+/// doesn't write: an unknown case, a field missing, extra or malformed.
+ReplyEndpoint decodeReplyEndpoint(JsonValue json) => json.asObject().strictly(
+  (r) => switch (parsedOrRefused(
+    r.value('case'),
+    ReplyEndpointCase.parse,
+    WantedValue.replyEndpointCase,
+  )) {
+    ReplyEndpointCase.underWebAddress => RepliesUnderWebAddress(
+      decodeAddressPrefix(r.value('addressPrefix')),
+    ),
+    ReplyEndpointCase.withPinnedBodyFields => readPinnedEndpoint(r),
+    ReplyEndpointCase.throughDriverToAddress => RepliesThroughDriverToAddress(
+      parsedOrRefused(
+        r.value('address'),
+        AddressInExternalSystem.parse,
+        WantedValue.addressInExternalSystem,
+      ),
+    ),
+  },
+);
 
 /// [json] read back as the fields [encodePinnedBodyFields] wrote. A
-/// [FormatException] naming [field] for anything else, including a name
-/// outside [BodyFieldName]'s alphabet, an empty `mustEqual`, a `textField`
-/// that is absent or null, or a `textField` that is also pinned.
-PinnedBodyFields decodePinnedBodyFields(Object? json, String field) {
-  final object = StrictObjectReader.of(json, field);
-  object.allowOnly(const {'mustEqual', 'textField'});
-  final equal = StrictObjectReader.of(
-    object.raw('mustEqual'),
-    object.nested('mustEqual'),
-  );
-  // A dictionary: its keys are data, so a refusal here never names one.
-  final mustEqual = <BodyFieldName, String>{
-    for (final name in equal.keys)
-      BodyFieldName.parse(name) ??
-          equal.refuse(RefusalReason.notABodyFieldName): switch (equal.raw(
-        name,
-      )) {
-        final String value => value,
-        _ => equal.refuse(RefusalReason.holdsAValueNotAString),
-      },
-  };
-  final textField = object.parsed(
-    'textField',
-    BodyFieldName.parse,
-    RefusalReason.noTextField,
-  );
-  return PinnedBodyFields.pinning(mustEqual, textField: textField) ??
-      object.refuse(RefusalReason.noValidPinnedFields);
-}
+/// [JsonFieldException] naming the path to the fault for anything else,
+/// including a name outside [BodyFieldName]'s alphabet, an empty
+/// `mustEqual`, a `textField` that is absent or null, or a `textField` that
+/// is also pinned. A name in `mustEqual` is the sender's, so a refusal
+/// names it by position: `mustEqual{2}`.
+PinnedBodyFields decodePinnedBodyFields(JsonValue json) =>
+    json.asObject().strictly((r) {
+      final mustEqual = <BodyFieldName, String>{
+        for (final (:where, :key, :value)
+            in r.object('mustEqual').decodedFields((v) => v.asString()))
+          BodyFieldName.parse(key) ?? refused(where, WantedValue.bodyFieldName):
+              value,
+      };
+      final textField = parsedOrRefused(
+        r.value('textField'),
+        BodyFieldName.parse,
+        WantedValue.bodyFieldName,
+      );
+      return PinnedBodyFields.pinning(mustEqual, textField: textField) ??
+          refused(json.path, WantedValue.pinnedBodyFields);
+    });

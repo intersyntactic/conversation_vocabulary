@@ -19,26 +19,17 @@ sealed class QuotedAuthor {
 
   /// [json] as a [QuotedAuthor], read strictly: an unknown shape, a field
   /// missing, extra or of the wrong type, or a malformed id, is a
-  /// [FormatException].
-  factory QuotedAuthor.fromJson(JsonObject json) {
-    final (author, shape, fields) = switch (json.string('shape')) {
-      'KnownAuthor' => (
-        KnownAuthor(json.parsed('actor', ActorId.parse, 'an actor id')),
-        'KnownAuthor',
-        const {'shape', 'actor'},
+  /// [JsonFieldException] naming the path to the fault.
+  factory QuotedAuthor.fromJson(JsonObject json) => json.strictly((r) {
+    final shape = r.value('shape');
+    return switch (shape.asString()) {
+      KnownAuthor.shapeName => KnownAuthor(
+        parsedOrRefused(r.value('actor'), ActorId.parse, WantedValue.actorId),
       ),
-      'UnknownAuthor' => (
-        UnknownAuthor(json.stringOrNull('displayName')),
-        'UnknownAuthor',
-        const {'shape', 'displayName'},
-      ),
-      _ => refused('shape', RefusalReason.unknownShape),
+      UnknownAuthor.shapeName => UnknownAuthor(r.stringOrNull('displayName')),
+      _ => refused(shape.path, WantedValue.shapeThisDecodes),
     };
-    if (!fields.containsAll(json.keys)) {
-      refused(shape, RefusalReason.keyNotExpected);
-    }
-    return author;
-  }
+  });
 
   /// This [QuotedAuthor] as JSON, for `jsonEncode` inside a [Quote].
   JsonObject toJson();
@@ -51,9 +42,12 @@ final class KnownAuthor extends QuotedAuthor {
   /// Who wrote the quoted message.
   final ActorId actor;
 
+  /// The `shape` this decodes and encodes as.
+  static const String shapeName = 'KnownAuthor';
+
   @override
   JsonObject toJson() =>
-      JsonObject.of({'shape': 'KnownAuthor', 'actor': actor.value});
+      JsonObject.of({'shape': shapeName, 'actor': actor.value});
 }
 
 /// The quoted message's author wasn't in the record, or a module's attempt
@@ -64,9 +58,12 @@ final class UnknownAuthor extends QuotedAuthor {
   /// Whatever the source showed alongside the quote, if it showed anything.
   final String? displayName;
 
+  /// The `shape` this decodes and encodes as.
+  static const String shapeName = 'UnknownAuthor';
+
   @override
   JsonObject toJson() =>
-      JsonObject.of({'shape': 'UnknownAuthor', 'displayName': ?displayName});
+      JsonObject.of({'shape': shapeName, 'displayName': ?displayName});
 }
 
 /// A message a `UserSaid` quotes, as its source carries it.
@@ -87,22 +84,19 @@ final class Quote {
   final String? preview;
 
   /// [json] as a [Quote], read strictly: a field missing, extra or of the
-  /// wrong type, or a malformed id, is a [FormatException].
-  factory Quote.fromJson(JsonObject json) {
-    const fields = {'source', 'author', 'preview'};
-    if (!fields.containsAll(json.keys)) {
-      refused('Quote', RefusalReason.keyNotExpected);
-    }
-    return Quote(
-      source: json.parsed(
-        'source',
+  /// wrong type, or a malformed id, is a [JsonFieldException] naming the
+  /// path to the fault.
+  factory Quote.fromJson(JsonObject json) => json.strictly(
+    (r) => Quote(
+      source: parsedOrRefused(
+        r.value('source'),
         SourceMessageId.parse,
-        'a source message id',
+        WantedValue.sourceMessageId,
       ),
-      author: QuotedAuthor.fromJson(json.object('author')),
-      preview: json.stringOrNull('preview'),
-    );
-  }
+      author: r.decoded('author', QuotedAuthor.fromJson),
+      preview: r.stringOrNull('preview'),
+    ),
+  );
 
   /// This [Quote] as JSON, for `jsonEncode` inside a `UserSaid` or an
   /// `Edited`.

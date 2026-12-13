@@ -2,8 +2,11 @@
 // strictly, since both leave the machine.
 import 'dart:convert';
 
+import 'package:checked_json/checked_json.dart' show JsonValue;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
+
+import 'read_under.dart';
 
 final _text = ReplyText.parse('Done: the draft is in the folder.')!;
 final _footer = ReplyText.parse('turn 3 \u{b7} context 152k of 200k (76%)')!;
@@ -14,8 +17,8 @@ void main() {
       ReplyContent(text: _text, footer: _footer),
       ReplyContent(text: _text),
     ]) {
-      final json = jsonDecode(jsonEncode(encodeReplyContent(content)));
-      expect(decodeReplyContent(json, 'content'), content);
+      final text = jsonEncode(encodeReplyContent(content));
+      expect(decodeReplyContent(JsonValue.decode(text)), content);
     }
   });
 
@@ -49,14 +52,8 @@ void main() {
       good.withFields({'extra': 1}),
     ]) {
       expect(
-        () => decodeReplyContent(json, 'content'),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('content'),
-          ),
-        ),
+        () => decodeReplyContent(readUnder('content', json)),
+        refusedUnder('content'),
         reason: '$json',
       );
     }
