@@ -1,0 +1,500 @@
+// A granted reply sends exactly what its writer drew, to the endpoint on
+// record, and reads each response by the writer's rule; the logbook holds
+// only what was drawn, and reading it back rebuilds the same requests.
+import 'dart:convert';
+
+import 'package:checked_json/checked_json.dart';
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
+import 'package:is_shapes/is_shapes.dart';
+import 'package:is_shapes/testing.dart';
+import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart';
+import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
+import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
+import 'package:test/test.dart';
+
+import 'read_under.dart';
+
+final _hart = SignIn.parse('hart-bot')!;
+
+final _teams = Origin.parse('https://smba.trafficmanager.net')!;
+final _conversation = WebPath.parse('/v3/conversations/c/activities')!;
+
+final _teamsEndpoint = RepliesUnderWebAddress(
+  AddressPrefix.of(_teams, PathPrefix.parse('/v3/conversations/c/')!),
+);
+
+final _slackEndpoint = RepliesWithPinnedBodyFields.at(
+  origin: Origin.parse('https://slack.com')!,
+  path: WebPath.parse('/api/chat.postMessage')!,
+  pinned: PinnedBodyFields.pinning({
+    BodyFieldName.parse('channel')!: 'C123',
+  }, textField: BodyFieldName.parse('text')!)!,
+)!;
+
+final _whatsAppEndpoint = RepliesThroughDriverToAddress(
+  AddressInExternalSystem.parse('whatsapp-linked:61400000001@g.us')!,
+);
+
+JsonPath _pathOf(String key) => JsonPath([JsonKey(JsonFieldName.parse(key)!)]);
+
+/// How Teams' replies are read: every 4xx a refusal, the id at `id`.
+final _teamsReadingRule = CreationReadingRule.of(
+  refusingStatuses: [
+    for (var code = 400; code < 500; code++) RefusingStatus.parse(code)!,
+  ],
+  createdAt: _pathOf('id'),
+)!;
+
+/// How Slack's replies are read: only 429 a refusal, a 2xx `"ok": false`
+/// a refusal only for `channel_not_found` or `not_in_channel`, the id at
+/// `ts`.
+final _slackReadingRule = CreationReadingRule.of(
+  refusingStatuses: [RefusingStatus.parse(429)!],
+  okField: OkField(
+    _pathOf('ok'),
+    reason: ReasonField(
+      _pathOf('error'),
+      refusedWhen: [
+        SiteReason.parse('channel_not_found')!,
+        SiteReason.parse('not_in_channel')!,
+      ],
+    ),
+  ),
+  createdAt: _pathOf('ts'),
+)!;
+
+/// A POST of the Teams message [text] to the conversation, as a writer
+/// draws one: no sign-in, keeping nothing.
+ProposedRequest _teamsPost(String text) => ProposedRequest.change(
+  _teams,
+  method: ChangingMethod.post,
+  path: _conversation,
+  body: RequestBody(
+    jsonEncode({'type': 'message', 'text': text}),
+    ContentType.json,
+  ),
+);
+
+ReplyText _text(String text) => ReplyText.parse(text)!;
+
+final _teamsGrant = GrantedReplyUnderWebAddress.of(
+  _teamsEndpoint,
+  asSignIn: _hart,
+  drawn: [_teamsPost('a'), _teamsPost('b')],
+  readingRule: _teamsReadingRule,
+)!;
+
+final _slackGrant = GrantedReplyWithPinnedBody.of(
+  _slackEndpoint,
+  asSignIn: _hart,
+  pieces: [_text('a'), _text('b')],
+  readingRule: _slackReadingRule,
+)!;
+
+final _whatsAppGrant = GrantedReplyThroughDriver.of(
+  _whatsAppEndpoint,
+  asSignIn: _hart,
+  pieces: [_text('a')],
+)!;
+
+/// A pinned-body writer as a module outside this package would write one,
+/// from the public library alone: it draws text, never a request.
+final class _OnePiece implements WritesPinnedBodyReplyRequests {
+  @override
+  Set<({Origin origin, WebPath path})> get addresses => {
+    (
+      origin: Origin.parse('https://slack.com')!,
+      path: WebPath.parse('/api/chat.postMessage')!,
+    ),
+  };
+
+  @override
+  List<ReplyText> draw(
+    RepliesWithPinnedBodyFields to,
+    TrajectoryId trajectory,
+    ReplyContent content,
+  ) => [content.text];
+
+  @override
+  CreationReadingRule get readingRule => _slackReadingRule;
+}
+
+Outcome<WebResponse> _ok(String body) => Ran(
+  SuccessfulResponse(
+    ResponseStatus.parse(200)! as SuccessfulStatus, // cast-ok: 200 is a 2xx
+    body: TextBody(body),
+  ),
+);
+
+Outcome<WebResponse> _failed(int code) => Ran(
+  UnsuccessfulResponse(
+    ResponseStatus.parse(code)!
+        as UnsuccessfulStatus, // cast-ok: the tests pass a 4xx or 5xx
+  ),
+);
+
+/// [granted]'s JSON, as the logbook holds it, with [changes] laid over.
+JsonValue _rewritten(GrantedReply granted, Map<String, Object?> changes) =>
+    readUnder('granted', {...granted.toJson().toJson(), ...changes});
+
+void main() {
+  test('a pinned-body writer draws only the text of each message', () {
+    final pieces = _OnePiece().draw(
+      _slackEndpoint,
+      TrajectoryId.startedBy(fixtureEntryId('a trajectory')),
+      ReplyContent(text: _text('done')),
+    );
+    expect(pieces.map((piece) => piece.value), ['done']);
+    expect(
+      _slackEndpoint.pinned.replyBody(pieces.single),
+      JsonObject.of({'channel': 'C123', 'text': 'done'}),
+    );
+  });
+
+  group('a grant is built only from what its writer drew', () {
+    test('a Teams writer whose requests keep no text still has them keep '
+        'text, so the rule can read the id', () {
+      expect(
+        [for (final r in _teamsGrant.requests) r.proposed.keep],
+        [BodyToKeep.text, BodyToKeep.text],
+      );
+      expect(
+        _teamsGrant.requests.map((r) => r.keeps),
+        everyElement(_teamsReadingRule.keeps),
+      );
+      expect(
+        _teamsGrant.requests.map((r) => r.proposed.signIn),
+        everyElement(_hart),
+        reason: 'the sign-in is the grant\'s, never the writer\'s',
+      );
+    });
+
+    test('nothing drawn, a GET, a request naming its own sign-in or one '
+        'outside the prefix is no grant', () {
+      GrantedReplyUnderWebAddress? grantOf(List<ProposedRequest> drawn) =>
+          GrantedReplyUnderWebAddress.of(
+            _teamsEndpoint,
+            asSignIn: _hart,
+            drawn: drawn,
+            readingRule: _teamsReadingRule,
+          );
+      expect(grantOf([]), isNull);
+      expect(
+        grantOf([ProposedRequest.get(_teams, path: _conversation)]),
+        isNull,
+      );
+      expect(
+        grantOf([
+          ProposedRequest.change(
+            _teams,
+            method: ChangingMethod.post,
+            path: _conversation,
+            signIn: SignIn.parse('other-bot')!,
+          ),
+        ]),
+        isNull,
+      );
+      expect(
+        grantOf([
+          ProposedRequest.change(
+            _teams,
+            method: ChangingMethod.post,
+            path: WebPath.parse('/v3/conversations/d/activities')!,
+          ),
+        ]),
+        isNull,
+      );
+    });
+
+    test('a pinned-body piece is sent as the endpoint\'s reply body, as '
+        'JSON with its charset, following no redirect', () {
+      expect(
+        [
+          for (final r in _slackGrant.requests)
+            jsonDecode(r.proposed.body!.text),
+        ],
+        [
+          {'channel': 'C123', 'text': 'a'},
+          {'channel': 'C123', 'text': 'b'},
+        ],
+      );
+      expect(
+        _slackGrant.requests.map((r) => r.proposed.body!.contentType),
+        everyElement(pinnedReplyContentType),
+      );
+      expect(
+        _slackGrant.requests.map((r) => r.redirects),
+        everyElement(isA<FollowsNoRedirect>()),
+      );
+    });
+
+    test('no pieces is no grant', () {
+      expect(
+        GrantedReplyWithPinnedBody.of(
+          _slackEndpoint,
+          asSignIn: _hart,
+          pieces: [],
+          readingRule: _slackReadingRule,
+        ),
+        isNull,
+      );
+      expect(
+        GrantedReplyThroughDriver.of(
+          _whatsAppEndpoint,
+          asSignIn: _hart,
+          pieces: [],
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('the logbook form', () {
+    test('every case reads back as the grant it was, to the same JSON', () {
+      for (final granted in [_teamsGrant, _slackGrant, _whatsAppGrant]) {
+        final json = granted.toJson();
+        final back = GrantedReply.fromJson(readUnder('granted', json));
+        expect(back.toJson(), json);
+        expect(back.to, granted.to);
+        expect(back.asSignIn, granted.asSignIn);
+      }
+    });
+
+    test('a read-back grant sends the same requests, read by the same '
+        'rule', () {
+      for (final granted in [_teamsGrant, _slackGrant]) {
+        final back = GrantedReply.fromJson(
+          readUnder('granted', granted.toJson()),
+        );
+        (List<GrantedRequest>, CreationReadingRule) sentAndRead(
+          GrantedReply g,
+        ) => switch (g) {
+          GrantedReplyUnderWebAddress(:final requests, :final readingRule) ||
+          GrantedReplyWithPinnedBody(
+            :final requests,
+            :final readingRule,
+          ) => (requests, readingRule),
+          GrantedReplyThroughDriver() => fail('not sent as web requests'),
+        };
+        final (requests, rule) = sentAndRead(back);
+        final (wantRequests, wantRule) = sentAndRead(granted);
+        expect(rule, wantRule);
+        expect(
+          [for (final r in requests) encodeGrantedRequest(r)],
+          [for (final r in wantRequests) encodeGrantedRequest(r)],
+        );
+      }
+    });
+
+    test('holds what was drawn, never the requests built from it', () {
+      final json = _teamsGrant.toJson();
+      expect(
+        json.keys,
+        unorderedEquals(['to', 'asSignIn', 'drawn', 'readingRule']),
+      );
+      expect(
+        _slackGrant.toJson().keys,
+        unorderedEquals(['to', 'asSignIn', 'pieces', 'readingRule']),
+      );
+      expect(
+        _whatsAppGrant.toJson().keys,
+        unorderedEquals(['to', 'asSignIn', 'pieces']),
+      );
+    });
+
+    test('a grant with no reading rule, or one that does not read, is '
+        'refused under its own field', () {
+      final noRule = {..._slackGrant.toJson().toJson()}..remove('readingRule');
+      expect(
+        () => GrantedReply.fromJson(readUnder('granted', noRule)),
+        refusedUnder('granted'),
+      );
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_slackGrant, {
+            'readingRule': {
+              ..._slackReadingRule.toJson().toJson(),
+              'refusingStatuses': [500],
+            },
+          }),
+        ),
+        refusedUnder('granted.readingRule'),
+      );
+    });
+
+    test('a drawn request that can not be read is refused by its whole '
+        'path, never repeating what it held', () {
+      final drawn =
+          encodeProposedRequest(_teamsPost('a'))!
+              as Map<
+                String,
+                Object?
+              >; // cast-ok: a request encodes as an object
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_teamsGrant, {
+            'drawn': [
+              {...drawn, 'method': 'marker-SENTINEL'},
+            ],
+          }),
+        ),
+        throwsA(
+          isA<JsonFieldException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              startsWith('`granted.drawn[0].method`'),
+              isNot(contains('SENTINEL')),
+            ),
+          ),
+        ),
+      );
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_teamsGrant, {'drawn': 'marker-SENTINEL'}),
+        ),
+        refusedUnder('granted.drawn'),
+      );
+    });
+
+    test('a grant its case\'s `of` refuses is refused as a whole', () {
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_teamsGrant, {'drawn': <Object?>[]}),
+        ),
+        refusedAs('`granted` is not a reply its endpoint can be sent'),
+      );
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_teamsGrant, {
+            'drawn': [
+              encodeProposedRequest(
+                ProposedRequest.change(
+                  _teams,
+                  method: ChangingMethod.post,
+                  path: WebPath.parse('/v3/conversations/d/activities')!,
+                ),
+              ),
+            ],
+          }),
+        ),
+        refusedAs('`granted` is not a reply its endpoint can be sent'),
+        reason: 'a request outside the endpoint\'s prefix',
+      );
+    });
+
+    test('a sign-in that is not one is refused at its field', () {
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_whatsAppGrant, {'asSignIn': 'not a sign-in!'}),
+        ),
+        refusedAs('`granted.asSignIn` is not a sign-in'),
+      );
+    });
+
+    test('a field a case does not write is refused', () {
+      expect(
+        () => GrantedReply.fromJson(
+          _rewritten(_whatsAppGrant, {
+            'readingRule': _slackReadingRule.toJson(),
+          }),
+        ),
+        refusedUnder('granted'),
+      );
+    });
+  });
+
+  group("a reply's reading rule", () {
+    test('a refusal the rule lists posted nothing', () {
+      expect(
+        _slackGrant.outcomeOf([
+          _ok('{"ok":false,"error":"channel_not_found"}'),
+        ]),
+        isA<NothingRan>(),
+      );
+      expect(_teamsGrant.outcomeOf([_failed(403)]), isA<NothingRan>());
+    });
+
+    test('a false with a reason the rule does not list, or none, may have '
+        'posted, so it stops partway', () {
+      for (final body in [
+        '{"ok":false,"error":"internal_error"}',
+        '{"ok":false}',
+      ]) {
+        expect(
+          _slackGrant.outcomeOf([_ok(body)]),
+          isA<StoppedPartway<List<PostedMessage>>>(),
+          reason: body,
+        );
+      }
+      expect(
+        _teamsGrant.outcomeOf([_failed(503)]),
+        isA<StoppedPartway<List<PostedMessage>>>(),
+      );
+    });
+
+    test('a posted message is answered at the granted endpoint', () {
+      expect(
+        _slackGrant.outcomeOf([_ok('{"ok":true,"ts":"1712345678.000100"}')]),
+        isA<Ran<List<PostedMessage>>>().having((r) => r.output, 'output', [
+          PostedWithPinnedBodyFields.answering(
+            _slackEndpoint,
+            ServerAssignedMessageId.parse('1712345678.000100')!,
+          ),
+        ]),
+      );
+      expect(
+        _teamsGrant.outcomeOf([_ok('{"id":"1:abc"}')]),
+        isA<Ran<List<PostedMessage>>>().having((r) => r.output, 'output', [
+          PostedUnderWebAddress.answering(
+            _teamsEndpoint,
+            ServerAssignedMessageId.parse('1:abc')!,
+          ),
+        ]),
+        reason: "a Teams id may hold ':'",
+      );
+    });
+
+    test('a pinned-body id outside letters, digits, `.`, `_` and `-` '
+        'stops partway naming it, keeping every other message read', () {
+      final outcome = _slackGrant.outcomeOf([
+        _ok('{"ok":true,"ts":"1.1"}'),
+        _ok('{"ok":true,"ts":"1:2"}'),
+        _ok('{"ok":true,"ts":"1.3"}'),
+      ]);
+      expect(
+        outcome,
+        isA<StoppedPartway<List<PostedMessage>>>()
+            .having((s) => s.done, 'done', [
+              for (final ts in ['1.1', '1.3'])
+                PostedWithPinnedBodyFields.answering(
+                  _slackEndpoint,
+                  ServerAssignedMessageId.parse(ts)!,
+                ),
+            ])
+            .having((s) => s.why, 'why', contains('"1:2"')),
+      );
+      for (final directory in ['.', '..']) {
+        expect(
+          _slackGrant.outcomeOf([_ok('{"ok":true,"ts":"$directory"}')]),
+          isA<StoppedPartway<List<PostedMessage>>>()
+              .having((s) => s.done, 'done', isEmpty)
+              .having((s) => s.why, 'why', contains('"$directory"')),
+          reason: '$directory names a directory in an address',
+        );
+      }
+      final unprintable = _slackGrant.outcomeOf([
+        _ok('{"ok":true,"ts":"a\\u202eb"}'),
+      ]);
+      expect(
+        unprintable,
+        isA<StoppedPartway<List<PostedMessage>>>().having(
+          (s) => s.why,
+          'why',
+          allOf(contains('3 characters'), isNot(contains('\u202e'))),
+        ),
+      );
+    });
+  });
+}

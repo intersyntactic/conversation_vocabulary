@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
 import 'package:test/test.dart';
 
 import 'refusal_guard.dart';
@@ -63,6 +64,14 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   'reply content': (
     encodeReplyContent(ReplyContent(text: ReplyText.parse('hi')!)),
     decodeReplyContent,
+  ),
+  'a granted reply': (
+    GrantedReplyThroughDriver.of(
+      _driverEndpoint,
+      asSignIn: SignIn.parse('hart-bot')!,
+      pieces: [ReplyText.parse('hi')!],
+    )!.toJson(),
+    GrantedReply.fromJson,
   ),
   'a send': (
     encodeSendToAddress(

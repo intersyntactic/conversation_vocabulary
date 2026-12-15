@@ -28,9 +28,9 @@ Iterable<StringLiteral> directiveUris(String source) sync* {
 }
 
 /// A vocabulary may depend only on other vocabularies and `checked_json`,
-/// and here on `is_shapes` for [_fromShapes] alone: an actor's id is a
-/// word no one program owns, and `is_shapes` depends only on
-/// `is_content_id`.
+/// and here on `is_shapes` for [_fromShapes] alone: an actor's id and a
+/// trajectory's id are words no one program owns, and `is_shapes` depends
+/// only on `is_content_id`.
 bool _allowedPackage(String name) =>
     name.endsWith('_vocabulary') ||
     name == 'checked_json' ||
@@ -39,7 +39,7 @@ bool _allowedPackage(String name) =>
 const _shapesPackage = 'is_shapes';
 
 /// The only names this package takes from [_shapesPackage].
-const _fromShapes = {'ActorId'};
+const _fromShapes = {'ActorId', 'TrajectoryId'};
 
 /// Every directive in [source] naming [_shapesPackage] that takes more than
 /// [_fromShapes], or isn't narrowed by a `show` at all.
@@ -69,7 +69,7 @@ Iterable<String> _wideShapesImports(String source) sync* {
 bool _allowed(String target) {
   final uri = Uri.parse(target);
   return switch (uri.scheme) {
-    'dart' => target == 'dart:core',
+    'dart' => target == 'dart:core' || target == 'dart:convert',
     'package' => _allowedPackage(uri.pathSegments.first),
     '' => !uri.isAbsolute && !uri.pathSegments.contains('..'),
     _ => false,
@@ -77,7 +77,8 @@ bool _allowed(String target) {
 }
 
 void main() {
-  test('the vocabulary imports only dart:core and other vocabularies', () {
+  test('the vocabulary imports only dart:core, dart:convert and other '
+      'vocabularies', () {
     final violations = <String>[];
     for (final file in Directory(
       'lib',
@@ -98,7 +99,8 @@ void main() {
     );
   });
 
-  test('is_shapes is imported for ActorId alone, and never re-exported', () {
+  test('is_shapes is imported for ActorId and TrajectoryId alone, and never '
+      're-exported', () {
     final violations = [
       for (final file in Directory(
         'lib',

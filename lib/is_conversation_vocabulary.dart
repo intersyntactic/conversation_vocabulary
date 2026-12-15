@@ -11,9 +11,11 @@
 /// `ReplyContent` of `ReplyText`; and the message it posted, a
 /// `PostedMessage`. A reply that a driver sends, rather than a web
 /// request, goes as a `SendToAddress`: the address, the pieces, and the
-/// `GrantedReplyKey` that makes sending it again the same reply. A reply
-/// is never an HTTP response, and never a model's output until it is sent
-/// there.
+/// `GrantedReplyKey` that makes sending it again the same reply. A chat
+/// module draws a reply for its endpoint with a `WritesReplyRequests`, a
+/// `WritesPinnedBodyReplyRequests` or a `WritesReplyContentForDriver`, and
+/// the airlock grants what was drawn as a `GrantedReply`. A reply is never
+/// an HTTP response, and never a model's output until it is sent there.
 ///
 /// Where: an `AddressInExternalSystem`, such as a channel or one of its
 /// threads, and `missionAddress`, the address of the mission it belongs to.
@@ -27,6 +29,7 @@ export 'src/posted_message.dart';
 export 'src/quote.dart';
 export 'src/reply_content.dart';
 export 'src/reply_endpoint.dart';
+export 'src/reply_requests.dart';
 export 'src/reply_text.dart';
 export 'src/send_to_address.dart';
 export 'src/source_message_id.dart';

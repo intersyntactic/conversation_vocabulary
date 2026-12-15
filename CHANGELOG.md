@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.11.1
+
+The reply requests move here from `is_airlock_api` 0.43.0, its last
+version: a reply is a conversation action that travels as web requests,
+and its endpoints already live here. Import them from this package.
+
+- `WritesReplyRequests<E>`, `WritesPinnedBodyReplyRequests` and
+  `WritesReplyContentForDriver`: what a chat module implements to draw a
+  reply for its kind of endpoint, and the `CreationReadingRule` its
+  responses are read by.
+- `GrantedReply`, sealed: `GrantedReplyUnderWebAddress`,
+  `GrantedReplyWithPinnedBody` and `GrantedReplyThroughDriver`, each made
+  only by its `of` from what its writer drew, and `outcomeOf` for what the
+  requests posted. `pinnedReplyContentType` is the content type of every
+  pinned-body reply.
+- `GrantedReply.toJson` and `GrantedReply.fromJson` write and read the
+  grant as the logbook holds it, the wire `is_airlock_api` wrote, with
+  `readingRule` required. `fromJson` rebuilds the grant through its
+  case's `of` and refuses by path like every other decoder here. It reads
+  a reply through a driver too: a decision that may not hold one refuses
+  it itself.
+- New dependencies: `is_web_request_vocabulary` ^0.11.0,
+  `is_sign_in_vocabulary` ^0.1.4 and `is_outcome_vocabulary` ^0.4.0, each
+  on import admission's pure list.
+
 ## 0.11.0
 
 Breaking: every decoder reads a checked_json value and refuses with the

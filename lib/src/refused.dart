@@ -24,7 +24,9 @@ enum WantedValue {
   pinnedBodyFields(
     'pinned body fields: one or more to equal, and a text field not '
     'among them',
-  );
+  ),
+  signIn('a sign-in'),
+  grantedReply('a reply its endpoint can be sent');
 
   const WantedValue(this.phrase);
 
