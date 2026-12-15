@@ -11,6 +11,7 @@ import 'package:checked_json/checked_json.dart';
 /// reaches logs with wider readers than the logbook.
 enum WantedValue {
   replyEndpointCase('a reply endpoint case'),
+  webReplyEndpoint('a reply endpoint sent as web requests'),
   shapeThisDecodes('a shape this decodes'),
   pathWithNoQuery('a path with no query, other than the bare origin'),
   serverAssignedMessageId('a server-assigned message id'),
@@ -26,7 +27,7 @@ enum WantedValue {
     'among them',
   ),
   signIn('a sign-in'),
-  grantedReply('a reply its endpoint can be sent');
+  grantedReply('a reply that can be granted to its endpoint');
 
   const WantedValue(this.phrase);
 

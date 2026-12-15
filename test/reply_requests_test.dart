@@ -92,6 +92,22 @@ final _slackGrant = GrantedReplyWithPinnedBody.of(
   readingRule: _slackReadingRule,
 )!;
 
+/// A Slack grant of [n] pieces, so an outcome can hold one per request.
+GrantedReplyWithPinnedBody _slackOf(int n) => GrantedReplyWithPinnedBody.of(
+  _slackEndpoint,
+  asSignIn: _hart,
+  pieces: [for (var i = 0; i < n; i++) _text('$i')],
+  readingRule: _slackReadingRule,
+)!;
+
+/// A Teams grant of [n] requests, so an outcome can hold one per request.
+GrantedReplyUnderWebAddress _teamsOf(int n) => GrantedReplyUnderWebAddress.of(
+  _teamsEndpoint,
+  asSignIn: _hart,
+  drawn: [for (var i = 0; i < n; i++) _teamsPost('$i')],
+  readingRule: _teamsReadingRule,
+)!;
+
 final _whatsAppGrant = GrantedReplyThroughDriver.of(
   _whatsAppEndpoint,
   asSignIn: _hart,
@@ -170,8 +186,8 @@ void main() {
       );
     });
 
-    test('nothing drawn, a GET, a request naming its own sign-in or one '
-        'outside the prefix is no grant', () {
+    test('nothing drawn, a request that is not a POST, one naming its own '
+        'sign-in or one outside the prefix is no grant', () {
       GrantedReplyUnderWebAddress? grantOf(List<ProposedRequest> drawn) =>
           GrantedReplyUnderWebAddress.of(
             _teamsEndpoint,
@@ -184,6 +200,20 @@ void main() {
         grantOf([ProposedRequest.get(_teams, path: _conversation)]),
         isNull,
       );
+      for (final method in [
+        ChangingMethod.put,
+        ChangingMethod.patch,
+        ChangingMethod.delete,
+      ]) {
+        expect(
+          grantOf([
+            _teamsPost('a'),
+            ProposedRequest.change(_teams, method: method, path: _conversation),
+          ]),
+          isNull,
+          reason: '$method is not a reply, even after a POST',
+        );
+      }
       expect(
         grantOf([
           ProposedRequest.change(
@@ -270,11 +300,10 @@ void main() {
         (List<GrantedRequest>, CreationReadingRule) sentAndRead(
           GrantedReply g,
         ) => switch (g) {
-          GrantedReplyUnderWebAddress(:final requests, :final readingRule) ||
-          GrantedReplyWithPinnedBody(
-            :final requests,
-            :final readingRule,
-          ) => (requests, readingRule),
+          GrantedReplyAsWebRequests(:final requests, :final readingRule) => (
+            requests,
+            readingRule,
+          ),
           GrantedReplyThroughDriver() => fail('not sent as web requests'),
         };
         final (requests, rule) = sentAndRead(back);
@@ -363,7 +392,9 @@ void main() {
         () => GrantedReply.fromJson(
           _rewritten(_teamsGrant, {'drawn': <Object?>[]}),
         ),
-        refusedAs('`granted` is not a reply its endpoint can be sent'),
+        refusedAs(
+          '`granted` is not a reply that can be granted to its endpoint',
+        ),
       );
       expect(
         () => GrantedReply.fromJson(
@@ -379,8 +410,36 @@ void main() {
             ],
           }),
         ),
-        refusedAs('`granted` is not a reply its endpoint can be sent'),
+        refusedAs(
+          '`granted` is not a reply that can be granted to its endpoint',
+        ),
         reason: 'a request outside the endpoint\'s prefix',
+      );
+    });
+
+    test('a reply sent as web requests reads back as the grant it was, '
+        'and one through a driver is refused at its endpoint', () {
+      for (final granted in [_teamsGrant, _slackGrant]) {
+        final json = granted.toJson();
+        final back = GrantedReplyAsWebRequests.fromJson(
+          readUnder('granted', json),
+        );
+        expect(back.toJson(), json);
+        expect(back.to, granted.to);
+      }
+      expect(
+        () => GrantedReplyAsWebRequests.fromJson(
+          readUnder('granted', _whatsAppGrant.toJson()),
+        ),
+        refusedAs('`granted.to` is not a reply endpoint sent as web requests'),
+      );
+      expect(
+        () => GrantedReplyAsWebRequests.fromJson(
+          _rewritten(_teamsGrant, {'drawn': <Object?>[]}),
+        ),
+        refusedAs(
+          '`granted` is not a reply that can be granted to its endpoint',
+        ),
       );
     });
 
@@ -408,12 +467,11 @@ void main() {
   group("a reply's reading rule", () {
     test('a refusal the rule lists posted nothing', () {
       expect(
-        _slackGrant.outcomeOf([
-          _ok('{"ok":false,"error":"channel_not_found"}'),
-        ]),
+        _slackOf(1)
+            .outcomeOf([_ok('{"ok":false,"error":"channel_not_found"}')]),
         isA<NothingRan>(),
       );
-      expect(_teamsGrant.outcomeOf([_failed(403)]), isA<NothingRan>());
+      expect(_teamsOf(1).outcomeOf([_failed(403)]), isA<NothingRan>());
     });
 
     test('a false with a reason the rule does not list, or none, may have '
@@ -423,20 +481,20 @@ void main() {
         '{"ok":false}',
       ]) {
         expect(
-          _slackGrant.outcomeOf([_ok(body)]),
+          _slackOf(1).outcomeOf([_ok(body)]),
           isA<StoppedPartway<List<PostedMessage>>>(),
           reason: body,
         );
       }
       expect(
-        _teamsGrant.outcomeOf([_failed(503)]),
+        _teamsOf(1).outcomeOf([_failed(503)]),
         isA<StoppedPartway<List<PostedMessage>>>(),
       );
     });
 
     test('a posted message is answered at the granted endpoint', () {
       expect(
-        _slackGrant.outcomeOf([_ok('{"ok":true,"ts":"1712345678.000100"}')]),
+        _slackOf(1).outcomeOf([_ok('{"ok":true,"ts":"1712345678.000100"}')]),
         isA<Ran<List<PostedMessage>>>().having((r) => r.output, 'output', [
           PostedWithPinnedBodyFields.answering(
             _slackEndpoint,
@@ -445,7 +503,7 @@ void main() {
         ]),
       );
       expect(
-        _teamsGrant.outcomeOf([_ok('{"id":"1:abc"}')]),
+        _teamsOf(1).outcomeOf([_ok('{"id":"1:abc"}')]),
         isA<Ran<List<PostedMessage>>>().having((r) => r.output, 'output', [
           PostedUnderWebAddress.answering(
             _teamsEndpoint,
@@ -457,8 +515,9 @@ void main() {
     });
 
     test('a pinned-body id outside letters, digits, `.`, `_` and `-` '
-        'stops partway naming it, keeping every other message read', () {
-      final outcome = _slackGrant.outcomeOf([
+        'stops partway naming its length, never its text, keeping every '
+        'other message read', () {
+      final outcome = _slackOf(3).outcomeOf([
         _ok('{"ok":true,"ts":"1.1"}'),
         _ok('{"ok":true,"ts":"1:2"}'),
         _ok('{"ok":true,"ts":"1.3"}'),
@@ -473,27 +532,70 @@ void main() {
                   ServerAssignedMessageId.parse(ts)!,
                 ),
             ])
-            .having((s) => s.why, 'why', contains('"1:2"')),
+            .having(
+              (s) => s.why,
+              'why',
+              allOf(
+                contains('not a message id: one of 3 characters'),
+                isNot(contains('1:2')),
+              ),
+            ),
       );
       for (final directory in ['.', '..']) {
         expect(
-          _slackGrant.outcomeOf([_ok('{"ok":true,"ts":"$directory"}')]),
+          _slackOf(1).outcomeOf([_ok('{"ok":true,"ts":"$directory"}')]),
           isA<StoppedPartway<List<PostedMessage>>>()
               .having((s) => s.done, 'done', isEmpty)
-              .having((s) => s.why, 'why', contains('"$directory"')),
+              .having(
+                (s) => s.why,
+                'why',
+                'not a message id: one of ${directory.length} characters',
+              ),
           reason: '$directory names a directory in an address',
         );
       }
-      final unprintable = _slackGrant.outcomeOf([
-        _ok('{"ok":true,"ts":"a\\u202eb"}'),
-      ]);
+      final unprintable = _slackOf(1)
+          .outcomeOf([_ok('{"ok":true,"ts":"a\\u202eb"}')]);
       expect(
         unprintable,
         isA<StoppedPartway<List<PostedMessage>>>().having(
           (s) => s.why,
           'why',
-          allOf(contains('3 characters'), isNot(contains('\u202e'))),
+          allOf(contains('one of 3 characters'), isNot(contains('\u202e'))),
         ),
+      );
+    });
+
+    test('fewer outcomes than requests stopped partway, keeping what '
+        'posted, even when every one sent posted', () {
+      final posted = _ok('{"ok":true,"ts":"1.1"}');
+      expect(
+        _slackOf(2).outcomeOf([posted]),
+        isA<StoppedPartway<List<PostedMessage>>>()
+            .having((s) => s.done, 'done', hasLength(1))
+            .having((s) => s.why, 'why', 'request 2 of 2 has no outcome'),
+      );
+      expect(
+        _teamsOf(3).outcomeOf([_failed(503)]),
+        isA<StoppedPartway<List<PostedMessage>>>().having(
+          (s) => s.why,
+          'why',
+          endsWith('; requests 2 to 3 of 3 have no outcome'),
+        ),
+      );
+      expect(
+        _teamsOf(2).outcomeOf([_failed(403)]),
+        isA<NothingRan>(),
+        reason: 'nothing sent posted, and the rest were never sent',
+      );
+      expect(_slackOf(2).outcomeOf([]), isA<NothingRan>());
+    });
+
+    test('more outcomes than requests is a fault in the driver', () {
+      final posted = _ok('{"ok":true,"ts":"1.1"}');
+      expect(
+        () => _slackOf(1).outcomeOf([posted, posted]),
+        throwsArgumentError,
       );
     });
   });

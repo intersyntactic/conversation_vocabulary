@@ -10,17 +10,23 @@ and its endpoints already live here. Import them from this package.
   `WritesReplyContentForDriver`: what a chat module implements to draw a
   reply for its kind of endpoint, and the `CreationReadingRule` its
   responses are read by.
-- `GrantedReply`, sealed: `GrantedReplyUnderWebAddress`,
-  `GrantedReplyWithPinnedBody` and `GrantedReplyThroughDriver`, each made
-  only by its `of` from what its writer drew, and `outcomeOf` for what the
-  requests posted. `pinnedReplyContentType` is the content type of every
-  pinned-body reply.
+- `GrantedReply`, sealed: `GrantedReplyAsWebRequests`, itself sealed over
+  `GrantedReplyUnderWebAddress` and `GrantedReplyWithPinnedBody`, and
+  `GrantedReplyThroughDriver`. Each is made only by its `of` from what its
+  writer drew; a reply sent as web requests has its `requests`,
+  `readingRule` and `outcomeOf` for what they posted. Fewer outcomes than
+  requests is a reply that stopped partway; more is a fault in the driver,
+  an `ArgumentError`. `pinnedReplyContentType` is the content type of every
+  pinned-body reply. A reply under a web address is granted only as POSTs:
+  a writer that draws a PUT, PATCH or DELETE gets no grant.
 - `GrantedReply.toJson` and `GrantedReply.fromJson` write and read the
   grant as the logbook holds it, the wire `is_airlock_api` wrote, with
   `readingRule` required. `fromJson` rebuilds the grant through its
   case's `of` and refuses by path like every other decoder here. It reads
-  a reply through a driver too: a decision that may not hold one refuses
-  it itself.
+  a reply through a driver too. `GrantedReplyAsWebRequests.fromJson`
+  reads only a reply sent as web requests and refuses one through a
+  driver at its `to`, so a decision that sends only web requests holds
+  that type and needs no check of its own.
 - New dependencies: `is_web_request_vocabulary` ^0.11.0,
   `is_sign_in_vocabulary` ^0.1.4 and `is_outcome_vocabulary` ^0.4.0, each
   on import admission's pure list.
