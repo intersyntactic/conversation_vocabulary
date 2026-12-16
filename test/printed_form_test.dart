@@ -25,7 +25,7 @@ void main() {
     expect(PostText.parse('\u{1f600}')!.toString(), 'PostText(code points: 1)');
   });
 
-  test('a granted post key prints itself: it can only be hex', () {
+  test('a key of a grant to post prints itself: it can only be hex', () {
     expect(key.toString(), 'GrantToPostKey($_keyHex)');
   });
 

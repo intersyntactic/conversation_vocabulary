@@ -18,7 +18,7 @@ enum WantedValue {
   sourceMessageId('a source message id'),
   actorId('an actor id'),
   addressInExternalSystem('an address in an external system'),
-  grantToPostKey('a granted post key'),
+  grantToPostKey('a key of a grant to post'),
   postText('a post text, which is never blank'),
   oneOrMorePostTexts('a list of one or more post texts'),
   bodyFieldName('a body field name'),
