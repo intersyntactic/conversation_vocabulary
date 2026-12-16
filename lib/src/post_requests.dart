@@ -226,7 +226,9 @@ sealed class GrantToPostAsWebRequests extends GrantToPost {
   /// What [sent], the outcome of each of [requests] in order, posted:
   /// [readingRule]'s reading, each id it read a message as this case takes
   /// it. Fewer outcomes than [requests] is a post that stopped partway,
-  /// even when every one sent posted, since the rest were never sent.
+  /// even when every one sent posted, since the rest were never sent,
+  /// unless [readingRule] found that nothing ran: that [NothingRan] is
+  /// returned as it is.
   ///
   /// Throws an [ArgumentError] when [sent] holds more outcomes than
   /// [requests]: a driver sends only a grant's requests, so that can only be
