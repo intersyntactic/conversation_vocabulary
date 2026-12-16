@@ -8,6 +8,9 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:test/test.dart';
 
+ReceivedText _received(String text) =>
+    ReceivedText.withBadCharactersReplaced(text);
+
 void main() {
   final peter = ActorId.parse('teams:f6a2.../b901...')!;
   final agent = ActorId.parse('agent:7f3a9c21')!;
@@ -17,11 +20,11 @@ void main() {
       final said = UserSaid(
         author: peter,
         source: SourceMessageId.parse('1234567890.654321')!,
-        text: '',
+        text: _received(''),
         quotes: Quote(
           source: SourceMessageId.parse('1234567890.123456')!,
           author: KnownAuthor(agent),
-          preview: 'nearly there',
+          preview: _received('nearly there'),
         ),
       );
       expect(
@@ -35,7 +38,7 @@ void main() {
           UserSaid(
             author: peter,
             source: SourceMessageId.parse('1')!,
-            text: 'who?',
+            text: _received('who?'),
             quotes: Quote(
               source: SourceMessageId.parse('2')!,
               author: const UnknownAuthor(null),
@@ -51,7 +54,7 @@ void main() {
       final said = UserSaid(
         author: peter,
         source: SourceMessageId.parse('1234567890.123456')!,
-        text: 'how is the demo coming?',
+        text: _received('how is the demo coming?'),
       );
       final back = UserSaid.fromJson(JsonObject.parse(said.toJson())!);
       expect(back.author, said.author);
@@ -64,11 +67,11 @@ void main() {
       final said = UserSaid(
         author: peter,
         source: SourceMessageId.parse('1234567890.654321')!,
-        text: '',
+        text: _received(''),
         quotes: Quote(
           source: SourceMessageId.parse('1234567890.123456')!,
           author: KnownAuthor(agent),
-          preview: 'nearly there',
+          preview: _received('nearly there'),
         ),
       );
       final back = UserSaid.fromJson(JsonObject.parse(said.toJson())!);
@@ -77,17 +80,17 @@ void main() {
         back.quotes!.author,
         isA<KnownAuthor>().having((a) => a.actor, 'actor', agent),
       );
-      expect(back.quotes!.preview, 'nearly there');
+      expect(back.quotes!.preview?.text, 'nearly there');
     });
 
     test('round-trips a quote of an unknown author with a display name', () {
       final said = UserSaid(
         author: peter,
         source: SourceMessageId.parse('1234567890.654321')!,
-        text: 'who said that?',
+        text: _received('who said that?'),
         quotes: Quote(
           source: SourceMessageId.parse('1234567890.123456')!,
-          author: const UnknownAuthor('Sam'),
+          author: UnknownAuthor(_received('Sam')),
         ),
       );
       final back = UserSaid.fromJson(
@@ -95,7 +98,7 @@ void main() {
       );
       expect(
         back.quotes!.author,
-        isA<UnknownAuthor>().having((a) => a.displayName, 'name', 'Sam'),
+        isA<UnknownAuthor>().having((a) => a.displayName?.text, 'name', 'Sam'),
       );
       expect(back.quotes!.preview, isNull);
     });

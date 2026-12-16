@@ -13,6 +13,9 @@ import 'package:test/test.dart';
 
 import 'refusal_guard.dart';
 
+ReceivedText _received(String text) =>
+    ReceivedText.withBadCharactersReplaced(text);
+
 /// Lower case, so it is also a well-formed address source and a
 /// well-formed key; a refusal is checked for it in any case.
 const _secret = 'secret';
@@ -88,14 +91,14 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     UserSaid(
       author: ActorId.parse('agent:7f3a9c21')!,
       source: SourceMessageId.parse('3')!,
-      text: 'hi',
+      text: _received('hi'),
       quotes: _quote,
     ).toJson(),
     UserSaid.fromJson,
   ),
-  'a change': (const Edited(text: 'hi').toJson(), WhatChanged.fromJson),
+  'a change': (Edited(text: _received('hi')).toJson(), WhatChanged.fromJson),
   'a quoted author': (
-    const UnknownAuthor('Peter').toJson(),
+    UnknownAuthor(_received('Peter')).toJson(),
     QuotedAuthor.fromJson,
   ),
   'a quote': (_quote.toJson(), Quote.fromJson),

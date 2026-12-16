@@ -4,6 +4,7 @@ library;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 
+import 'received_text.dart';
 import 'refused.dart';
 import 'source_message_id.dart';
 
@@ -26,7 +27,15 @@ sealed class QuotedAuthor {
       KnownAuthor.shapeName => KnownAuthor(
         parsedOrRefused(r.value('actor'), ActorId.parse, WantedValue.actorId),
       ),
-      UnknownAuthor.shapeName => UnknownAuthor(r.stringOrNull('displayName')),
+      UnknownAuthor.shapeName => UnknownAuthor(
+        r.has('displayName')
+            ? parsedOrRefused(
+                r.value('displayName'),
+                ReceivedText.parse,
+                WantedValue.receivedText,
+              )
+            : null,
+      ),
       _ => refused(shape.path, WantedValue.shapeThisDecodes),
     };
   });
@@ -56,14 +65,14 @@ final class UnknownAuthor extends QuotedAuthor {
   const UnknownAuthor(this.displayName);
 
   /// Whatever the source showed alongside the quote, if it showed anything.
-  final String? displayName;
+  final ReceivedText? displayName;
 
   /// The `shape` this decodes and encodes as.
   static const String shapeName = 'UnknownAuthor';
 
   @override
   JsonObject toJson() =>
-      JsonObject.of({'shape': shapeName, 'displayName': ?displayName});
+      JsonObject.of({'shape': shapeName, 'displayName': ?displayName?.text});
 }
 
 /// A message a `UserSaid` quotes, as its source carries it.
@@ -81,7 +90,7 @@ final class Quote {
   /// A shortened copy of the quoted text, if the source showed one
   /// alongside the quote. Matters most when [source] never reached the
   /// trajectory: then this is the only trace of what was quoted.
-  final String? preview;
+  final ReceivedText? preview;
 
   /// [json] as a [Quote], read strictly: a field missing, extra or of the
   /// wrong type, or a malformed id, is a [JsonFieldException] naming the
@@ -94,7 +103,13 @@ final class Quote {
         WantedValue.sourceMessageId,
       ),
       author: r.decoded('author', QuotedAuthor.fromJson),
-      preview: r.stringOrNull('preview'),
+      preview: r.has('preview')
+          ? parsedOrRefused(
+              r.value('preview'),
+              ReceivedText.parse,
+              WantedValue.receivedText,
+            )
+          : null,
     ),
   );
 
@@ -103,6 +118,6 @@ final class Quote {
   JsonObject toJson() => JsonObject.of({
     'source': source.value,
     'author': author.toJson(),
-    'preview': ?preview,
+    'preview': ?preview?.text,
   });
 }

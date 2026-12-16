@@ -61,6 +61,10 @@ Future<RefusalSites> resolvedRefusalSites(
   return sites;
 }
 
+/// checked_json's functions that read text and return a value, never a
+/// refusal, so what they are handed can't reach a refusal's message.
+const _neverRefuses = {'isInterchangeText', 'replaceNonInterchangeCharacters'};
+
 bool _fromCheckedJson(Element? e) {
   final uri = e?.library?.uri;
   return uri != null &&
@@ -97,7 +101,11 @@ final class _Walk extends RecursiveAstVisitor<void> {
   void visitArgumentList(ArgumentList node) {
     for (final argument in node.arguments) {
       final parameter = argument.correspondingParameter;
-      if (!_fromCheckedJson(parameter) || parameter == null) continue;
+      if (!_fromCheckedJson(parameter) ||
+          parameter == null ||
+          _neverRefuses.contains(parameter.enclosingElement?.name)) {
+        continue;
+      }
       final value = argument.argumentExpression;
       if (parameter.type.element?.name == 'WantedPhrase') {
         if (isBoundary && _isWantedPhrase(value)) {

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.13.0
+
+Breaking: on checked_json 0.7, and received text has a type.
+
+- **`ReceivedText`** holds text from something that already happened:
+  `UserSaid.text`, `Edited.text`, `Quote.preview` and
+  `UnknownAuthor.displayName` (all were `String`). Build one with
+  `ReceivedText.withBadCharactersReplaced(raw)`, which puts U+FFFD in
+  place of each lone surrogate and noncharacter and keeps everything
+  else, so one odd character in a person's message never stops it
+  reaching the agent. Every `ReceivedText` can be written as JSON. Read
+  the string back as `.text`. Ids and a post's text still refuse such
+  characters: a post is text the agent sends, not text that happened.
+- **checked_json ^0.7.3** (from ^0.6.0). Keys are written sorted, so the
+  encoded text of every value here changes order; its meaning doesn't.
+  A refusal names a field's position in sorted order.
+- **is_node_vocabulary ^0.1.0** in place of `is_shapes` (renamed; only the
+  import changes), **is_outcome_vocabulary ^0.5.0**,
+  **is_web_address_vocabulary ^0.4.0** and
+  **is_web_request_vocabulary ^0.12.0**.
+- Refusal phrases are checked_json's constant `WantedPhrase`s.
+
 ## 0.12.0
 
 Breaking: the agent's outgoing message is a post, not a reply. It need
