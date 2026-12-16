@@ -10,21 +10,24 @@ import 'package:checked_json/checked_json.dart';
 /// a value a sender chose can be a token, and an exception's message
 /// reaches logs with wider readers than the logbook.
 enum WantedValue {
-  replyEndpointCase('a reply endpoint case'),
+  postEndpointCase('a post endpoint case'),
+  webPostEndpoint('a post endpoint sent as web requests'),
   shapeThisDecodes('a shape this decodes'),
   pathWithNoQuery('a path with no query, other than the bare origin'),
   serverAssignedMessageId('a server-assigned message id'),
   sourceMessageId('a source message id'),
   actorId('an actor id'),
   addressInExternalSystem('an address in an external system'),
-  grantedReplyKey('a granted reply key'),
-  replyText('a reply text, which is never blank'),
-  oneOrMoreReplyTexts('a list of one or more reply texts'),
+  grantToPostKey('a key of a grant to post'),
+  postText('a post text, which is never blank'),
+  oneOrMorePostTexts('a list of one or more post texts'),
   bodyFieldName('a body field name'),
   pinnedBodyFields(
     'pinned body fields: one or more to equal, and a text field not '
     'among them',
-  );
+  ),
+  signIn('a sign-in'),
+  grantToPost('a post that can be granted to its endpoint');
 
   const WantedValue(this.phrase);
 

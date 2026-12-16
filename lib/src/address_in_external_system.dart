@@ -15,7 +15,7 @@ enum AddressSource {
   whatsapp('whatsapp'),
 
   /// WhatsApp, through a linked device: the same system as [whatsapp],
-  /// reached another way, so whoever decides how a reply may go can tell
+  /// reached another way, so whoever decides how a post may go can tell
   /// the two apart.
   whatsappLinked('whatsapp-linked'),
 

@@ -1,8 +1,8 @@
-/// Where replies to an event go, as its module vouches for it, and its form
-/// in the logbook. One case for each way a reply can be kept to its
-/// conversation: by the web address it is sent to, by fields its body must
-/// carry, or by the address a driver sends it to. No case names a chat
-/// service; a module turns its service's ids into one of these.
+/// Where posts into an event's conversation go, as its module vouches for
+/// it, and its form in the logbook. One case for each way a post can be
+/// kept to its conversation: by the web address it is sent to, by fields
+/// its body must carry, or by the address a driver sends it to. No case
+/// names a chat service; a module turns its service's ids into one of these.
 library;
 
 import 'package:checked_json/checked_json.dart'
@@ -19,30 +19,30 @@ import 'address_in_external_system.dart';
 import 'body_field_name.dart';
 import 'pinned_endpoint_fields.dart';
 import 'refused.dart';
-import 'reply_endpoint_case.dart';
-import 'reply_text.dart';
+import 'post_endpoint_case.dart';
+import 'post_text.dart';
 
-/// Where replies to an event go: a [WebReplyEndpoint], sent as a web
-/// request, or [RepliesThroughDriverToAddress], sent by a driver that
-/// speaks the service's own protocol.
-sealed class ReplyEndpoint {
-  const ReplyEndpoint();
+/// Where posts into an event's conversation go: a [WebPostEndpoint], sent
+/// as a web request, or [PostsThroughDriverToAddress], sent by a driver
+/// that speaks the service's own protocol.
+sealed class PostEndpoint {
+  const PostEndpoint();
 }
 
-/// Replies sent as web requests: [RepliesUnderWebAddress] or
-/// [RepliesWithPinnedBodyFields].
-sealed class WebReplyEndpoint extends ReplyEndpoint {
-  const WebReplyEndpoint();
+/// Posts sent as web requests: [PostsUnderWebAddress] or
+/// [PostsWithPinnedBodyFields].
+sealed class WebPostEndpoint extends PostEndpoint {
+  const WebPostEndpoint();
 
-  /// The site this endpoint's replies are sent to.
+  /// The site this endpoint's posts are sent to.
   Origin get origin;
 }
 
-/// Replies go under [prefix], a web address that names the conversation, as
-/// Teams' Bot Connector takes them: a reply's request is confined to its
+/// Posts go under [prefix], a web address that names the conversation, as
+/// Teams' Bot Connector takes them: a post's request is confined to its
 /// conversation by where it is sent.
-final class RepliesUnderWebAddress extends WebReplyEndpoint {
-  const RepliesUnderWebAddress(this.prefix);
+final class PostsUnderWebAddress extends WebPostEndpoint {
+  const PostsUnderWebAddress(this.prefix);
 
   final AddressPrefix prefix;
 
@@ -52,7 +52,7 @@ final class RepliesUnderWebAddress extends WebReplyEndpoint {
 
   @override
   bool operator ==(Object other) =>
-      other is RepliesUnderWebAddress && other.prefix == prefix;
+      other is PostsUnderWebAddress && other.prefix == prefix;
 
   @override
   int get hashCode => prefix.hashCode;
@@ -61,45 +61,45 @@ final class RepliesUnderWebAddress extends WebReplyEndpoint {
   bool admitsAddress(Origin to, WebPath path) => prefix.covers(to, path);
 
   @override
-  String toString() => 'RepliesUnderWebAddress($prefix)';
+  String toString() => 'PostsUnderWebAddress($prefix)';
 }
 
-/// Replies go to exactly [path] on [origin], as a JSON body of [pinned]'s
-/// fields and the reply's text, as services that take every reply at one
+/// Posts go to exactly [path] on [origin], as a JSON body of [pinned]'s
+/// fields and the post's text, as services that take every post at one
 /// address and name the conversation in the body do: Slack's
 /// `chat.postMessage` pins `channel` and `thread_ts`. A service whose text
 /// goes in a nested field gets no endpoint (see [PinnedBodyFields]).
 ///
 /// No writer authors a request to one: the enforcer builds each from the
-/// reply's text alone, with [PinnedBodyFields.replyBody], so the body can
+/// post's text alone, with [PinnedBodyFields.postBody], so the body can
 /// hold nothing but the pins and the text.
-final class RepliesWithPinnedBodyFields extends WebReplyEndpoint {
-  const RepliesWithPinnedBodyFields._(this.origin, this.path, this.pinned);
+final class PostsWithPinnedBodyFields extends WebPostEndpoint {
+  const PostsWithPinnedBodyFields._(this.origin, this.path, this.pinned);
 
-  /// Replies to [path] on [origin] whose body carries [pinned]; null when
+  /// Posts to [path] on [origin] whose body carries [pinned]; null when
   /// [path] has a query or is the origin's bare address, since a service
   /// may read a conversation from a query.
-  static RepliesWithPinnedBodyFields? at({
+  static PostsWithPinnedBodyFields? at({
     required Origin origin,
     required WebPath path,
     required PinnedBodyFields pinned,
   }) => path == WebPath.root || path.value.contains('?')
       ? null
-      : RepliesWithPinnedBodyFields._(origin, path, pinned);
+      : PostsWithPinnedBodyFields._(origin, path, pinned);
 
   @override
   final Origin origin;
 
-  /// The one path a reply is sent to, with no query.
+  /// The one path a post is sent to, with no query.
   final WebPath path;
 
-  /// The fields that name the conversation, and the field a reply's text
+  /// The fields that name the conversation, and the field a post's text
   /// goes in.
   final PinnedBodyFields pinned;
 
   @override
   bool operator ==(Object other) =>
-      other is RepliesWithPinnedBodyFields &&
+      other is PostsWithPinnedBodyFields &&
       other.origin == origin &&
       other.path == path &&
       other.pinned == pinned;
@@ -108,46 +108,46 @@ final class RepliesWithPinnedBodyFields extends WebReplyEndpoint {
   int get hashCode => Object.hash(origin, path, pinned);
 
   @override
-  String toString() => 'RepliesWithPinnedBodyFields($origin, $path, $pinned)';
+  String toString() => 'PostsWithPinnedBodyFields($origin, $path, $pinned)';
 }
 
-/// Replies go to [address], sent by a driver that speaks the service's own
+/// Posts go to [address], sent by a driver that speaks the service's own
 /// protocol over a connection it holds, as a WhatsApp linked device does:
 /// no web request is made, so there is no origin, path or redirect. The
 /// driver alone reads [address] back into its service's own terms.
 ///
-/// A reply's writer draws only content, so it can't name an address. This
-/// type does not confine a reply by itself: anyone can construct one with
+/// A post's writer draws only content, so it can't name an address. This
+/// type does not confine a post by itself: anyone can construct one with
 /// any address, as with the web cases. Confinement holds only if the
 /// enforcer (1) checks that [address] is the trajectory's own address
 /// before granting, since the module vouches for it, and (2) builds the
 /// driver's `SendToAddress` itself, by `SendToAddress.answering` the
 /// endpoint it granted, never from anything the writer or the module
 /// handed it.
-final class RepliesThroughDriverToAddress extends ReplyEndpoint {
-  const RepliesThroughDriverToAddress(this.address);
+final class PostsThroughDriverToAddress extends PostEndpoint {
+  const PostsThroughDriverToAddress(this.address);
 
   final AddressInExternalSystem address;
 
   @override
   bool operator ==(Object other) =>
-      other is RepliesThroughDriverToAddress && other.address == address;
+      other is PostsThroughDriverToAddress && other.address == address;
 
   @override
   int get hashCode => address.hashCode;
 
   @override
-  String toString() => 'RepliesThroughDriverToAddress($address)';
+  String toString() => 'PostsThroughDriverToAddress($address)';
 }
 
-/// The body fields that put a reply in its conversation, its [pins], each
+/// The body fields that put a post in its conversation, its [pins], each
 /// with the exact string it holds, such as Slack's
 /// `{"channel": "C0123ABC", "thread_ts": "1700000000.000100"}`; and
-/// [textField], the one field a reply's text goes in.
+/// [textField], the one field a post's text goes in.
 ///
 /// A conversation whose text goes in a nested field, as WhatsApp Cloud's
 /// `text.body` does, has none: a [BodyFieldName] names only a top-level
-/// field, so its module emits no reply endpoint for it.
+/// field, so its module emits no post endpoint for it.
 ///
 /// The pins are read by [pinned] or [pins], never as a map: a map takes a
 /// `String` key and answers null, and spreads into JSON with keys that
@@ -155,7 +155,7 @@ final class RepliesThroughDriverToAddress extends ReplyEndpoint {
 final class PinnedBodyFields {
   const PinnedBodyFields._(this._pins, this.textField);
 
-  /// A conversation a reply can be sent to: [mustEqual], with the text in
+  /// A conversation a post can be sent to: [mustEqual], with the text in
   /// [textField]. Null when [mustEqual] is empty or pins [textField].
   static PinnedBodyFields? pinning(
     Map<BodyFieldName, String> mustEqual, {
@@ -173,15 +173,15 @@ final class PinnedBodyFields {
   Iterable<(BodyFieldName, String)> get pins =>
       _pins.entries.map((e) => (e.key, e.value));
 
-  /// The field a reply's text goes in.
+  /// The field a post's text goes in.
   final BodyFieldName textField;
 
-  /// The body of a reply carrying [text]: every pinned field and [text]
+  /// The body of a post carrying [text]: every pinned field and [text]
   /// under [textField], and nothing else.
-  JsonObject replyBody(ReplyText text) =>
+  JsonObject postBody(PostText text) =>
       JsonObject.of({..._pinsAsJson, textField.value: text.value});
 
-  /// The pins as the JSON both a reply's body and the logbook carry.
+  /// The pins as the JSON both a post's body and the logbook carry.
   Map<String, String> get _pinsAsJson => {
     for (final (name, value) in pins) name.value: value,
   };
@@ -215,18 +215,18 @@ final class PinnedBodyFields {
 ///
 /// `<address prefix>` and `<origin>` are as is_web_address_vocabulary's
 /// `encodeAddressPrefix` and `encodeOrigin` write them.
-JsonObject encodeReplyEndpoint(ReplyEndpoint endpoint) =>
+JsonObject encodePostEndpoint(PostEndpoint endpoint) =>
     JsonObject.of(switch (endpoint) {
-      RepliesUnderWebAddress(:final prefix) => {
-        'case': ReplyEndpointCase.underWebAddress.wire,
+      PostsUnderWebAddress(:final prefix) => {
+        'case': PostEndpointCase.underWebAddress.wire,
         'addressPrefix': encodeAddressPrefix(prefix),
       },
-      RepliesWithPinnedBodyFields() => {
-        'case': ReplyEndpointCase.withPinnedBodyFields.wire,
+      PostsWithPinnedBodyFields() => {
+        'case': PostEndpointCase.withPinnedBodyFields.wire,
         ...encodePinnedEndpointFields(endpoint),
       },
-      RepliesThroughDriverToAddress(:final address) => {
-        'case': ReplyEndpointCase.throughDriverToAddress.wire,
+      PostsThroughDriverToAddress(:final address) => {
+        'case': PostEndpointCase.throughDriverToAddress.wire,
         'address': address.value,
       },
     });
@@ -239,20 +239,20 @@ JsonObject encodePinnedBodyFields(PinnedBodyFields pinned) => JsonObject.of({
   'textField': pinned.textField.value,
 });
 
-/// [json] read back as the endpoint [encodeReplyEndpoint] wrote. A
+/// [json] read back as the endpoint [encodePostEndpoint] wrote. A
 /// [JsonFieldException] naming the path to the fault for anything it
 /// doesn't write: an unknown case, a field missing, extra or malformed.
-ReplyEndpoint decodeReplyEndpoint(JsonValue json) => json.asObject().strictly(
+PostEndpoint decodePostEndpoint(JsonValue json) => json.asObject().strictly(
   (r) => switch (parsedOrRefused(
     r.value('case'),
-    ReplyEndpointCase.parse,
-    WantedValue.replyEndpointCase,
+    PostEndpointCase.parse,
+    WantedValue.postEndpointCase,
   )) {
-    ReplyEndpointCase.underWebAddress => RepliesUnderWebAddress(
+    PostEndpointCase.underWebAddress => PostsUnderWebAddress(
       decodeAddressPrefix(r.value('addressPrefix')),
     ),
-    ReplyEndpointCase.withPinnedBodyFields => readPinnedEndpoint(r),
-    ReplyEndpointCase.throughDriverToAddress => RepliesThroughDriverToAddress(
+    PostEndpointCase.withPinnedBodyFields => readPinnedEndpoint(r),
+    PostEndpointCase.throughDriverToAddress => PostsThroughDriverToAddress(
       parsedOrRefused(
         r.value('address'),
         AddressInExternalSystem.parse,

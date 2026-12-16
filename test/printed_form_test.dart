@@ -12,38 +12,35 @@ const _hostile = 'hi\x1b[31m\u{202e}\n\x00forged';
 final _printableAscii = RegExp(r'^[\x20-\x7e]*$');
 
 void main() {
-  final text = ReplyText.parse(_hostile)!;
-  final key = GrantedReplyKey.parse(_keyHex)!;
+  final text = PostText.parse(_hostile)!;
+  final key = GrantToPostKey.parse(_keyHex)!;
   final send = SendToAddress.answering(
-    RepliesThroughDriverToAddress(AddressInExternalSystem.parse('slack:C1')!),
+    PostsThroughDriverToAddress(AddressInExternalSystem.parse('slack:C1')!),
     key,
-    [text, ReplyText.parse('ok')!],
+    [text, PostText.parse('ok')!],
   )!;
 
-  test('reply text prints its length in code points', () {
-    expect(text.toString(), 'ReplyText(code points: 16)');
-    expect(
-      ReplyText.parse('\u{1f600}')!.toString(),
-      'ReplyText(code points: 1)',
-    );
+  test('post text prints its length in code points', () {
+    expect(text.toString(), 'PostText(code points: 16)');
+    expect(PostText.parse('\u{1f600}')!.toString(), 'PostText(code points: 1)');
   });
 
-  test('a granted reply key prints itself: it can only be hex', () {
-    expect(key.toString(), 'GrantedReplyKey($_keyHex)');
+  test('a key of a grant to post prints itself: it can only be hex', () {
+    expect(key.toString(), 'GrantToPostKey($_keyHex)');
   });
 
-  test('reply content prints its parts as reply text prints', () {
+  test('post content prints its parts as post text prints', () {
     expect(
-      ReplyContent(text: text, footer: ReplyText.parse('1.4')).toString(),
-      'ReplyContent(ReplyText(code points: 16), ReplyText(code points: 3))',
+      PostContent(text: text, footer: PostText.parse('1.4')).toString(),
+      'PostContent(PostText(code points: 16), PostText(code points: 3))',
     );
   });
 
   test('a send prints its address, and its key and pieces as they print', () {
     expect(
       send.toString(),
-      'SendToAddress(slack:C1, GrantedReplyKey($_keyHex), '
-      '[ReplyText(code points: 16), ReplyText(code points: 2)])',
+      'SendToAddress(slack:C1, GrantToPostKey($_keyHex), '
+      '[PostText(code points: 16), PostText(code points: 2)])',
     );
   });
 
@@ -51,7 +48,7 @@ void main() {
     for (final printed in [
       '$text',
       '$key',
-      '${ReplyContent(text: text, footer: text)}',
+      '${PostContent(text: text, footer: text)}',
       '$send',
     ]) {
       expect(printed, matches(_printableAscii));

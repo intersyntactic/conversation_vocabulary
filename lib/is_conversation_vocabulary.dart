@@ -6,14 +6,16 @@
 /// `WhatChanged`. Each travels in a node's map form,
 /// `{"shape": "<class name>", ...its fields}`.
 ///
-/// Back out: a reply, a message posted back into the conversation an
-/// event came from. Where it goes, a `ReplyEndpoint`; what it says, a
-/// `ReplyContent` of `ReplyText`; and the message it posted, a
-/// `PostedMessage`. A reply that a driver sends, rather than a web
+/// Back out: a post, a message the agent sends into the conversation an
+/// event came from. Where it goes, a `PostEndpoint`; what it says, a
+/// `PostContent` of `PostText`; and the message it posted, a
+/// `PostedMessage`. A post that a driver sends, rather than a web
 /// request, goes as a `SendToAddress`: the address, the pieces, and the
-/// `GrantedReplyKey` that makes sending it again the same reply. A reply
-/// is never an HTTP response, and never a model's output until it is sent
-/// there.
+/// `GrantToPostKey` that makes sending it again the same post. A chat
+/// module draws a post for its endpoint with a `WritesPostRequests`, a
+/// `WritesPinnedBodyPostRequests` or a `WritesPostContentForDriver`, and
+/// the airlock grants what was drawn as a `GrantToPost`. A post is never
+/// an HTTP response, and never a model's output until it is sent there.
 ///
 /// Where: an `AddressInExternalSystem`, such as a channel or one of its
 /// threads, and `missionAddress`, the address of the mission it belongs to.
@@ -22,12 +24,13 @@ library;
 export 'src/address_in_external_system.dart';
 export 'src/body_field_name.dart';
 export 'src/conversation_kind.dart';
-export 'src/granted_reply_key.dart';
+export 'src/grant_to_post_key.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
-export 'src/reply_content.dart';
-export 'src/reply_endpoint.dart';
-export 'src/reply_text.dart';
+export 'src/post_content.dart';
+export 'src/post_endpoint.dart';
+export 'src/post_requests.dart';
+export 'src/post_text.dart';
 export 'src/send_to_address.dart';
 export 'src/source_message_id.dart';
 export 'src/user_said.dart';

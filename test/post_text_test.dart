@@ -1,4 +1,4 @@
-// A reply's text is never blank, and is kept exactly as given: what the
+// A post's text is never blank, and is kept exactly as given: what the
 // airlock approves and the logbook records is what is sent.
 import 'dart:convert';
 
@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 import 'read_under.dart';
 
 void main() {
-  test('whitespace or format characters alone are not reply text', () {
+  test('whitespace or format characters alone are not post text', () {
     for (final s in [
       '',
       ' ',
@@ -29,11 +29,11 @@ void main() {
       '\u{a0}\u{200b}',
       '\u{200b} \u{2060}\u{feff}',
     ]) {
-      expect(ReplyText.parse(s), isNull, reason: jsonEncode(s));
+      expect(PostText.parse(s), isNull, reason: jsonEncode(s));
     }
   });
 
-  test('reply text is kept exactly as given, never trimmed', () {
+  test('post text is kept exactly as given, never trimmed', () {
     for (final s in [
       'hi',
       ' hi',
@@ -48,20 +48,20 @@ void main() {
       'Gr\u{fc}\u{df}e, \u{4f60}\u{597d} \u{1f44b}',
       'line one\nline two',
     ]) {
-      expect(ReplyText.parse(s)?.value, s, reason: jsonEncode(s));
+      expect(PostText.parse(s)?.value, s, reason: jsonEncode(s));
     }
   });
 
   test('a letter or symbol that renders as nothing is still text', () {
     for (final s in ['\u{3164}', '\u{2800}']) {
-      expect(ReplyText.parse(s)?.value, s, reason: jsonEncode(s));
+      expect(PostText.parse(s)?.value, s, reason: jsonEncode(s));
     }
   });
 
-  test('reply text reads back from its JSON as itself', () {
-    final text = ReplyText.parse(' Gr\u{fc}\u{df}e \u{1f44b}\n')!;
-    final json = JsonValue.decode(jsonEncode(encodeReplyText(text)));
-    expect(decodeReplyText(json), text);
+  test('post text reads back from its JSON as itself', () {
+    final text = PostText.parse(' Gr\u{fc}\u{df}e \u{1f44b}\n')!;
+    final json = JsonValue.decode(jsonEncode(encodePostText(text)));
+    expect(decodePostText(json), text);
   });
 
   test('anything else is refused, naming the field', () {
@@ -75,8 +75,8 @@ void main() {
       {'text': 'hi'},
     ]) {
       expect(
-        () => decodeReplyText(readUnder('text', json)),
-        refusedAs('`text` is not a reply text, which is never blank'),
+        () => decodePostText(readUnder('text', json)),
+        refusedAs('`text` is not a post text, which is never blank'),
         reason: '$json',
       );
     }

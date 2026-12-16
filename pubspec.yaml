@@ -1,9 +1,10 @@
 name: is_conversation_vocabulary
 description: >-
   An external chat conversation, both ways: what a person said in it and
-  what became of that message, and a reply posted back into it (where it
-  goes, what it says, the id it was posted under), with their JSON.
-version: 0.11.0
+  what became of that message, and the agent's posts into it (where each
+  goes, what it says, the requests that send it, the id it was posted
+  under), with their JSON.
+version: 0.12.0
 repository: https://github.com/intersyntactic/conversation_vocabulary
 
 environment:
@@ -11,8 +12,11 @@ environment:
 
 dependencies:
   checked_json: ^0.6.0
+  is_outcome_vocabulary: ^0.4.0
   is_shapes: ^0.8.0
+  is_sign_in_vocabulary: ^0.1.4
   is_web_address_vocabulary: ^0.3.0
+  is_web_request_vocabulary: ^0.11.0
 
 dev_dependencies:
   analyzer: ^14.7.0

@@ -1,7 +1,7 @@
-/// The name of a field in a reply's JSON body.
+/// The name of a field in a post's JSON body.
 library;
 
-/// A name a module gives a field of a reply's JSON body, such as Slack's
+/// A name a module gives a field of a post's JSON body, such as Slack's
 /// `channel` or `text`: a letter or `_`, then up to 63 letters, digits or
 /// `_`. Narrower than JSON allows, so no name can hide a second meaning in
 /// a dot, a look-alike letter or a control character.

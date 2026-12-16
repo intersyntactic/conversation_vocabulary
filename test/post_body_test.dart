@@ -1,4 +1,4 @@
-// A pinned-body reply's body is built from its endpoint and the text alone:
+// A pinned-body post's body is built from its endpoint and the text alone:
 // the pins, and the text under the one field the endpoint names. A web
 // address endpoint admits what its prefix covers.
 import 'dart:convert';
@@ -20,7 +20,7 @@ final _slackThread = PinnedBodyFields.pinning({
   _name('thread_ts'): '1700000000.000100',
 }, textField: _text)!;
 
-final _teams = RepliesUnderWebAddress(
+final _teams = PostsUnderWebAddress(
   AddressPrefix.of(
     _teamsOrigin,
     PathPrefix.parse('/amer/v3/conversations/19:x/activities/')!,
@@ -30,14 +30,14 @@ final _teams = RepliesUnderWebAddress(
 WebPath _path(String s) => WebPath.parse(s)!;
 
 void main() {
-  test('a reply body is the pins and the text, and nothing else', () {
+  test('a post body is the pins and the text, and nothing else', () {
     expect(
-      jsonEncode(_slackThread.replyBody(ReplyText.parse('hi')!)),
+      jsonEncode(_slackThread.postBody(PostText.parse('hi')!)),
       '{"channel":"C0123ABC","thread_ts":"1700000000.000100","text":"hi"}',
     );
-    final hostile = ReplyText.parse('","channel":"C0999XYZ')!;
+    final hostile = PostText.parse('","channel":"C0999XYZ')!;
     expect(
-      _slackThread.replyBody(hostile).raw('channel'),
+      _slackThread.postBody(hostile).raw('channel'),
       'C0123ABC',
       reason: 'text is a string value, never a key or a pin',
     );
@@ -99,7 +99,7 @@ void main() {
   test('a pinned endpoint is never at a path with a query, or at none', () {
     for (final path in ['/api/chat.postMessage?channel=C9', '']) {
       expect(
-        RepliesWithPinnedBodyFields.at(
+        PostsWithPinnedBodyFields.at(
           origin: _slackOrigin,
           path: _path(path),
           pinned: _slackThread,
@@ -127,13 +127,13 @@ void main() {
     expect(_teams.admitsAddress(_slackOrigin, _path('${under}abc')), isFalse);
   });
 
-  test('every web endpoint names the site its replies are sent to', () {
-    final slack = RepliesWithPinnedBodyFields.at(
+  test('every web endpoint names the site its posts are sent to', () {
+    final slack = PostsWithPinnedBodyFields.at(
       origin: _slackOrigin,
       path: _path('/api/chat.postMessage'),
       pinned: _slackThread,
     )!;
-    expect(<WebReplyEndpoint>[slack, _teams].map((e) => e.origin), [
+    expect(<WebPostEndpoint>[slack, _teams].map((e) => e.origin), [
       _slackOrigin,
       _teamsOrigin,
     ]);

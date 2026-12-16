@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.12.0
+
+Breaking: the agent's outgoing message is a post, not a reply. It need
+not answer anything, and people reply to the agent too. The old names are
+gone; move to `^0.12.0` and rename:
+
+| Was | Now |
+| --- | --- |
+| `ReplyEndpoint`, `encodeReplyEndpoint`, `decodeReplyEndpoint` | `PostEndpoint`, `encodePostEndpoint`, `decodePostEndpoint` |
+| `ReplyEndpointCase`, `WebReplyEndpoint` | `PostEndpointCase`, `WebPostEndpoint` |
+| `RepliesUnderWebAddress`, `RepliesWithPinnedBodyFields`, `RepliesThroughDriverToAddress` | `PostsUnderWebAddress`, `PostsWithPinnedBodyFields`, `PostsThroughDriverToAddress` |
+| `PinnedBodyFields.replyBody` | `PinnedBodyFields.postBody` |
+| `ReplyText`, `encodeReplyText`, `decodeReplyText` | `PostText`, `encodePostText`, `decodePostText` |
+| `ReplyContent`, `encodeReplyContent`, `decodeReplyContent` | `PostContent`, `encodePostContent`, `decodePostContent` |
+| `GrantedReplyKey` | `GrantToPostKey` |
+| `package:is_conversation_vocabulary/reply_endpoint.dart` | `package:is_conversation_vocabulary/post_endpoint.dart` |
+
+No JSON key or case string named a reply, so the wire is unchanged.
+Refusal messages say "post" where they said "reply".
+
+The post requests also move here from `is_airlock_api` 0.43.0, its last
+version, already under their new names: a post is a conversation action
+that travels as web requests, and its endpoints already live here.
+
+- `WritesPostRequests<E>`, `WritesPinnedBodyPostRequests` and
+  `WritesPostContentForDriver` (were `WritesReplyRequests<E>`,
+  `WritesPinnedBodyReplyRequests` and `WritesReplyContentForDriver`):
+  what a chat module implements to draw a post for its kind of endpoint,
+  and the `CreationReadingRule` its responses are read by.
+- `GrantToPost` (was `GrantedReply`), sealed: `GrantToPostAsWebRequests`,
+  itself sealed over `GrantToPostUnderWebAddress` and
+  `GrantToPostWithPinnedBody`, and `GrantToPostThroughDriver`. Each is
+  made only by its `of` from what its writer drew; a post sent as web
+  requests has its `requests`, `readingRule` and `outcomeOf` for what they
+  posted. Fewer outcomes than requests is a post that stopped partway,
+  unless the reading rule found that nothing ran, which is returned as
+  `NothingRan`; more is a fault in the driver, an `ArgumentError`.
+  `pinnedPostContentType` (was `pinnedReplyContentType`) is the content
+  type of every pinned-body post. A post under a web address is granted
+  only as POSTs: a writer that draws a PUT, PATCH or DELETE gets no grant.
+- `GrantToPost.toJson` and `GrantToPost.fromJson` write and read the
+  grant as the logbook holds it, with the keys `is_airlock_api` wrote and
+  `readingRule` required. `fromJson` rebuilds the grant through its
+  case's `of`, so a grant `is_airlock_api` accepted and an `of` here
+  refuses, such as a PUT under a web address, is refused; it refuses by
+  path like every other decoder here. It reads a post through a driver
+  too. `GrantToPostAsWebRequests.fromJson` reads only a post sent as web
+  requests and refuses one through a driver at its `to`, so a decision
+  that sends only web requests holds that type and needs no check of its
+  own.
+- New dependencies: `is_web_request_vocabulary` ^0.11.0,
+  `is_sign_in_vocabulary` ^0.1.4 and `is_outcome_vocabulary` ^0.4.0, each
+  on import admission's pure list.
+
 ## 0.11.0
 
 Breaking: every decoder reads a checked_json value and refuses with the

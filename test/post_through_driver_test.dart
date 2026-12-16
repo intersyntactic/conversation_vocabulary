@@ -1,5 +1,5 @@
-// A reply a driver sends to an address is read back exactly as written, and
-// strictly: the airlock grants a trajectory's replies to that address, so
+// A post a driver sends to an address is read back exactly as written, and
+// strictly: the airlock grants a trajectory's posts to that address, so
 // nothing about it may be guessed.
 import 'dart:convert';
 
@@ -13,7 +13,7 @@ final _chat = AddressInExternalSystem.parse(
   'whatsapp-linked:61400000000@s.whatsapp.net',
 )!;
 
-final _endpoint = RepliesThroughDriverToAddress(_chat);
+final _endpoint = PostsThroughDriverToAddress(_chat);
 
 final _posted = PostedThroughDriverToAddress.answering(
   _endpoint,
@@ -24,13 +24,13 @@ void main() {
   group('SendToAddress', _sendToAddressTests);
 
   test('the endpoint is written as its address and reads back as itself', () {
-    final text = jsonEncode(encodeReplyEndpoint(_endpoint));
+    final text = jsonEncode(encodePostEndpoint(_endpoint));
     expect(
       text,
       '{"case":"through-driver-to-address",'
       '"address":"whatsapp-linked:61400000000@s.whatsapp.net"}',
     );
-    expect(decodeReplyEndpoint(JsonValue.decode(text)), _endpoint);
+    expect(decodePostEndpoint(JsonValue.decode(text)), _endpoint);
   });
 
   test('a posted message is at the address of the endpoint it answers', () {
@@ -49,7 +49,7 @@ void main() {
   });
 
   test('an endpoint with anything else is refused, naming the field', () {
-    final json = encodeReplyEndpoint(_endpoint);
+    final json = encodePostEndpoint(_endpoint);
     for (final bad in <Object?>[
       json.without({'address'}),
       json.withFields({'address': ''}),
@@ -60,8 +60,8 @@ void main() {
       json.withFields({'case': 'through-driver'}),
     ]) {
       expect(
-        () => decodeReplyEndpoint(readUnder('replyEndpoint', bad)),
-        refusedUnder('replyEndpoint'),
+        () => decodePostEndpoint(readUnder('postEndpoint', bad)),
+        refusedUnder('postEndpoint'),
         reason: '$bad',
       );
     }
@@ -90,15 +90,15 @@ void main() {
 const _keyHex =
     '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
 
-final _key = GrantedReplyKey.parse(_keyHex)!;
+final _key = GrantToPostKey.parse(_keyHex)!;
 
-final _otherKey = GrantedReplyKey.parse(
+final _otherKey = GrantToPostKey.parse(
   '60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752',
 )!;
 
 void _sendToAddressTests() {
-  final one = ReplyText.parse('first')!;
-  final two = ReplyText.parse('second')!;
+  final one = PostText.parse('first')!;
+  final two = PostText.parse('second')!;
   final send = SendToAddress.answering(_endpoint, _key, [one, two])!;
 
   test('a send is to the address of the endpoint it answers', () {
@@ -118,7 +118,7 @@ void _sendToAddressTests() {
     expect(() => kept.pieces.add(two), throwsUnsupportedError);
   });
 
-  test('a send carries the key of the granted reply it is', () {
+  test('a send carries the key of the granted post it is', () {
     expect(send.key, _key);
     expect(
       send,
@@ -142,7 +142,7 @@ void _sendToAddressTests() {
   });
 
   test('a key is exactly 64 lower-case hex digits', () {
-    expect(GrantedReplyKey.parse(_keyHex)?.value, _keyHex);
+    expect(GrantToPostKey.parse(_keyHex)?.value, _keyHex);
     for (final bad in [
       '',
       'k',
@@ -154,7 +154,7 @@ void _sendToAddressTests() {
       'g${_keyHex.substring(1)}',
       'sha256:$_keyHex',
     ]) {
-      expect(GrantedReplyKey.parse(bad), isNull, reason: jsonEncode(bad));
+      expect(GrantToPostKey.parse(bad), isNull, reason: jsonEncode(bad));
     }
   });
 
