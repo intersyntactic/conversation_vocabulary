@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:test/test.dart';
 
 void main() {
@@ -19,9 +19,9 @@ void main() {
           ),
         ).toJson(),
       ),
-      '{"shape":"Edited","text":"actually, tomorrow",'
-      '"quotes":{"source":"1234567890.123456",'
-      '"author":{"shape":"UnknownAuthor","displayName":"Sam"}}}',
+      '{"quotes":{"author":{"displayName":"Sam","shape":"UnknownAuthor"},'
+      '"source":"1234567890.123456"},"shape":"Edited","text":"actually,'
+      ' tomorrow"}',
     );
     expect(
       jsonEncode(const Edited(text: '').toJson()),

@@ -6,8 +6,8 @@ import 'dart:convert';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart';
-import 'package:is_shapes/testing.dart';
+import 'package:is_node_vocabulary/is_node_vocabulary.dart';
+import 'package:is_node_vocabulary/testing.dart';
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
@@ -152,7 +152,10 @@ Outcome<WebResponse> _failed(int code) => Ran(
 
 /// [granted]'s JSON, as the logbook holds it, with [changes] laid over.
 JsonValue _rewritten(GrantToPost granted, Map<String, Object?> changes) =>
-    readUnder('granted', {...granted.toJson().toJson(), ...changes});
+    readUnder(ConsumerField.granted, {
+      ...granted.toJson().toJson(),
+      ...changes,
+    });
 
 void main() {
   test('a pinned-body writer draws only the text of each message', () {
@@ -284,7 +287,9 @@ void main() {
     test('every case reads back as the grant it was, to the same JSON', () {
       for (final granted in [_teamsGrant, _slackGrant, _whatsAppGrant]) {
         final json = granted.toJson();
-        final back = GrantToPost.fromJson(readUnder('granted', json));
+        final back = GrantToPost.fromJson(
+          readUnder(ConsumerField.granted, json),
+        );
         expect(back.toJson(), json);
         expect(back.to, granted.to);
         expect(back.asSignIn, granted.asSignIn);
@@ -295,7 +300,7 @@ void main() {
         'rule', () {
       for (final granted in [_teamsGrant, _slackGrant]) {
         final back = GrantToPost.fromJson(
-          readUnder('granted', granted.toJson()),
+          readUnder(ConsumerField.granted, granted.toJson()),
         );
         (List<GrantedRequest>, CreationReadingRule) sentAndRead(
           GrantToPost g,
@@ -336,7 +341,7 @@ void main() {
         'refused under its own field', () {
       final noRule = {..._slackGrant.toJson().toJson()}..remove('readingRule');
       expect(
-        () => GrantToPost.fromJson(readUnder('granted', noRule)),
+        () => GrantToPost.fromJson(readUnder(ConsumerField.granted, noRule)),
         refusedUnder('granted'),
       );
       expect(
@@ -422,14 +427,14 @@ void main() {
       for (final granted in [_teamsGrant, _slackGrant]) {
         final json = granted.toJson();
         final back = GrantToPostAsWebRequests.fromJson(
-          readUnder('granted', json),
+          readUnder(ConsumerField.granted, json),
         );
         expect(back.toJson(), json);
         expect(back.to, granted.to);
       }
       expect(
         () => GrantToPostAsWebRequests.fromJson(
-          readUnder('granted', _whatsAppGrant.toJson()),
+          readUnder(ConsumerField.granted, _whatsAppGrant.toJson()),
         ),
         refusedAs('`granted.to` is not a post endpoint sent as web requests'),
       );

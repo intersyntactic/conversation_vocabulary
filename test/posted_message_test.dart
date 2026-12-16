@@ -55,17 +55,15 @@ void main() {
   test('each case is written as its fields, named as its endpoint is', () {
     expect(
       jsonEncode(encodePostedMessage(_slack)),
-      '{"case":"with-pinned-body-fields","origin":"https://slack.com",'
-      '"path":"/api/chat.postMessage",'
-      '"pinned":{"mustEqual":{"channel":"C0123ABC"},"textField":"text"},'
-      '"id":"1700000000.000200"}',
+      '{"case":"with-pinned-body-fields","id":"1700000000.000200",'
+      '"origin":"https://slack.com","path":"/api/chat.postMessage",'
+      '"pinned":{"mustEqual":{"channel":"C0123ABC"},"textField":"text"}}',
     );
     expect(
       jsonEncode(encodePostedMessage(_teams)),
-      '{"case":"under-web-address","addressPrefix":'
-      '{"origin":"https://smba.trafficmanager.net",'
+      '{"addressPrefix":{"origin":"https://smba.trafficmanager.net",'
       '"pathPrefix":"/amer/v3/conversations/19:x/activities/"},'
-      '"id":"1:1aBcD2eFgH"}',
+      '"case":"under-web-address","id":"1:1aBcD2eFgH"}',
     );
   });
 
@@ -125,7 +123,7 @@ void main() {
       slack.withFields({'case': 'under-web-address'}),
     ]) {
       expect(
-        () => decodePostedMessage(readUnder('posted', json)),
+        () => decodePostedMessage(readUnder(ConsumerField.posted, json)),
         refusedUnder('posted'),
         reason: '$json',
       );

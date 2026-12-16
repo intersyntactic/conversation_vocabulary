@@ -6,7 +6,7 @@ and the agent's posts into it. A post is not an HTTP response, and not
 a model's output until it is sent there.
 
 It holds types and does nothing. It depends on `checked_json`,
-`is_web_address_vocabulary` and, for `ActorId` alone, `is_shapes`. A shape
+`is_web_address_vocabulary` and, for `ActorId` alone, `is_node_vocabulary`. A shape
 file may import it: everything it imports is on import admission's pure
 list.
 

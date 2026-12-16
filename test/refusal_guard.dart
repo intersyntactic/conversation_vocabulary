@@ -14,8 +14,10 @@ final class RefusalSites {
   /// `JsonFieldException` included.
   final built = <String>[];
 
-  /// Each `String` handed to checked_json that is not a plain literal, and
-  /// in the boundary file, each one that is not a `WantedValue`'s phrase.
+  /// Each `String` handed to checked_json that is not a plain literal; each
+  /// `WantedPhrase` handed to it that is not a `WantedValue`'s phrase in the
+  /// boundary file; and each `WantedPhrase` written outside the boundary
+  /// file, or in it from anything but a literal.
   final textNotChosenByCode = <String>[];
 
   /// Each checked_json function or method torn off rather than called, so
@@ -24,6 +26,9 @@ final class RefusalSites {
 
   /// Each phrase the boundary file hands checked_json from a `WantedValue`.
   final phrases = <String>[];
+
+  /// Each literal the boundary file writes a `WantedPhrase` from.
+  final phrasesWritten = <String>[];
 }
 
 /// [paths], each an absolute path to a Dart file inside this package,
@@ -92,16 +97,29 @@ final class _Walk extends RecursiveAstVisitor<void> {
   void visitArgumentList(ArgumentList node) {
     for (final argument in node.arguments) {
       final parameter = argument.correspondingParameter;
-      if (!_fromCheckedJson(parameter) ||
-          parameter == null ||
-          !parameter.type.isDartCoreString) {
-        continue;
-      }
+      if (!_fromCheckedJson(parameter) || parameter == null) continue;
       final value = argument.argumentExpression;
-      if (isBoundary && _isWantedPhrase(value)) {
-        sites.phrases.add(_at(value));
-      } else if (isBoundary || value is! SimpleStringLiteral) {
-        sites.textNotChosenByCode.add(_at(value));
+      if (parameter.type.element?.name == 'WantedPhrase') {
+        if (isBoundary && _isWantedPhrase(value)) {
+          sites.phrases.add(_at(value));
+        } else {
+          sites.textNotChosenByCode.add(_at(value));
+        }
+      } else if (parameter.type.isDartCoreString) {
+        final writesPhrase =
+            parameter.enclosingElement?.enclosingElement?.name ==
+            'WantedPhrase';
+        final literal =
+            value is SimpleStringLiteral ||
+            value is AdjacentStrings &&
+                value.strings.every((s) => s is SimpleStringLiteral);
+        if (writesPhrase && isBoundary && literal) {
+          sites.phrasesWritten.add(_at(value));
+        } else if (writesPhrase ||
+            isBoundary ||
+            value is! SimpleStringLiteral) {
+          sites.textNotChosenByCode.add(_at(value));
+        }
       }
     }
     super.visitArgumentList(node);

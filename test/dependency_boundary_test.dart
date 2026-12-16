@@ -28,15 +28,15 @@ Iterable<StringLiteral> directiveUris(String source) sync* {
 }
 
 /// A vocabulary may depend only on other vocabularies and `checked_json`,
-/// and here on `is_shapes` for [_fromShapes] alone: an actor's id and a
-/// trajectory's id are words no one program owns, and `is_shapes` depends
+/// and here on `is_node_vocabulary` for [_fromShapes] alone: an actor's id and a
+/// trajectory's id are words no one program owns, and `is_node_vocabulary` depends
 /// only on `is_content_id`.
 bool _allowedPackage(String name) =>
     name.endsWith('_vocabulary') ||
     name == 'checked_json' ||
     name == _shapesPackage;
 
-const _shapesPackage = 'is_shapes';
+const _shapesPackage = 'is_node_vocabulary';
 
 /// The only names this package takes from [_shapesPackage].
 const _fromShapes = {'ActorId', 'TrajectoryId'};
@@ -99,7 +99,7 @@ void main() {
     );
   });
 
-  test('is_shapes is imported for ActorId and TrajectoryId alone, and never '
+  test('is_node_vocabulary is imported for ActorId and TrajectoryId alone, and never '
       're-exported', () {
     final violations = [
       for (final file in Directory(
@@ -112,32 +112,34 @@ void main() {
     expect(violations, isEmpty);
   });
 
-  test('a wide or re-exported is_shapes directive is caught', () {
-    expect(
-      _wideShapesImports("import 'package:is_shapes/is_shapes.dart';"),
-      hasLength(1),
-    );
+  test('a wide or re-exported is_node_vocabulary directive is caught', () {
     expect(
       _wideShapesImports(
-        "import 'package:is_shapes/is_shapes.dart' show ActorId, TurnId;",
+        "import 'package:is_node_vocabulary/is_node_vocabulary.dart';",
       ),
       hasLength(1),
     );
     expect(
       _wideShapesImports(
-        "import 'package:is_shapes/is_shapes.dart' hide TurnId;",
+        "import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId, TurnId;",
       ),
       hasLength(1),
     );
     expect(
       _wideShapesImports(
-        "export 'package:is_shapes/is_shapes.dart' show ActorId;",
+        "import 'package:is_node_vocabulary/is_node_vocabulary.dart' hide TurnId;",
       ),
       hasLength(1),
     );
     expect(
       _wideShapesImports(
-        "import 'package:is_shapes/is_shapes.dart' show ActorId;",
+        "export 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;",
+      ),
+      hasLength(1),
+    );
+    expect(
+      _wideShapesImports(
+        "import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;",
       ),
       isEmpty,
     );

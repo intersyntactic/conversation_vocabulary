@@ -5,7 +5,7 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:test/test.dart';
 
 void main() {
@@ -26,11 +26,9 @@ void main() {
       );
       expect(
         jsonEncode(said.toJson()),
-        '{"shape":"UserSaid","author":"teams:f6a2.../b901...",'
-        '"source":"1234567890.654321","text":"",'
-        '"quotes":{"source":"1234567890.123456",'
-        '"author":{"shape":"KnownAuthor","actor":"agent:7f3a9c21"},'
-        '"preview":"nearly there"}}',
+        '{"author":"teams:f6a2.../b901...","quotes":{"author":{"actor":"agent:7f3a9c21",'
+        '"shape":"KnownAuthor"},"preview":"nearly there","source":"1234567890.123456"},'
+        '"shape":"UserSaid","source":"1234567890.654321","text":""}',
       );
       expect(
         jsonEncode(
@@ -44,9 +42,8 @@ void main() {
             ),
           ).toJson(),
         ),
-        '{"shape":"UserSaid","author":"teams:f6a2.../b901...",'
-        '"source":"1","text":"who?",'
-        '"quotes":{"source":"2","author":{"shape":"UnknownAuthor"}}}',
+        '{"author":"teams:f6a2.../b901...","quotes":{"author":{"shape":"UnknownAuthor"},'
+        '"source":"2"},"shape":"UserSaid","source":"1","text":"who?"}',
       );
     });
 

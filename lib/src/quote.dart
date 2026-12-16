@@ -2,7 +2,7 @@
 library;
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 
 import 'refused.dart';
 import 'source_message_id.dart';

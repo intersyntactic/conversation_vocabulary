@@ -6,7 +6,8 @@ import 'dart:io';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_conversation_vocabulary/src/refused.dart' show WantedValue;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
 import 'package:test/test.dart';
 
@@ -108,44 +109,49 @@ import 'package:checked_json/checked_json.dart';
 import 'package:checked_json/checked_json.dart' as cj;
 
 void readsAndBuilds(RecordingJsonReader r, JsonValue v, String k, FieldPath p) {
-  // Text not chosen by code: six.
+  // Text not chosen by code: ten.
   r.value(k);
   r..value(k);
   r.string('a' 'b');
   r.string('$k!');
   p.named(k);
-  v.asParsed((s) => s, k);
+  v.asParsed((s) => s, WantedPhrase(k));
+  v.asParsed((s) => s, const WantedPhrase('outside the boundary'));
   // Torn off: two.
   final read = r.value;
   (r.value)('ok');
-  // Built: four.
+  // Built: four, two handing a phrase outside the boundary.
   final a = FormatException('x');
-  final b = JsonFieldException.at(p, 'x');
-  final c = cj.JsonFieldException.at(p, 'x');
+  final b = JsonFieldException.at(p, wanted);
+  final c = cj.JsonFieldException.at(p, wanted);
   final make = JsonFieldException.at;
   // Allowed: a literal key.
   r.value('ok');
   print([read, a, b, c, make]);
 }
+
+const wanted = WantedPhrase('x');
 ''';
 
-/// A boundary file: only a `WantedValue`'s phrase may be handed over.
+/// A boundary file: only a `WantedValue`'s phrase may be handed over, and a
+/// phrase is written only from a literal.
 const _boundaryFixture = r'''
 import 'package:checked_json/checked_json.dart';
 
 enum WantedValue {
-  a('an a');
+  a(WantedPhrase('an a')),
+  b(WantedPhrase('a ' 'b'));
 
   const WantedValue(this.phrase);
-  final String phrase;
+  final WantedPhrase phrase;
 }
 
 void phrases(JsonValue v, WantedValue w) {
   // Phrases: one.
   v.asParsed((s) => s, w.phrase);
-  // Text not chosen by code: two.
-  v.asParsed((s) => s, 'a literal');
-  v.asParsed((s) => s, '${w.phrase}!');
+  // Text not chosen by code: three.
+  v.asParsed((s) => s, const WantedPhrase('a literal'));
+  v.asParsed((s) => s, WantedPhrase('${w.phrase.text}!'));
 }
 ''';
 
@@ -256,6 +262,7 @@ void main() {
     // The walk sees the ones it must, so the empty lists above are findings.
     expect(sites.built, hasLength(1));
     expect(sites.phrases, hasLength(2));
+    expect(sites.phrasesWritten, hasLength(WantedValue.values.length));
   });
 
   group('the resolved walk sees', () {
@@ -288,15 +295,27 @@ void main() {
         "'a' 'b'",
         "'\$k!'",
         'k',
+        'WantedPhrase(k)',
         'k',
+        "const WantedPhrase('outside the boundary')",
+        "'outside the boundary'",
+        'wanted',
+        'wanted',
+        "'x'",
       ]);
     });
 
     test('a literal or an interpolated phrase in the boundary file', () {
       expect(from(sites.phrases, 'boundary.dart'), ['w.phrase']);
-      expect(from(sites.textNotChosenByCode, 'boundary.dart'), [
+      expect(from(sites.phrasesWritten, 'boundary.dart'), [
+        "'an a'",
+        "'a ' 'b'",
         "'a literal'",
-        "'\${w.phrase}!'",
+      ]);
+      expect(from(sites.textNotChosenByCode, 'boundary.dart'), [
+        "const WantedPhrase('a literal')",
+        "WantedPhrase('\${w.phrase.text}!')",
+        "'\${w.phrase.text}!'",
       ]);
     });
 
@@ -307,8 +326,8 @@ void main() {
     test('a refusal built or torn off, with or without a prefix', () {
       expect(from(sites.built, 'plain.dart'), [
         "FormatException('x')",
-        "JsonFieldException.at(p, 'x')",
-        "cj.JsonFieldException.at(p, 'x')",
+        'JsonFieldException.at(p, wanted)',
+        'cj.JsonFieldException.at(p, wanted)',
         'JsonFieldException.at',
       ]);
     });
