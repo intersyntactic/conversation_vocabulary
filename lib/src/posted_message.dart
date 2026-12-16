@@ -1,6 +1,6 @@
-/// The id of a message a reply posted, so the logbook records exactly what
+/// The id of a message the agent posted, so the logbook records exactly what
 /// was posted, and its form there. One case for each case of
-/// `ReplyEndpoint`: a reply to an endpoint of one kind posts a message
+/// `PostEndpoint`: a post to an endpoint of one kind posts a message
 /// named the matching way.
 library;
 
@@ -12,11 +12,11 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'address_in_external_system.dart';
 import 'pinned_endpoint_fields.dart';
 import 'refused.dart';
-import 'reply_endpoint.dart';
-import 'reply_endpoint_case.dart';
+import 'post_endpoint.dart';
+import 'post_endpoint_case.dart';
 import 'source_message_id.dart';
 
-/// A message a reply posted: [PostedUnderWebAddress],
+/// A message the agent posted: [PostedUnderWebAddress],
 /// [PostedWithPinnedBodyFields] or [PostedThroughDriverToAddress].
 sealed class PostedMessage {
   const PostedMessage();
@@ -28,9 +28,9 @@ sealed class PostedMessage {
 final class PostedUnderWebAddress extends PostedMessage {
   const PostedUnderWebAddress._(this.prefix, this.id);
 
-  /// The message a reply to [to] posted, which the server named [id].
+  /// The message posted to [to], which the server named [id].
   PostedUnderWebAddress.answering(
-    RepliesUnderWebAddress to,
+    PostsUnderWebAddress to,
     ServerAssignedMessageId id,
   ) : this._(to.prefix, id);
 
@@ -59,15 +59,15 @@ final class PostedUnderWebAddress extends PostedMessage {
 final class PostedWithPinnedBodyFields extends PostedMessage {
   const PostedWithPinnedBodyFields._(this.endpoint, this.id);
 
-  /// The message a reply to [to] posted, which the service named [id].
+  /// The message posted to [to], which the service named [id].
   PostedWithPinnedBodyFields.answering(
-    RepliesWithPinnedBodyFields to,
+    PostsWithPinnedBodyFields to,
     ServerAssignedMessageId id,
   ) : this._(to, id);
 
   /// Where the message was posted: the whole endpoint, since a path can
   /// name the account that posted, as WhatsApp's sending number does.
-  final RepliesWithPinnedBodyFields endpoint;
+  final PostsWithPinnedBodyFields endpoint;
 
   final ServerAssignedMessageId id;
 
@@ -92,9 +92,9 @@ final class PostedWithPinnedBodyFields extends PostedMessage {
 final class PostedThroughDriverToAddress extends PostedMessage {
   const PostedThroughDriverToAddress._(this.address, this.id);
 
-  /// The message a reply to [to] posted, which its service knows as [id].
+  /// The message posted to [to], which its service knows as [id].
   PostedThroughDriverToAddress.answering(
-    RepliesThroughDriverToAddress to,
+    PostsThroughDriverToAddress to,
     SourceMessageId id,
   ) : this._(to.address, id);
 
@@ -115,7 +115,7 @@ final class PostedThroughDriverToAddress extends PostedMessage {
   String toString() => 'PostedThroughDriverToAddress($address, $id)';
 }
 
-/// The path that edits the message a post to [postedTo] created, which the
+/// The path that edits the message posted to [postedTo], which the
 /// server named [id]: [postedTo], `/`, then [id], as Teams' Bot Connector
 /// takes `PUT .../activities/<id>` after `POST .../activities`.
 ///
@@ -197,22 +197,22 @@ final class ServerAssignedMessageId {
 ///     {"case": "through-driver-to-address", "address": <address>,
 ///      "id": <id>}
 ///
-/// Each case is named as the `ReplyEndpoint` case it answers is, and
-/// carries its endpoint's fields as [encodeReplyEndpoint] writes them.
+/// Each case is named as the `PostEndpoint` case it answers is, and
+/// carries its endpoint's fields as [encodePostEndpoint] writes them.
 JsonObject encodePostedMessage(PostedMessage message) =>
     JsonObject.of(switch (message) {
       PostedUnderWebAddress(:final prefix, :final id) => {
-        'case': ReplyEndpointCase.underWebAddress.wire,
+        'case': PostEndpointCase.underWebAddress.wire,
         'addressPrefix': encodeAddressPrefix(prefix),
         'id': id.value,
       },
       PostedWithPinnedBodyFields(:final endpoint, :final id) => {
-        'case': ReplyEndpointCase.withPinnedBodyFields.wire,
+        'case': PostEndpointCase.withPinnedBodyFields.wire,
         ...encodePinnedEndpointFields(endpoint),
         'id': id.value,
       },
       PostedThroughDriverToAddress(:final address, :final id) => {
-        'case': ReplyEndpointCase.throughDriverToAddress.wire,
+        'case': PostEndpointCase.throughDriverToAddress.wire,
         'address': address.value,
         'id': id.value,
       },
@@ -224,18 +224,18 @@ JsonObject encodePostedMessage(PostedMessage message) =>
 PostedMessage decodePostedMessage(JsonValue json) => json.asObject().strictly(
   (r) => switch (parsedOrRefused(
     r.value('case'),
-    ReplyEndpointCase.parse,
-    WantedValue.replyEndpointCase,
+    PostEndpointCase.parse,
+    WantedValue.postEndpointCase,
   )) {
-    ReplyEndpointCase.underWebAddress => PostedUnderWebAddress._(
+    PostEndpointCase.underWebAddress => PostedUnderWebAddress._(
       decodeAddressPrefix(r.value('addressPrefix')),
       _serverAssignedId(r),
     ),
-    ReplyEndpointCase.withPinnedBodyFields => PostedWithPinnedBodyFields._(
+    PostEndpointCase.withPinnedBodyFields => PostedWithPinnedBodyFields._(
       readPinnedEndpoint(r),
       _serverAssignedId(r),
     ),
-    ReplyEndpointCase.throughDriverToAddress => PostedThroughDriverToAddress._(
+    PostEndpointCase.throughDriverToAddress => PostedThroughDriverToAddress._(
       parsedOrRefused(
         r.value('address'),
         AddressInExternalSystem.parse,

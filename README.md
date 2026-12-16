@@ -2,7 +2,7 @@
 
 An external chat conversation, such as a Slack thread or a Teams chat, in
 both directions: what a person said in it and what became of that message,
-and a reply posted back into it. A reply is not an HTTP response, and not
+and the agent's posts into it. A post is not an HTTP response, and not
 a model's output until it is sent there.
 
 It holds types and does nothing. It depends on `checked_json`,
@@ -14,12 +14,12 @@ Its decoders read a `checked_json` value: a `JsonValue` for each
 `decodeX`, a `JsonObject` for each `fromJson`. Read wire text with
 `JsonValue.decode`, never `jsonDecode`, which keeps the last of two
 same-named keys, so a duplicate is gone before any decoder here could
-refuse it. Read a field of your own with `r.value('replyEndpoint')`
+refuse it. Read a field of your own with `r.value('postEndpoint')`
 inside `strictly`, and hand that on.
 
 A refusal is a `JsonFieldException` naming the whole path the read took
 to the fault and what it wanted there, such as
-`` `replyEndpoint.addressPrefix.origin` is not an origin ``. The path
+`` `postEndpoint.addressPrefix.origin` is not an origin ``. The path
 starts with the steps your own read took to the value, and this package
 adds only keys it names in code and positions: a name in `mustEqual` is
 the sender's, so it is named by position, `mustEqual{2}`. So a refusal
@@ -30,7 +30,7 @@ the sender is read with `decodedFields`, which names a field by position.
 It replaces two packages, and declares its own types, so a package moves
 its dependency and every import to this name in one change:
 - `is_conversation_shapes`, discontinued at 0.8.4. `UserSaid`, `Quote` and
-  `WhatChanged` moved here with their JSON unchanged. Its `ReplyText`
+  `WhatChanged` moved here with their JSON unchanged. Its `PostText`
   node, `ReplyChunk`, `UserSaidChanged` and `AgentName` did not move:
   nothing built them.
 - `is_conversation_reply_vocabulary`, discontinued at 0.1.0, and before it
@@ -58,43 +58,44 @@ top-level shapes, for a check that no two packages' shapes collide.
     {"shape":"UserSaid","author":"teams:f6a2","source":"1234567890.654321","text":"","quotes":{"source":"1234567890.123456","author":{"shape":"KnownAuthor","actor":"agent:7f3a9c21"}}}
     {"shape":"Edited","text":"actually, tomorrow"}
 
-## A reply
+## A post
 
-- `ReplyEndpoint`: where replies to an event go, sealed, one case for each
-  way a reply is kept to its conversation. No case names a chat service.
-  - `WebReplyEndpoint`, sealed, for replies sent as web requests. It has
+- `PostEndpoint`: where posts into an event's conversation go, sealed,
+  one case for each way a post is kept to its conversation. No case names
+  a chat service.
+  - `WebPostEndpoint`, sealed, for posts sent as web requests. It has
     an `origin`.
-    - `RepliesUnderWebAddress`: an `AddressPrefix` that names the
-      conversation, as Teams' Bot Connector takes replies.
+    - `PostsUnderWebAddress`: an `AddressPrefix` that names the
+      conversation, as Teams' Bot Connector takes posts.
       `admitsAddress(to, path)` says whether a request is under it.
-    - `RepliesWithPinnedBodyFields`: one path on an origin, and the
-      `PinnedBodyFields` that name the conversation in a reply's JSON body,
-      as Slack's `chat.postMessage` takes replies. No writer authors a
-      request to one: the enforcer builds each from the reply's text alone.
-      - `PinnedBodyFields`: the fields that put a reply in its
+    - `PostsWithPinnedBodyFields`: one path on an origin, and the
+      `PinnedBodyFields` that name the conversation in a post's JSON body,
+      as Slack's `chat.postMessage` takes posts. No writer authors a
+      request to one: the enforcer builds each from the post's text alone.
+      - `PinnedBodyFields`: the fields that put a post in its
         conversation, `mustEqual` (each `BodyFieldName` with the exact
-        string it holds), and the `textField` a reply's text goes in.
-        Made by `pinning(mustEqual, textField:)`. `replyBody(text)` is the
-        only body a reply is sent with: the pins and the text under
+        string it holds), and the `textField` a post's text goes in.
+        Made by `pinning(mustEqual, textField:)`. `postBody(text)` is the
+        only body a post is sent with: the pins and the text under
         `textField`, nothing else. A conversation whose text goes in a
-        nested field, as WhatsApp Cloud's `text.body` does, has no reply
+        nested field, as WhatsApp Cloud's `text.body` does, has no post
         endpoint: its module emits none.
         A pin is read with `pinned(name)`, and all of them as `pins`, pairs
         of name and string; the map itself is private, so a `String` key
         or a spread into JSON doesn't compile.
       - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or
         `_`.
-  - `RepliesThroughDriverToAddress`: an `AddressInExternalSystem` that a
-    driver sends the reply to over its service's own protocol, as a
-    WhatsApp linked device does. No web request is made. The reply's
+  - `PostsThroughDriverToAddress`: an `AddressInExternalSystem` that a
+    driver sends the post to over its service's own protocol, as a
+    WhatsApp linked device does. No web request is made. The post's
     writer draws only content, so it can't name an address. The type
-    doesn't confine a reply by itself: the enforcer must check the address
+    doesn't confine a post by itself: the enforcer must check the address
     is the trajectory's own, then build the driver's `SendToAddress` from
     the endpoint it granted.
-- `ReplyContent`: a reply's `ReplyText` and an optional footer, such as
+- `PostContent`: a post's `PostText` and an optional footer, such as
   a turn's usage. Its JSON is `{"text": …, "footer": …?}`.
-- `PostedMessage`: the message a reply posted, sealed, with one case for
-  each `ReplyEndpoint` case. Each case is made only by `answering`, which
+- `PostedMessage`: the message the agent posted, sealed, with one case for
+  each `PostEndpoint` case. Each case is made only by `answering`, which
   takes the endpoint it answers and its conversation from it, or by
   `decodePostedMessage`.
   - `PostedUnderWebAddress`: the conversation's `AddressPrefix` and the
@@ -106,19 +107,19 @@ top-level shapes, for a check that no two packages' shapes collide.
   - `PostedThroughDriverToAddress`: the endpoint's
     `AddressInExternalSystem` and the message's `SourceMessageId`, which a
     sender may choose, as a WhatsApp linked device does.
-- `SendToAddress`: what a driver sends for a reply to a
-  `RepliesThroughDriverToAddress`: the endpoint's address and the reply's
-  `ReplyText` pieces, in order, each posted as a message of its own, and
-  the `GrantedReplyKey` of the granted reply. Made only by `answering` the
+- `SendToAddress`: what a driver sends for a post to a
+  `PostsThroughDriverToAddress`: the endpoint's address and the post's
+  `PostText` pieces, in order, each posted as a message of its own, and
+  the `GrantToPostKey` of the granted post. Made only by `answering` the
   endpoint, never with no pieces or no key.
-- `GrantedReplyKey`: equal exactly when two sends are the same granted
-  reply, even after the enforcer decides it again. The enforcer sets it
+- `GrantToPostKey`: equal exactly when two sends are the same granted
+  post, even after the enforcer decides it again. The enforcer sets it
   from the proposal entry's id, which deciding again never changes, as it
   can the decision's; a driver that picks its own message
   ids derives each from it and the piece's index, so a resend reuses them.
   It is exactly 64 lower-case hex digits, the way an entry id is written,
   and prints as itself.
-- `ReplyText`: what a reply says, never only whitespace or Unicode format
+- `PostText`: what a post says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.
 - `ServerAssignedMessageId` (1 to 256 printable ASCII characters, no
@@ -143,14 +144,14 @@ top-level shapes, for a check that no two packages' shapes collide.
 - `missionAddress(address:, containingAddress:)`: the address of the
   mission an address belongs to.
 
-`package:is_conversation_vocabulary/reply_endpoint.dart` exports
-`ReplyEndpoint`, `SendToAddress` and their JSON alone, for code that must
+`package:is_conversation_vocabulary/post_endpoint.dart` exports
+`PostEndpoint`, `SendToAddress` and their JSON alone, for code that must
 not load a decoder of what strangers sent, such as an enforcer or a
 driver: it reaches none of `UserSaid`, `Quote` or `WhatChanged`.
 
-Each sealed reply type has an `encodeX` / `decodeX` pair. A decode
+Each sealed post type has an `encodeX` / `decodeX` pair. A decode
 refuses an unknown case or a field that is missing, extra or malformed.
-An endpoint and the message a reply to it posted name their case the same
+An endpoint and the message posted to it name their case the same
 way:
 
     {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"}}

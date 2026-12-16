@@ -1,4 +1,4 @@
-// What a reply posted is read back exactly as written, and strictly: the
+// What the agent posted is read back exactly as written, and strictly: the
 // logbook records it as what was posted, so nothing about it may be
 // guessed. Forms only versions before 0.5.0 wrote are refused.
 import 'dart:convert';
@@ -11,14 +11,14 @@ import 'package:test/test.dart';
 
 import 'read_under.dart';
 
-final _teamsEndpoint = RepliesUnderWebAddress(
+final _teamsEndpoint = PostsUnderWebAddress(
   AddressPrefix.of(
     Origin.parse('https://smba.trafficmanager.net')!,
     PathPrefix.parse('/amer/v3/conversations/19:x/activities/')!,
   ),
 );
 
-final _slackEndpoint = RepliesWithPinnedBodyFields.at(
+final _slackEndpoint = PostsWithPinnedBodyFields.at(
   origin: Origin.parse('https://slack.com')!,
   path: WebPath.parse('/api/chat.postMessage')!,
   pinned: PinnedBodyFields.pinning({
@@ -71,7 +71,7 @@ void main() {
 
   test('two numbers posting to one chat are told apart by their path', () {
     final other = PostedWithPinnedBodyFields.answering(
-      RepliesWithPinnedBodyFields.at(
+      PostsWithPinnedBodyFields.at(
         origin: _slackEndpoint.origin,
         path: WebPath.parse('/api/other.postMessage')!,
         pinned: _slackEndpoint.pinned,

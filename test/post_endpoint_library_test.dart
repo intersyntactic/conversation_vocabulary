@@ -1,11 +1,11 @@
-// lib/reply_endpoint.dart is imported by code that must never load a decoder
+// lib/post_endpoint.dart is imported by code that must never load a decoder
 // of what strangers sent, so what it reaches is pinned exactly: a new import
 // in any file it reaches fails here, in this package, before any consumer.
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:is_conversation_vocabulary/reply_endpoint.dart';
+import 'package:is_conversation_vocabulary/post_endpoint.dart';
 import 'package:test/test.dart';
 
 /// Every file under lib/ that [entry] reaches through relative directives,
@@ -52,17 +52,17 @@ import 'package:test/test.dart';
 
 void main() {
   test('reaches only the endpoint and what it is built from', () {
-    final reached = reach('lib/reply_endpoint.dart');
+    final reached = reach('lib/post_endpoint.dart');
     expect(reached.files, {
-      'reply_endpoint.dart',
+      'post_endpoint.dart',
       'src/address_in_external_system.dart',
       'src/body_field_name.dart',
-      'src/granted_reply_key.dart',
+      'src/grant_to_post_key.dart',
       'src/pinned_endpoint_fields.dart',
       'src/refused.dart',
-      'src/reply_endpoint.dart',
-      'src/reply_endpoint_case.dart',
-      'src/reply_text.dart',
+      'src/post_endpoint.dart',
+      'src/post_endpoint_case.dart',
+      'src/post_text.dart',
       'src/send_to_address.dart',
     });
     expect(reached.packages, {
@@ -78,7 +78,7 @@ void main() {
   });
 
   test('exports the endpoint and its JSON', () {
-    expect(decodeReplyEndpoint, isA<Function>());
-    expect(encodeReplyEndpoint, isA<Function>());
+    expect(decodePostEndpoint, isA<Function>());
+    expect(encodePostEndpoint, isA<Function>());
   });
 }

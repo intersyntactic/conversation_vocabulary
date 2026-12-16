@@ -30,7 +30,7 @@ Map<String, Object?> _tooDeep() {
   return m;
 }
 
-final _driverEndpoint = RepliesThroughDriverToAddress(
+final _driverEndpoint = PostsThroughDriverToAddress(
   AddressInExternalSystem.parse('teams:19:abc@thread.v2')!,
 );
 
@@ -43,7 +43,7 @@ final _quote = Quote(
 /// decoder. Each decodes as it is, so with one key added, that key is the
 /// only thing a refusal can be refusing.
 final _valid = <String, (JsonObject, void Function(JsonObject))>{
-  'an endpoint': (encodeReplyEndpoint(_driverEndpoint), decodeReplyEndpoint),
+  'an endpoint': (encodePostEndpoint(_driverEndpoint), decodePostEndpoint),
   'a posted message': (
     encodePostedMessage(
       PostedThroughDriverToAddress.answering(
@@ -61,24 +61,24 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     ),
     decodePinnedBodyFields,
   ),
-  'reply content': (
-    encodeReplyContent(ReplyContent(text: ReplyText.parse('hi')!)),
-    decodeReplyContent,
+  'post content': (
+    encodePostContent(PostContent(text: PostText.parse('hi')!)),
+    decodePostContent,
   ),
-  'a granted reply': (
-    GrantedReplyThroughDriver.of(
+  'a granted post': (
+    GrantToPostThroughDriver.of(
       _driverEndpoint,
       asSignIn: SignIn.parse('hart-bot')!,
-      pieces: [ReplyText.parse('hi')!],
+      pieces: [PostText.parse('hi')!],
     )!.toJson(),
-    GrantedReply.fromJson,
+    GrantToPost.fromJson,
   ),
   'a send': (
     encodeSendToAddress(
       SendToAddress.answering(
         _driverEndpoint,
-        GrantedReplyKey.parse('0' * 64)!,
-        [ReplyText.parse('hi')!],
+        GrantToPostKey.parse('0' * 64)!,
+        [PostText.parse('hi')!],
       )!,
     ),
     decodeSendToAddress,
@@ -160,12 +160,12 @@ void main() {
     for (final MapEntry(key: what, value: (json, decode)) in _valid.entries)
       'a key $what never writes': () => decode(json.withFields({_secret: 1})),
     'a key path nested too deep, at the door a caller uses': () =>
-        decodeReplyEndpoint(JsonValue.parse(_tooDeep())),
+        decodePostEndpoint(JsonValue.parse(_tooDeep())),
     'a key holding no JSON value, at the door a caller uses': () =>
-        decodeReplyEndpoint(JsonValue.parse({_secret: DateTime(0)})),
+        decodePostEndpoint(JsonValue.parse({_secret: DateTime(0)})),
     'an unknown endpoint case': () =>
-        decodeReplyEndpoint(JsonValue.parse({'case': _secret})),
-    'an endpoint path': () => decodeReplyEndpoint(
+        decodePostEndpoint(JsonValue.parse({'case': _secret})),
+    'an endpoint path': () => decodePostEndpoint(
       JsonValue.parse({
         'case': 'with-pinned-body-fields',
         'origin': 'https://a.example',

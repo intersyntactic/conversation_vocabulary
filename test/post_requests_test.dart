@@ -1,4 +1,4 @@
-// A granted reply sends exactly what its writer drew, to the endpoint on
+// A granted post sends exactly what its writer drew, to the endpoint on
 // record, and reads each response by the writer's rule; the logbook holds
 // only what was drawn, and reading it back rebuilds the same requests.
 import 'dart:convert';
@@ -20,11 +20,11 @@ final _hart = SignIn.parse('hart-bot')!;
 final _teams = Origin.parse('https://smba.trafficmanager.net')!;
 final _conversation = WebPath.parse('/v3/conversations/c/activities')!;
 
-final _teamsEndpoint = RepliesUnderWebAddress(
+final _teamsEndpoint = PostsUnderWebAddress(
   AddressPrefix.of(_teams, PathPrefix.parse('/v3/conversations/c/')!),
 );
 
-final _slackEndpoint = RepliesWithPinnedBodyFields.at(
+final _slackEndpoint = PostsWithPinnedBodyFields.at(
   origin: Origin.parse('https://slack.com')!,
   path: WebPath.parse('/api/chat.postMessage')!,
   pinned: PinnedBodyFields.pinning({
@@ -32,13 +32,13 @@ final _slackEndpoint = RepliesWithPinnedBodyFields.at(
   }, textField: BodyFieldName.parse('text')!)!,
 )!;
 
-final _whatsAppEndpoint = RepliesThroughDriverToAddress(
+final _whatsAppEndpoint = PostsThroughDriverToAddress(
   AddressInExternalSystem.parse('whatsapp-linked:61400000001@g.us')!,
 );
 
 JsonPath _pathOf(String key) => JsonPath([JsonKey(JsonFieldName.parse(key)!)]);
 
-/// How Teams' replies are read: every 4xx a refusal, the id at `id`.
+/// How Teams' posts are read: every 4xx a refusal, the id at `id`.
 final _teamsReadingRule = CreationReadingRule.of(
   refusingStatuses: [
     for (var code = 400; code < 500; code++) RefusingStatus.parse(code)!,
@@ -46,7 +46,7 @@ final _teamsReadingRule = CreationReadingRule.of(
   createdAt: _pathOf('id'),
 )!;
 
-/// How Slack's replies are read: only 429 a refusal, a 2xx `"ok": false`
+/// How Slack's posts are read: only 429 a refusal, a 2xx `"ok": false`
 /// a refusal only for `channel_not_found` or `not_in_channel`, the id at
 /// `ts`.
 final _slackReadingRule = CreationReadingRule.of(
@@ -76,16 +76,16 @@ ProposedRequest _teamsPost(String text) => ProposedRequest.change(
   ),
 );
 
-ReplyText _text(String text) => ReplyText.parse(text)!;
+PostText _text(String text) => PostText.parse(text)!;
 
-final _teamsGrant = GrantedReplyUnderWebAddress.of(
+final _teamsGrant = GrantToPostUnderWebAddress.of(
   _teamsEndpoint,
   asSignIn: _hart,
   drawn: [_teamsPost('a'), _teamsPost('b')],
   readingRule: _teamsReadingRule,
 )!;
 
-final _slackGrant = GrantedReplyWithPinnedBody.of(
+final _slackGrant = GrantToPostWithPinnedBody.of(
   _slackEndpoint,
   asSignIn: _hart,
   pieces: [_text('a'), _text('b')],
@@ -93,7 +93,7 @@ final _slackGrant = GrantedReplyWithPinnedBody.of(
 )!;
 
 /// A Slack grant of [n] pieces, so an outcome can hold one per request.
-GrantedReplyWithPinnedBody _slackOf(int n) => GrantedReplyWithPinnedBody.of(
+GrantToPostWithPinnedBody _slackOf(int n) => GrantToPostWithPinnedBody.of(
   _slackEndpoint,
   asSignIn: _hart,
   pieces: [for (var i = 0; i < n; i++) _text('$i')],
@@ -101,14 +101,14 @@ GrantedReplyWithPinnedBody _slackOf(int n) => GrantedReplyWithPinnedBody.of(
 )!;
 
 /// A Teams grant of [n] requests, so an outcome can hold one per request.
-GrantedReplyUnderWebAddress _teamsOf(int n) => GrantedReplyUnderWebAddress.of(
+GrantToPostUnderWebAddress _teamsOf(int n) => GrantToPostUnderWebAddress.of(
   _teamsEndpoint,
   asSignIn: _hart,
   drawn: [for (var i = 0; i < n; i++) _teamsPost('$i')],
   readingRule: _teamsReadingRule,
 )!;
 
-final _whatsAppGrant = GrantedReplyThroughDriver.of(
+final _whatsAppGrant = GrantToPostThroughDriver.of(
   _whatsAppEndpoint,
   asSignIn: _hart,
   pieces: [_text('a')],
@@ -116,7 +116,7 @@ final _whatsAppGrant = GrantedReplyThroughDriver.of(
 
 /// A pinned-body writer as a module outside this package would write one,
 /// from the public library alone: it draws text, never a request.
-final class _OnePiece implements WritesPinnedBodyReplyRequests {
+final class _OnePiece implements WritesPinnedBodyPostRequests {
   @override
   Set<({Origin origin, WebPath path})> get addresses => {
     (
@@ -126,10 +126,10 @@ final class _OnePiece implements WritesPinnedBodyReplyRequests {
   };
 
   @override
-  List<ReplyText> draw(
-    RepliesWithPinnedBodyFields to,
+  List<PostText> draw(
+    PostsWithPinnedBodyFields to,
     TrajectoryId trajectory,
-    ReplyContent content,
+    PostContent content,
   ) => [content.text];
 
   @override
@@ -151,7 +151,7 @@ Outcome<WebResponse> _failed(int code) => Ran(
 );
 
 /// [granted]'s JSON, as the logbook holds it, with [changes] laid over.
-JsonValue _rewritten(GrantedReply granted, Map<String, Object?> changes) =>
+JsonValue _rewritten(GrantToPost granted, Map<String, Object?> changes) =>
     readUnder('granted', {...granted.toJson().toJson(), ...changes});
 
 void main() {
@@ -159,11 +159,11 @@ void main() {
     final pieces = _OnePiece().draw(
       _slackEndpoint,
       TrajectoryId.startedBy(fixtureEntryId('a trajectory')),
-      ReplyContent(text: _text('done')),
+      PostContent(text: _text('done')),
     );
     expect(pieces.map((piece) => piece.value), ['done']);
     expect(
-      _slackEndpoint.pinned.replyBody(pieces.single),
+      _slackEndpoint.pinned.postBody(pieces.single),
       JsonObject.of({'channel': 'C123', 'text': 'done'}),
     );
   });
@@ -188,8 +188,8 @@ void main() {
 
     test('nothing drawn, a request that is not a POST, one naming its own '
         'sign-in or one outside the prefix is no grant', () {
-      GrantedReplyUnderWebAddress? grantOf(List<ProposedRequest> drawn) =>
-          GrantedReplyUnderWebAddress.of(
+      GrantToPostUnderWebAddress? grantOf(List<ProposedRequest> drawn) =>
+          GrantToPostUnderWebAddress.of(
             _teamsEndpoint,
             asSignIn: _hart,
             drawn: drawn,
@@ -211,7 +211,7 @@ void main() {
             ProposedRequest.change(_teams, method: method, path: _conversation),
           ]),
           isNull,
-          reason: '$method is not a reply, even after a POST',
+          reason: '$method is not a post, even after a POST',
         );
       }
       expect(
@@ -237,7 +237,7 @@ void main() {
       );
     });
 
-    test('a pinned-body piece is sent as the endpoint\'s reply body, as '
+    test('a pinned-body piece is sent as the endpoint\'s post body, as '
         'JSON with its charset, following no redirect', () {
       expect(
         [
@@ -251,7 +251,7 @@ void main() {
       );
       expect(
         _slackGrant.requests.map((r) => r.proposed.body!.contentType),
-        everyElement(pinnedReplyContentType),
+        everyElement(pinnedPostContentType),
       );
       expect(
         _slackGrant.requests.map((r) => r.redirects),
@@ -261,7 +261,7 @@ void main() {
 
     test('no pieces is no grant', () {
       expect(
-        GrantedReplyWithPinnedBody.of(
+        GrantToPostWithPinnedBody.of(
           _slackEndpoint,
           asSignIn: _hart,
           pieces: [],
@@ -270,7 +270,7 @@ void main() {
         isNull,
       );
       expect(
-        GrantedReplyThroughDriver.of(
+        GrantToPostThroughDriver.of(
           _whatsAppEndpoint,
           asSignIn: _hart,
           pieces: [],
@@ -284,7 +284,7 @@ void main() {
     test('every case reads back as the grant it was, to the same JSON', () {
       for (final granted in [_teamsGrant, _slackGrant, _whatsAppGrant]) {
         final json = granted.toJson();
-        final back = GrantedReply.fromJson(readUnder('granted', json));
+        final back = GrantToPost.fromJson(readUnder('granted', json));
         expect(back.toJson(), json);
         expect(back.to, granted.to);
         expect(back.asSignIn, granted.asSignIn);
@@ -294,17 +294,17 @@ void main() {
     test('a read-back grant sends the same requests, read by the same '
         'rule', () {
       for (final granted in [_teamsGrant, _slackGrant]) {
-        final back = GrantedReply.fromJson(
+        final back = GrantToPost.fromJson(
           readUnder('granted', granted.toJson()),
         );
         (List<GrantedRequest>, CreationReadingRule) sentAndRead(
-          GrantedReply g,
+          GrantToPost g,
         ) => switch (g) {
-          GrantedReplyAsWebRequests(:final requests, :final readingRule) => (
+          GrantToPostAsWebRequests(:final requests, :final readingRule) => (
             requests,
             readingRule,
           ),
-          GrantedReplyThroughDriver() => fail('not sent as web requests'),
+          GrantToPostThroughDriver() => fail('not sent as web requests'),
         };
         final (requests, rule) = sentAndRead(back);
         final (wantRequests, wantRule) = sentAndRead(granted);
@@ -336,11 +336,11 @@ void main() {
         'refused under its own field', () {
       final noRule = {..._slackGrant.toJson().toJson()}..remove('readingRule');
       expect(
-        () => GrantedReply.fromJson(readUnder('granted', noRule)),
+        () => GrantToPost.fromJson(readUnder('granted', noRule)),
         refusedUnder('granted'),
       );
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_slackGrant, {
             'readingRule': {
               ..._slackReadingRule.toJson().toJson(),
@@ -361,7 +361,7 @@ void main() {
                 Object?
               >; // cast-ok: a request encodes as an object
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_teamsGrant, {
             'drawn': [
               {...drawn, 'method': 'marker-SENTINEL'},
@@ -380,7 +380,7 @@ void main() {
         ),
       );
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_teamsGrant, {'drawn': 'marker-SENTINEL'}),
         ),
         refusedUnder('granted.drawn'),
@@ -389,15 +389,15 @@ void main() {
 
     test('a grant its case\'s `of` refuses is refused as a whole', () {
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_teamsGrant, {'drawn': <Object?>[]}),
         ),
         refusedAs(
-          '`granted` is not a reply that can be granted to its endpoint',
+          '`granted` is not a post that can be granted to its endpoint',
         ),
       );
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_teamsGrant, {
             'drawn': [
               encodeProposedRequest(
@@ -411,41 +411,41 @@ void main() {
           }),
         ),
         refusedAs(
-          '`granted` is not a reply that can be granted to its endpoint',
+          '`granted` is not a post that can be granted to its endpoint',
         ),
         reason: 'a request outside the endpoint\'s prefix',
       );
     });
 
-    test('a reply sent as web requests reads back as the grant it was, '
+    test('a post sent as web requests reads back as the grant it was, '
         'and one through a driver is refused at its endpoint', () {
       for (final granted in [_teamsGrant, _slackGrant]) {
         final json = granted.toJson();
-        final back = GrantedReplyAsWebRequests.fromJson(
+        final back = GrantToPostAsWebRequests.fromJson(
           readUnder('granted', json),
         );
         expect(back.toJson(), json);
         expect(back.to, granted.to);
       }
       expect(
-        () => GrantedReplyAsWebRequests.fromJson(
+        () => GrantToPostAsWebRequests.fromJson(
           readUnder('granted', _whatsAppGrant.toJson()),
         ),
-        refusedAs('`granted.to` is not a reply endpoint sent as web requests'),
+        refusedAs('`granted.to` is not a post endpoint sent as web requests'),
       );
       expect(
-        () => GrantedReplyAsWebRequests.fromJson(
+        () => GrantToPostAsWebRequests.fromJson(
           _rewritten(_teamsGrant, {'drawn': <Object?>[]}),
         ),
         refusedAs(
-          '`granted` is not a reply that can be granted to its endpoint',
+          '`granted` is not a post that can be granted to its endpoint',
         ),
       );
     });
 
     test('a sign-in that is not one is refused at its field', () {
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_whatsAppGrant, {'asSignIn': 'not a sign-in!'}),
         ),
         refusedAs('`granted.asSignIn` is not a sign-in'),
@@ -454,7 +454,7 @@ void main() {
 
     test('a field a case does not write is refused', () {
       expect(
-        () => GrantedReply.fromJson(
+        () => GrantToPost.fromJson(
           _rewritten(_whatsAppGrant, {
             'readingRule': _slackReadingRule.toJson(),
           }),
@@ -464,7 +464,7 @@ void main() {
     });
   });
 
-  group("a reply's reading rule", () {
+  group("a post's reading rule", () {
     test('a refusal the rule lists posted nothing', () {
       expect(
         _slackOf(1)

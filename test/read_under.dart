@@ -2,7 +2,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:test/test.dart';
 
 /// [json] as a consumer reads it from its own field [field], so a refusal
-/// names a path that starts there: `` `replyEndpoint.origin` ``.
+/// names a path that starts there: `` `postEndpoint.origin` ``.
 JsonValue readUnder(String field, Object? json) =>
     JsonValue.parse({field: json}).asObject().value(field);
 

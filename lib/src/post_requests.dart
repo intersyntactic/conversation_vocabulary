@@ -9,81 +9,81 @@ import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
 import 'posted_message.dart';
 import 'refused.dart';
-import 'reply_content.dart';
-import 'reply_endpoint.dart';
-import 'reply_text.dart';
+import 'post_content.dart';
+import 'post_endpoint.dart';
+import 'post_text.dart';
 
-/// Writes the web requests that post a reply to an endpoint of kind [E],
+/// Writes the web requests that send a post to an endpoint of kind [E],
 /// one whose address confines the conversation, such as Teams', and says
 /// how their responses are read. Pure: it holds no secret and sends
 /// nothing, so the web requests driver knows nothing of the chat service.
 ///
-/// The airlock decides on the whole [ReplyContent], its footer included,
+/// The airlock decides on the whole [PostContent], its footer included,
 /// and on the endpoint. Every request [draw] writes must be at an address
 /// that endpoint admits, which the airlock checks before any is sent. It
 /// carries no sign-in: the airlock sets the one it granted. How the text is
-/// split into messages the service will take is this writer's, so one reply
+/// split into messages the service will take is this writer's, so one post
 /// may be several requests, sent in order.
 ///
 /// [readingRule] reads only the id the service gave each message, never a
 /// [PostedMessage]: that is made from the endpoint the airlock granted, so
 /// the logbook's conversation is the grant's, never the writer's.
 ///
-/// A [RepliesWithPinnedBodyFields] endpoint's requests are the airlock's to
-/// build, so its writer is a [WritesPinnedBodyReplyRequests], which draws
-/// only text; a reply a driver sends is written by
-/// [WritesReplyContentForDriver].
-abstract interface class WritesReplyRequests<E extends RepliesUnderWebAddress> {
+/// A [PostsWithPinnedBodyFields] endpoint's requests are the airlock's to
+/// build, so its writer is a [WritesPinnedBodyPostRequests], which draws
+/// only text; a post a driver sends is written by
+/// [WritesPostContentForDriver].
+abstract interface class WritesPostRequests<E extends PostsUnderWebAddress> {
   /// The requests that post [content] to [to], in the order they are to be
-  /// sent. [trajectory] is the one replying, as the trusted side knows it,
-  /// for anything in the reply that answers back to it, such as a button to
+  /// sent. [trajectory] is the one posting, as the trusted side knows it,
+  /// for anything in the post that answers back to it, such as a button to
   /// close it; never taken from the proposal.
   ///
   /// Returns [] for content it can't write; it shouldn't throw. The airlock
-  /// denies the reply as one that does not fit its endpoint for either,
+  /// denies the post as one that does not fit its endpoint for either,
   /// before anything is sent.
   List<ProposedRequest> draw(
     E to,
     TrajectoryId trajectory,
-    ReplyContent content,
+    PostContent content,
   );
 
   /// How the responses to [draw]'s requests are read: which answers mean
   /// the service refused and posted nothing, such as Teams' 4xx, and where
   /// a response names the message it posted. The grant records it, so the
-  /// decision says how its reply is read.
+  /// decision says how its post is read.
   CreationReadingRule get readingRule;
 }
 
-/// Splits a reply to an endpoint that takes every reply at one address and
+/// Splits a post to an endpoint that takes every post at one address and
 /// names the conversation in the body, such as Slack's, into the text of
 /// each message, and says how their responses are read.
 ///
 /// It writes no request. The airlock builds each one: a POST to the
 /// endpoint's origin and path whose body is the endpoint's
-/// [PinnedBodyFields.replyBody] of one piece, its pins and that text and
-/// nothing else, so no writer can aim a reply at another conversation or
+/// [PinnedBodyFields.postBody] of one piece, its pins and that text and
+/// nothing else, so no writer can aim a post at another conversation or
 /// add a field to it.
 ///
 /// Several services can share this endpoint kind, so the airlock picks the
 /// writer by the endpoint's address: each writer names the [addresses] it
 /// writes to, and no two writers given to one airlock may name the same one.
-abstract interface class WritesPinnedBodyReplyRequests {
-  /// The addresses this writer's replies are sent to, such as
+abstract interface class WritesPinnedBodyPostRequests {
+  /// The addresses this writer's posts are sent to, such as
   /// `https://slack.com` with `/api/chat.postMessage`.
   Set<({Origin origin, WebPath path})> get addresses;
 
   /// [content] as the text of each message to post to [to], in order,
-  /// each within the service's limits. [trajectory] is the one replying, as
+  /// each within the service's limits. [trajectory] is the one posting, as
   /// the trusted side knows it.
   ///
   /// Returns [] for content it can't write; it shouldn't throw. The airlock
-  /// denies the reply as one that does not fit its endpoint for either,
+  /// denies the post as one that does not fit its endpoint for either,
   /// before anything is sent.
-  List<ReplyText> draw(
-    RepliesWithPinnedBodyFields to,
+  List<PostText> draw(
+    PostsWithPinnedBodyFields to,
     TrajectoryId trajectory,
-    ReplyContent content,
+    PostContent content,
   );
 
   /// How the responses to the airlock's requests are read: which answers
@@ -93,14 +93,14 @@ abstract interface class WritesPinnedBodyReplyRequests {
   CreationReadingRule get readingRule;
 }
 
-/// What an allowed reply sends, to [to] as [asSignIn]: drawn when it is
+/// What an allowed post sends, to [to] as [asSignIn]: drawn when it is
 /// decided, so the decision is the approved form and a driver sends exactly
 /// what the airlock decided on, never the proposal's content. Each case is
 /// made only by its `of`, from what its endpoint's writer drew, and the
 /// logbook keeps only that, so whoever reads it back rebuilds the same
 /// requests through the same `of`.
-sealed class GrantedReply {
-  const GrantedReply();
+sealed class GrantToPost {
+  const GrantToPost();
 
   /// [json] read back as [toJson] wrote it, through the `of` of its
   /// endpoint's case, so a reader builds exactly the requests the airlock
@@ -108,73 +108,71 @@ sealed class GrantedReply {
   /// anything [toJson] doesn't write: a field missing or extra, a reading
   /// rule absent or unreadable, or a grant its case's `of` refuses.
   ///
-  /// It reads every case, a reply through a driver included; a reader that
-  /// sends only web requests reads with [GrantedReplyAsWebRequests.fromJson].
-  factory GrantedReply.fromJson(JsonValue json) =>
-      json.asObject().strictly((r) {
-        final to = decodeReplyEndpoint(r.value('to'));
-        final asSignIn = _grantedSignIn(r);
-        final GrantedReply? granted = switch (to) {
-          WebReplyEndpoint() => _grantedAsWebRequests(r, to, asSignIn),
-          RepliesThroughDriverToAddress() => GrantedReplyThroughDriver.of(
-            to,
-            asSignIn: asSignIn,
-            pieces: [
-              for (final piece in r.value('pieces').asList())
-                decodeReplyText(piece),
-            ],
-          ),
-        };
-        return granted ?? refused(json.path, WantedValue.grantedReply);
-      });
+  /// It reads every case, a post through a driver included; a reader that
+  /// sends only web requests reads with [GrantToPostAsWebRequests.fromJson].
+  factory GrantToPost.fromJson(JsonValue json) => json.asObject().strictly((r) {
+    final to = decodePostEndpoint(r.value('to'));
+    final asSignIn = _grantedSignIn(r);
+    final GrantToPost? granted = switch (to) {
+      WebPostEndpoint() => _grantedAsWebRequests(r, to, asSignIn),
+      PostsThroughDriverToAddress() => GrantToPostThroughDriver.of(
+        to,
+        asSignIn: asSignIn,
+        pieces: [
+          for (final piece in r.value('pieces').asList()) decodePostText(piece),
+        ],
+      ),
+    };
+    return granted ?? refused(json.path, WantedValue.grantToPost);
+  });
 
   /// The trajectory's own endpoint, never one the proposal names.
-  ReplyEndpoint get to;
+  PostEndpoint get to;
 
-  /// The sign-in the rules let a reply to [to] go as.
+  /// The sign-in the rules let a post to [to] go as.
   SignIn get asSignIn;
 
   /// This grant as the logbook holds it: where, as whom, and what its
   /// writer drew, never the requests built from it, which
-  /// [GrantedReply.fromJson] builds again through the same `of`.
+  /// [GrantToPost.fromJson] builds again through the same `of`.
   ///
-  ///     {"to": <reply endpoint>, "asSignIn": <sign-in>, ...}
+  ///     {"to": <post endpoint>, "asSignIn": <sign-in>, ...}
   ///
   /// followed, under a web address, by `"drawn": [<proposed request>, ...]`
   /// and `"readingRule": <creation reading rule>`; with pinned body fields,
-  /// by `"pieces": [<reply text>, ...]` and `"readingRule"`; and through a
+  /// by `"pieces": [<post text>, ...]` and `"readingRule"`; and through a
   /// driver, by `"pieces"` alone.
   JsonObject toJson() => JsonObject.of({
-    'to': encodeReplyEndpoint(to),
+    'to': encodePostEndpoint(to),
     'asSignIn': encodeSignIn(asSignIn),
     ...switch (this) {
-      GrantedReplyUnderWebAddress(:final _drawn, :final readingRule) => {
+      GrantToPostUnderWebAddress(:final _drawn, :final readingRule) => {
         'drawn': [for (final r in _drawn) encodeProposedRequest(r)],
         'readingRule': readingRule.toJson(),
       },
-      GrantedReplyWithPinnedBody(:final _pieces, :final readingRule) => {
+      GrantToPostWithPinnedBody(:final _pieces, :final readingRule) => {
         'pieces': [for (final p in _pieces) p.value],
         'readingRule': readingRule.toJson(),
       },
-      GrantedReplyThroughDriver(:final pieces) => {
+      GrantToPostThroughDriver(:final pieces) => {
         'pieces': [for (final p in pieces) p.value],
       },
     },
   });
 }
 
-/// The sign-in a granted reply goes as, at `asSignIn`.
+/// The sign-in a granted post goes as, at `asSignIn`.
 SignIn _grantedSignIn(RecordingJsonReader r) =>
     parsedOrRefused(r.value('asSignIn'), SignIn.parse, WantedValue.signIn);
 
 /// The rest of a grant to [to] read through its case's `of`; null when that
 /// `of` refuses it.
-GrantedReplyAsWebRequests? _grantedAsWebRequests(
+GrantToPostAsWebRequests? _grantedAsWebRequests(
   RecordingJsonReader r,
-  WebReplyEndpoint to,
+  WebPostEndpoint to,
   SignIn asSignIn,
 ) => switch (to) {
-  RepliesUnderWebAddress() => GrantedReplyUnderWebAddress.of(
+  PostsUnderWebAddress() => GrantToPostUnderWebAddress.of(
     to,
     asSignIn: asSignIn,
     drawn: [
@@ -183,41 +181,41 @@ GrantedReplyAsWebRequests? _grantedAsWebRequests(
     ],
     readingRule: CreationReadingRule.fromJson(r.value('readingRule')),
   ),
-  RepliesWithPinnedBodyFields() => GrantedReplyWithPinnedBody.of(
+  PostsWithPinnedBodyFields() => GrantToPostWithPinnedBody.of(
     to,
     asSignIn: asSignIn,
     pieces: [
-      for (final piece in r.value('pieces').asList()) decodeReplyText(piece),
+      for (final piece in r.value('pieces').asList()) decodePostText(piece),
     ],
     readingRule: CreationReadingRule.fromJson(r.value('readingRule')),
   ),
 };
 
-/// A reply the airlock sends as web requests: [GrantedReplyUnderWebAddress]
-/// or [GrantedReplyWithPinnedBody]. A decision that only sends web requests
-/// holds one of these, so it can't hold a reply through a driver.
-sealed class GrantedReplyAsWebRequests extends GrantedReply {
-  const GrantedReplyAsWebRequests();
+/// A post the airlock sends as web requests: [GrantToPostUnderWebAddress]
+/// or [GrantToPostWithPinnedBody]. A decision that only sends web requests
+/// holds one of these, so it can't hold a post through a driver.
+sealed class GrantToPostAsWebRequests extends GrantToPost {
+  const GrantToPostAsWebRequests();
 
-  /// [json] read back as [GrantedReply.toJson] wrote it, as
-  /// [GrantedReply.fromJson] reads it, except that a reply through a
+  /// [json] read back as [GrantToPost.toJson] wrote it, as
+  /// [GrantToPost.fromJson] reads it, except that a post through a
   /// driver is refused at its `to`.
-  factory GrantedReplyAsWebRequests.fromJson(JsonValue json) =>
+  factory GrantToPostAsWebRequests.fromJson(JsonValue json) =>
       json.asObject().strictly((r) {
         final toJson = r.value('to');
-        final to = switch (decodeReplyEndpoint(toJson)) {
-          final WebReplyEndpoint to => to,
-          RepliesThroughDriverToAddress() => refused(
+        final to = switch (decodePostEndpoint(toJson)) {
+          final WebPostEndpoint to => to,
+          PostsThroughDriverToAddress() => refused(
             toJson.path,
-            WantedValue.webReplyEndpoint,
+            WantedValue.webPostEndpoint,
           ),
         };
         return _grantedAsWebRequests(r, to, _grantedSignIn(r)) ??
-            refused(json.path, WantedValue.grantedReply);
+            refused(json.path, WantedValue.grantToPost);
       });
 
   @override
-  WebReplyEndpoint get to;
+  WebPostEndpoint get to;
 
   /// What is sent, in order: the only requests a driver may send.
   List<GrantedRequest> get requests;
@@ -227,7 +225,7 @@ sealed class GrantedReplyAsWebRequests extends GrantedReply {
 
   /// What [sent], the outcome of each of [requests] in order, posted:
   /// [readingRule]'s reading, each id it read a message as this case takes
-  /// it. Fewer outcomes than [requests] is a reply that stopped partway,
+  /// it. Fewer outcomes than [requests] is a post that stopped partway,
   /// even when every one sent posted, since the rest were never sent.
   ///
   /// Throws an [ArgumentError] when [sent] holds more outcomes than
@@ -268,12 +266,12 @@ sealed class GrantedReplyAsWebRequests extends GrantedReply {
   PostedMessage? _posted(CreatedId id);
 }
 
-/// A reply under a web address, such as Teams': the requests its
-/// [WritesReplyRequests] drew, each sent as [asSignIn] and bound to stay
+/// A post under a web address, such as Teams': the requests its
+/// [WritesPostRequests] drew, each sent as [asSignIn] and bound to stay
 /// under the endpoint's prefix if it is redirected, and read by
 /// [readingRule].
-final class GrantedReplyUnderWebAddress extends GrantedReplyAsWebRequests {
-  GrantedReplyUnderWebAddress._(
+final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
+  GrantToPostUnderWebAddress._(
     this.to,
     this.asSignIn,
     this._drawn,
@@ -284,11 +282,11 @@ final class GrantedReplyUnderWebAddress extends GrantedReplyAsWebRequests {
   /// [drawn] granted to go to [to] as [asSignIn] and be read by
   /// [readingRule], each keeping only the fields the rule reads, whatever
   /// the writer asked to keep; null when there are none, or one is not a
-  /// POST, since a reply only posts, or names its own sign-in, or [GrantedRequest.under] refuses to bind it to stay
-  /// under [to]'s prefix, which it does for any request that prefix doesn't
-  /// cover.
-  static GrantedReplyUnderWebAddress? of(
-    RepliesUnderWebAddress to, {
+  /// POST, since a post only creates a message, or names its own sign-in,
+  /// or [GrantedRequest.under] refuses to bind it to stay under [to]'s
+  /// prefix, which it does for any request that prefix doesn't cover.
+  static GrantToPostUnderWebAddress? of(
+    PostsUnderWebAddress to, {
     required SignIn asSignIn,
     required List<ProposedRequest> drawn,
     required CreationReadingRule readingRule,
@@ -317,7 +315,7 @@ final class GrantedReplyUnderWebAddress extends GrantedReplyAsWebRequests {
       if (granted == null) return null;
       requests.add(granted);
     }
-    return GrantedReplyUnderWebAddress._(
+    return GrantToPostUnderWebAddress._(
       to,
       asSignIn,
       List.unmodifiable(drawn),
@@ -327,7 +325,7 @@ final class GrantedReplyUnderWebAddress extends GrantedReplyAsWebRequests {
   }
 
   @override
-  final RepliesUnderWebAddress to;
+  final PostsUnderWebAddress to;
 
   @override
   final SignIn asSignIn;
@@ -354,21 +352,21 @@ final class GrantedReplyUnderWebAddress extends GrantedReplyAsWebRequests {
       };
 }
 
-/// The content type of every pinned-body reply, as conversation
-/// vocabulary's reply-body design (D3) fixes it: JSON with its charset, as
-/// Slack's Web API asks for. One value, so whoever builds a reply from its
+/// The content type of every pinned-body post, as conversation
+/// vocabulary's post-body design (D3) fixes it: JSON with its charset, as
+/// Slack's Web API asks for. One value, so whoever builds a post from its
 /// grant sends the same bytes.
-final pinnedReplyContentType = ContentType.parse(
+final pinnedPostContentType = ContentType.parse(
   'application/json; charset=utf-8',
 )!; // a well-formed media type
 
-/// A reply to an endpoint that names its conversation in the body, such as
-/// Slack's: the text of each message its [WritesPinnedBodyReplyRequests]
+/// A post to an endpoint that names its conversation in the body, such as
+/// Slack's: the text of each message its [WritesPinnedBodyPostRequests]
 /// drew, each sent as one POST whose body is the endpoint's
-/// [PinnedBodyFields.replyBody] of that text, following no redirect, and
+/// [PinnedBodyFields.postBody] of that text, following no redirect, and
 /// read by [readingRule].
-final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
-  GrantedReplyWithPinnedBody._(
+final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
+  GrantToPostWithPinnedBody._(
     this.to,
     this.asSignIn,
     this._pieces,
@@ -379,16 +377,16 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
   /// [pieces] granted to go to [to] as [asSignIn] and be read by
   /// [readingRule], each keeping only the fields the rule reads; null when
   /// there are none.
-  static GrantedReplyWithPinnedBody? of(
-    RepliesWithPinnedBodyFields to, {
+  static GrantToPostWithPinnedBody? of(
+    PostsWithPinnedBodyFields to, {
     required SignIn asSignIn,
-    required List<ReplyText> pieces,
+    required List<PostText> pieces,
     required CreationReadingRule readingRule,
   }) {
     if (pieces.isEmpty) return null;
     final requests = <GrantedRequest>[];
     for (final piece in pieces) {
-      final body = to.pinned.replyBody(piece);
+      final body = to.pinned.postBody(piece);
       requests.add(
         GrantedRequest.under(
           ProposedRequest.change(
@@ -396,7 +394,7 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
             method: ChangingMethod.post,
             path: to.path,
             signIn: asSignIn,
-            body: RequestBody(jsonEncode(body), pinnedReplyContentType),
+            body: RequestBody(jsonEncode(body), pinnedPostContentType),
             keep: BodyToKeep.text,
           ),
           const FollowsNoRedirect(),
@@ -405,7 +403,7 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
         // KeepsJsonFields to any that keeps text, as this one does.
       );
     }
-    return GrantedReplyWithPinnedBody._(
+    return GrantToPostWithPinnedBody._(
       to,
       asSignIn,
       List.unmodifiable(pieces),
@@ -415,14 +413,14 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
   }
 
   @override
-  final RepliesWithPinnedBodyFields to;
+  final PostsWithPinnedBodyFields to;
 
   @override
   final SignIn asSignIn;
 
   /// The text of each message, kept only for the logbook, which rebuilds
   /// [requests] from it, so no driver can send the text without its pins.
-  final List<ReplyText> _pieces;
+  final List<PostText> _pieces;
 
   @override
   final List<GrantedRequest> requests;
@@ -432,8 +430,8 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
 
   /// A message posted to [to]. An id is taken only when it is all `A`-`Z`,
   /// `a`-`z`, `0`-`9`, `.`, `_` or `-`, and not `.` or `..`; any other
-  /// stops the outcome partway naming the id's length, since that message was posted
-  /// but its id can't be trusted to name it.
+  /// stops the outcome partway naming the id's length, since that message
+  /// was posted but its id can't be trusted to name it.
   @override
   PostedMessage? _posted(CreatedId id) =>
       switch (_pinnedBodyMessageId.hasMatch(id.value)
@@ -444,15 +442,16 @@ final class GrantedReplyWithPinnedBody extends GrantedReplyAsWebRequests {
       };
 }
 
-/// A pinned-body reply's message id: only the characters Slack's `ts` uses,
+/// A pinned-body post's message id: only the characters Slack's `ts` uses,
 /// and never `.` or `..` alone, since a module can put it back into an
 /// address unescaped, where those name a directory.
 final _pinnedBodyMessageId = RegExp(r'^(?!\.{1,2}$)[A-Za-z0-9._-]+$');
 
 /// [created] with each id turned into a message by [posted]. An id [posted]
 /// refuses (null) was still posted, so it turns [Ran] into [StoppedPartway]
-/// and is named in `why` by its length, and every other message read is kept; a `done`
-/// that can't be told stays null; [NothingRan] passes through.
+/// and is named in `why` by its length, and every other message read is
+/// kept; a `done` that can't be told stays null; [NothingRan] passes
+/// through.
 Outcome<List<PostedMessage>> _postedMessages(
   Outcome<List<CreatedId>> created,
   PostedMessage? Function(CreatedId id) posted,
@@ -500,52 +499,52 @@ Outcome<List<PostedMessage>> _postedMessages(
 /// service's text and a `why` reaches log lines.
 String _namedId(CreatedId id) => 'one of ${id.value.length} characters';
 
-/// A reply a driver sends, such as a WhatsApp linked device: the text of
-/// each message its [WritesReplyContentForDriver] drew, to the address the
+/// A post a driver sends, such as a WhatsApp linked device: the text of
+/// each message its [WritesPostContentForDriver] drew, to the address the
 /// endpoint holds.
-final class GrantedReplyThroughDriver extends GrantedReply {
-  GrantedReplyThroughDriver._(this.to, this.asSignIn, this.pieces);
+final class GrantToPostThroughDriver extends GrantToPost {
+  GrantToPostThroughDriver._(this.to, this.asSignIn, this.pieces);
 
   /// [pieces] granted to go to [to] as [asSignIn]; null when there are
   /// none.
-  static GrantedReplyThroughDriver? of(
-    RepliesThroughDriverToAddress to, {
+  static GrantToPostThroughDriver? of(
+    PostsThroughDriverToAddress to, {
     required SignIn asSignIn,
-    required List<ReplyText> pieces,
+    required List<PostText> pieces,
   }) => pieces.isEmpty
       ? null
-      : GrantedReplyThroughDriver._(to, asSignIn, List.unmodifiable(pieces));
+      : GrantToPostThroughDriver._(to, asSignIn, List.unmodifiable(pieces));
 
   @override
-  final RepliesThroughDriverToAddress to;
+  final PostsThroughDriverToAddress to;
 
   @override
   final SignIn asSignIn;
 
   /// The text of each message, in order.
-  final List<ReplyText> pieces;
+  final List<PostText> pieces;
 }
 
-/// Writes the content of a reply that a driver sends, such as a WhatsApp
+/// Writes the content of a post that a driver sends, such as a WhatsApp
 /// linked device, rather than the airlock as web requests.
 ///
 /// It draws only the pieces of text, never an address: the airlock attaches
-/// the address it granted, unread, so no writer can aim a reply at another
+/// the address it granted, unread, so no writer can aim a post at another
 /// conversation.
 ///
-/// The airlock decides on the whole [ReplyContent], footer included, and
+/// The airlock decides on the whole [PostContent], footer included, and
 /// draws after. So [draw] must be pure: the same content always draws the
 /// same pieces, since a driver derives each message's id from the grant
 /// and the piece's index, and deciding again must draw them again.
-abstract interface class WritesReplyContentForDriver {
+abstract interface class WritesPostContentForDriver {
   /// [content] as the messages to send, in order, each within the
   /// service's length limit. The footer joins the last piece when both
   /// fit, and is a piece of its own when they don't; it is split like the
   /// text only when it alone is over the limit.
   ///
   /// Returns [] for content it can't write; it shouldn't throw. The airlock
-  /// denies the reply as one that does not fit its endpoint, before
-  /// anything is sent, since [GrantedReplyThroughDriver.of] grants no
+  /// denies the post as one that does not fit its endpoint, before
+  /// anything is sent, since [GrantToPostThroughDriver.of] grants no
   /// pieces as nothing.
-  List<ReplyText> draw(ReplyContent content);
+  List<PostText> draw(PostContent content);
 }
