@@ -35,4 +35,5 @@ export 'src/post_text.dart';
 export 'src/send_to_address.dart';
 export 'src/source_message_id.dart';
 export 'src/user_said.dart';
+export 'src/verdict_on_shown_message.dart';
 export 'src/what_changed.dart';

@@ -246,5 +246,16 @@ void main() {
   test('shapeName and shapeNames name exactly the top-level node shapes', () {
     expect(UserSaid.shapeName, 'UserSaid');
     expect(WhatChanged.shapeNames, {'Edited', 'Deleted', 'Restored'});
+    expect(VerdictOnShownMessage.shapeNames, {
+      'ApprovedVerdict',
+      'HeldOffVerdict',
+      'ProposedCorrectionVerdict',
+    });
+    final all = [
+      UserSaid.shapeName,
+      ...WhatChanged.shapeNames,
+      ...VerdictOnShownMessage.shapeNames,
+    ];
+    expect(all.toSet(), hasLength(all.length));
   });
 }
