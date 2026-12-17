@@ -14,7 +14,7 @@ import 'package:test/test.dart';
 import 'read_under.dart';
 
 PostEndpoint _decode(Object? json) =>
-    decodePostEndpoint(readUnder('postEndpoint', json));
+    decodePostEndpoint(readUnder(ConsumerField.postEndpoint, json));
 
 final _slack = Origin.parse('https://slack.com')!;
 
@@ -63,9 +63,9 @@ void main() {
     );
     expect(
       jsonEncode(encodePostEndpoint(_teams)),
-      '{"case":"under-web-address","addressPrefix":'
-      '{"origin":"https://smba.trafficmanager.net",'
-      '"pathPrefix":"/amer/v3/conversations/19:x/activities/"}}',
+      '{"addressPrefix":{"origin":"https://smba.trafficmanager.net",'
+      '"pathPrefix":"/amer/v3/conversations/19:x/activities/"},'
+      '"case":"under-web-address"}',
     );
   });
 
@@ -223,7 +223,7 @@ void main() {
             'textField': 'text',
           },
         }),
-        '`postEndpoint.pinned.mustEqual{1}` is not a body field name',
+        '`postEndpoint.pinned.mustEqual{0}` is not a body field name',
       ),
       (
         pinned.withFields({

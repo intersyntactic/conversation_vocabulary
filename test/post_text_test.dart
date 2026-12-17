@@ -75,7 +75,7 @@ void main() {
       {'text': 'hi'},
     ]) {
       expect(
-        () => decodePostText(readUnder('text', json)),
+        () => decodePostText(readUnder(ConsumerField.text, json)),
         refusedAs('`text` is not a post text, which is never blank'),
         reason: '$json',
       );

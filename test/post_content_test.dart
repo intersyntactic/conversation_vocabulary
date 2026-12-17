@@ -29,8 +29,8 @@ void main() {
     );
     expect(
       jsonEncode(encodePostContent(PostContent(text: _text, footer: _footer))),
-      '{"text":"Done: the draft is in the folder.",'
-      '"footer":"turn 3 \u{b7} context 152k of 200k (76%)"}',
+      '{"footer":"turn 3 \u{b7} context 152k of 200k (76%)",'
+      '"text":"Done: the draft is in the folder."}',
     );
   });
 
@@ -50,7 +50,7 @@ void main() {
       good.withFields({'extra': 1}),
     ]) {
       expect(
-        () => decodePostContent(readUnder('content', json)),
+        () => decodePostContent(readUnder(ConsumerField.content, json)),
         refusedUnder('content'),
         reason: '$json',
       );

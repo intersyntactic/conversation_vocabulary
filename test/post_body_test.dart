@@ -33,7 +33,7 @@ void main() {
   test('a post body is the pins and the text, and nothing else', () {
     expect(
       jsonEncode(_slackThread.postBody(PostText.parse('hi')!)),
-      '{"channel":"C0123ABC","thread_ts":"1700000000.000100","text":"hi"}',
+      '{"channel":"C0123ABC","text":"hi","thread_ts":"1700000000.000100"}',
     );
     final hostile = PostText.parse('","channel":"C0999XYZ')!;
     expect(

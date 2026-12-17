@@ -10,29 +10,34 @@ import 'package:checked_json/checked_json.dart';
 /// a value a sender chose can be a token, and an exception's message
 /// reaches logs with wider readers than the logbook.
 enum WantedValue {
-  postEndpointCase('a post endpoint case'),
-  webPostEndpoint('a post endpoint sent as web requests'),
-  shapeThisDecodes('a shape this decodes'),
-  pathWithNoQuery('a path with no query, other than the bare origin'),
-  serverAssignedMessageId('a server-assigned message id'),
-  sourceMessageId('a source message id'),
-  actorId('an actor id'),
-  addressInExternalSystem('an address in an external system'),
-  grantToPostKey('a key of a grant to post'),
-  postText('a post text, which is never blank'),
-  oneOrMorePostTexts('a list of one or more post texts'),
-  bodyFieldName('a body field name'),
-  pinnedBodyFields(
-    'pinned body fields: one or more to equal, and a text field not '
-    'among them',
+  postEndpointCase(WantedPhrase('a post endpoint case')),
+  webPostEndpoint(WantedPhrase('a post endpoint sent as web requests')),
+  shapeThisDecodes(WantedPhrase('a shape this decodes')),
+  pathWithNoQuery(
+    WantedPhrase('a path with no query, other than the bare origin'),
   ),
-  signIn('a sign-in'),
-  grantToPost('a post that can be granted to its endpoint');
+  serverAssignedMessageId(WantedPhrase('a server-assigned message id')),
+  sourceMessageId(WantedPhrase('a source message id')),
+  actorId(WantedPhrase('an actor id')),
+  addressInExternalSystem(WantedPhrase('an address in an external system')),
+  grantToPostKey(WantedPhrase('a key of a grant to post')),
+  postText(WantedPhrase('a post text, which is never blank')),
+  oneOrMorePostTexts(WantedPhrase('a list of one or more post texts')),
+  bodyFieldName(WantedPhrase('a body field name')),
+  pinnedBodyFields(
+    WantedPhrase(
+      'pinned body fields: one or more to equal, and a text field not '
+      'among them',
+    ),
+  ),
+  signIn(WantedPhrase('a sign-in')),
+  receivedText(WantedPhrase('a string with no lone surrogate or noncharacter')),
+  grantToPost(WantedPhrase('a post that can be granted to its endpoint'));
 
   const WantedValue(this.phrase);
 
   /// What a refusal says the value should have been: `a body field name`.
-  final String phrase;
+  final WantedPhrase phrase;
 }
 
 /// Refuses the value at [where] as not [wanted].

@@ -4,27 +4,30 @@ import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:test/test.dart';
+
+ReceivedText _received(String text) =>
+    ReceivedText.withBadCharactersReplaced(text);
 
 void main() {
   test('writes exactly the JSON other packages already send', () {
     expect(
       jsonEncode(
         Edited(
-          text: 'actually, tomorrow',
+          text: _received('actually, tomorrow'),
           quotes: Quote(
             source: SourceMessageId.parse('1234567890.123456')!,
-            author: const UnknownAuthor('Sam'),
+            author: UnknownAuthor(_received('Sam')),
           ),
         ).toJson(),
       ),
-      '{"shape":"Edited","text":"actually, tomorrow",'
-      '"quotes":{"source":"1234567890.123456",'
-      '"author":{"shape":"UnknownAuthor","displayName":"Sam"}}}',
+      '{"quotes":{"author":{"displayName":"Sam","shape":"UnknownAuthor"},'
+      '"source":"1234567890.123456"},"shape":"Edited","text":"actually,'
+      ' tomorrow"}',
     );
     expect(
-      jsonEncode(const Edited(text: '').toJson()),
+      jsonEncode(Edited(text: _received('')).toJson()),
       '{"shape":"Edited","text":""}',
     );
     expect(jsonEncode(const Deleted().toJson()), '{"shape":"Deleted"}');
@@ -33,7 +36,7 @@ void main() {
 
   test('round-trips Edited with a new quote', () {
     final changed = Edited(
-      text: 'actually, tomorrow',
+      text: _received('actually, tomorrow'),
       quotes: Quote(
         source: SourceMessageId.parse('1234567890.123456')!,
         author: KnownAuthor(ActorId.parse('agent:7f3a9c21')!),
@@ -43,14 +46,14 @@ void main() {
     expect(
       back,
       isA<Edited>()
-          .having((e) => e.text, 'text', 'actually, tomorrow')
+          .having((e) => e.text.text, 'text', 'actually, tomorrow')
           .having((e) => e.quotes, 'quotes', isNotNull),
     );
   });
 
   test('round-trips Edited with no quote', () {
     final back = WhatChanged.fromJson(
-      JsonObject.parse(const Edited(text: 'fixed a typo').toJson())!,
+      JsonObject.parse(Edited(text: _received('fixed a typo')).toJson())!,
     );
     expect(back, isA<Edited>().having((e) => e.quotes, 'quotes', isNull));
   });

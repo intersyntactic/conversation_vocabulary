@@ -4,6 +4,7 @@ library;
 import 'package:checked_json/checked_json.dart';
 
 import 'quote.dart';
+import 'received_text.dart';
 import 'refused.dart';
 
 /// What an earlier `UserSaid` became, in message terms: the source's own
@@ -30,7 +31,7 @@ sealed class WhatChanged {
     final shape = r.value('shape');
     return switch (shape.asString()) {
       Edited.shapeName => Edited(
-        text: r.string('text'),
+        text: decodeReceivedText(r.value('text')),
         quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
       ),
       Deleted.shapeName => const Deleted(),
@@ -50,7 +51,7 @@ final class Edited extends WhatChanged {
   const Edited({required this.text, this.quotes});
 
   /// What the message says now. May be empty, as a `UserSaid`'s may.
-  final String text;
+  final ReceivedText text;
 
   /// What it quotes now, if anything.
   final Quote? quotes;
@@ -61,7 +62,7 @@ final class Edited extends WhatChanged {
   @override
   JsonObject toJson() => JsonObject.of({
     'shape': shapeName,
-    'text': text,
+    'text': text.text,
     'quotes': ?quotes?.toJson(),
   });
 }

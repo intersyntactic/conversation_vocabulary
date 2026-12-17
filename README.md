@@ -6,8 +6,8 @@ and the agent's posts into it. A post is not an HTTP response, and not
 a model's output until it is sent there.
 
 It holds types and does nothing. It depends on `checked_json`,
-`is_web_address_vocabulary` and, for `ActorId` alone, `is_shapes`. A shape
-file may import it: everything it imports is on import admission's pure
+`is_web_address_vocabulary` and, for `ActorId` and `TrajectoryId` alone,
+`is_node_vocabulary`. A shape file may import it: everything it imports is on import admission's pure
 list.
 
 Its decoders read a `checked_json` value: a `JsonValue` for each
@@ -49,13 +49,20 @@ its dependency and every import to this name in one change:
   `Edited` (the new text and quote, wholesale), `Deleted` or `Restored`.
 - `SourceMessageId`: a message's id in its source's own terms, made only
   by `parse` (1 to 512 printable ASCII characters, no space).
+- `ReceivedText`: the text in each of these. A message that already
+  happened is never refused for its characters:
+  `ReceivedText.withBadCharactersReplaced` puts U+FFFD in place of each
+  lone surrogate and noncharacter, which JSON can't hold, and keeps the
+  rest.
 
 These travel in a node's map form, `{"shape": "<class name>", ...fields}`,
 through `fromJson` and `toJson`. `fromJson` refuses an unknown shape or a
-field that is missing, extra, of the wrong type or a malformed id. `UserSaid.shapeName` and `WhatChanged.shapeNames` name the
-top-level shapes, for a check that no two packages' shapes collide.
+field that is missing, extra, of the wrong type or a malformed id.
+`UserSaid.shapeName` and `WhatChanged.shapeNames` name the top-level
+shapes, for a check that no two packages' shapes collide. Keys are
+written sorted, as checked_json writes every object.
 
-    {"shape":"UserSaid","author":"teams:f6a2","source":"1234567890.654321","text":"","quotes":{"source":"1234567890.123456","author":{"shape":"KnownAuthor","actor":"agent:7f3a9c21"}}}
+    {"author":"teams:f6a2","quotes":{"author":{"actor":"agent:7f3a9c21","shape":"KnownAuthor"},"source":"1234567890.123456"},"shape":"UserSaid","source":"1234567890.654321","text":""}
     {"shape":"Edited","text":"actually, tomorrow"}
 
 ## A post

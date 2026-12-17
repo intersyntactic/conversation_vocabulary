@@ -2,9 +2,10 @@
 library;
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_shapes/is_shapes.dart' show ActorId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 
 import 'quote.dart';
+import 'received_text.dart';
 import 'refused.dart';
 import 'source_message_id.dart';
 
@@ -38,7 +39,7 @@ final class UserSaid {
 
   /// What they said. May be empty when [quotes] is set: a reply that is
   /// only a quote and an @-mention carries nothing of its own to say.
-  final String text;
+  final ReceivedText text;
 
   /// The message this one quotes or replies to, if its source carries one.
   final Quote? quotes;
@@ -67,7 +68,7 @@ final class UserSaid {
         SourceMessageId.parse,
         WantedValue.sourceMessageId,
       ),
-      text: r.string('text'),
+      text: decodeReceivedText(r.value('text')),
       quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
     );
   });
@@ -77,7 +78,7 @@ final class UserSaid {
     'shape': shapeName,
     'author': author.value,
     'source': source.value,
-    'text': text,
+    'text': text.text,
     'quotes': ?quotes?.toJson(),
   });
 }

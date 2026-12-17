@@ -27,8 +27,8 @@ void main() {
     final text = jsonEncode(encodePostEndpoint(_endpoint));
     expect(
       text,
-      '{"case":"through-driver-to-address",'
-      '"address":"whatsapp-linked:61400000000@s.whatsapp.net"}',
+      '{"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
+      '"case":"through-driver-to-address"}',
     );
     expect(decodePostEndpoint(JsonValue.decode(text)), _endpoint);
   });
@@ -41,9 +41,8 @@ void main() {
     final text = jsonEncode(encodePostedMessage(_posted));
     expect(
       text,
-      '{"case":"through-driver-to-address",'
-      '"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
-      '"id":"3EB0C767D26A1D8E4F21"}',
+      '{"address":"whatsapp-linked:61400000000@s.whatsapp.net",'
+      '"case":"through-driver-to-address","id":"3EB0C767D26A1D8E4F21"}',
     );
     expect(decodePostedMessage(JsonValue.decode(text)), _posted);
   });
@@ -60,7 +59,7 @@ void main() {
       json.withFields({'case': 'through-driver'}),
     ]) {
       expect(
-        () => decodePostEndpoint(readUnder('postEndpoint', bad)),
+        () => decodePostEndpoint(readUnder(ConsumerField.postEndpoint, bad)),
         refusedUnder('postEndpoint'),
         reason: '$bad',
       );
@@ -78,7 +77,7 @@ void main() {
       json.withFields({'pinned': 'x'}),
     ]) {
       expect(
-        () => decodePostedMessage(readUnder('posted', bad)),
+        () => decodePostedMessage(readUnder(ConsumerField.posted, bad)),
         refusedUnder('posted'),
         reason: '$bad',
       );
@@ -181,7 +180,7 @@ void _sendToAddressTests() {
       json.withFields({'case': 'through-driver-to-address'}),
     ]) {
       expect(
-        () => decodeSendToAddress(readUnder('send', bad)),
+        () => decodeSendToAddress(readUnder(ConsumerField.send, bad)),
         refusedUnder('send'),
         reason: '$bad',
       );
