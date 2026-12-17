@@ -6,7 +6,7 @@
 library;
 
 import 'package:checked_json/checked_json.dart'
-    show JsonFieldException, JsonObject, JsonValue;
+    show JsonFieldException, JsonObject, JsonValue, isInterchangeText;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show
         AddressPrefix,
@@ -156,11 +156,16 @@ final class PinnedBodyFields {
   const PinnedBodyFields._(this._pins, this.textField);
 
   /// A conversation a post can be sent to: [mustEqual], with the text in
-  /// [textField]. Null when [mustEqual] is empty or pins [textField].
+  /// [textField]. Null when [mustEqual] is empty or pins [textField], or
+  /// when a pinned value holds a lone surrogate or a noncharacter, which
+  /// JSON can't carry.
   static PinnedBodyFields? pinning(
     Map<BodyFieldName, String> mustEqual, {
     required BodyFieldName textField,
-  }) => mustEqual.isEmpty || mustEqual.containsKey(textField)
+  }) =>
+      mustEqual.isEmpty ||
+          mustEqual.containsKey(textField) ||
+          !mustEqual.values.every(isInterchangeText)
       ? null
       : PinnedBodyFields._(Map.unmodifiable(mustEqual), textField);
 
