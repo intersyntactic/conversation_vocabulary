@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+On is_account_vocabulary ^0.2.0, which replaces is_sign_in_vocabulary, and
+is_web_request_vocabulary ^0.13.0, which moved to it: "sign-in" is gone
+from this package, in the Dart API and on the wire.
+
+- `GrantToPost.asSignIn` (and the `asSignIn:` argument of each grant's
+  factory) is now `asAccount`, an `Account`, and the JSON field
+  `asSignIn` is now `asAccount`. A grant still writing `asSignIn` is
+  refused.
+- A refused account reads `` `granted.asAccount` is not an account ``.
+
 ## 0.13.1
 
 - **`PostText.parse` returns null for text JSON can't carry**: a lone

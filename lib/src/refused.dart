@@ -30,7 +30,7 @@ enum WantedValue {
       'among them',
     ),
   ),
-  signIn(WantedPhrase('a sign-in')),
+  account(WantedPhrase('an account')),
   receivedText(WantedPhrase('a string with no lone surrogate or noncharacter')),
   inputFieldId(WantedPhrase('an input field id')),
   grantToPost(WantedPhrase('a post that can be granted to its endpoint'));

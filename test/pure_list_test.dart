@@ -24,7 +24,7 @@ const _purePackages = {
   'is_node_vocabulary',
   'is_web_address_vocabulary',
   'is_web_request_vocabulary',
-  'is_sign_in_vocabulary',
+  'is_account_vocabulary',
   'is_outcome_vocabulary',
   'is_conversation_vocabulary',
 };

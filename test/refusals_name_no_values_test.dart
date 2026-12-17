@@ -8,7 +8,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_conversation_vocabulary/src/refused.dart' show WantedValue;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
-import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart' show SignIn;
+import 'package:is_account_vocabulary/is_account_vocabulary.dart' show Account;
 import 'package:test/test.dart';
 
 import 'refusal_guard.dart';
@@ -72,7 +72,7 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   'a granted post': (
     GrantToPostThroughDriver.of(
       _driverEndpoint,
-      asSignIn: SignIn.parse('hart-bot')!,
+      asAccount: Account.parse('hart-bot')!,
       pieces: [PostText.parse('hi')!],
     )!.toJson(),
     GrantToPost.fromJson,
