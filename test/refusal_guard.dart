@@ -159,6 +159,7 @@ final class _Walk extends RecursiveAstVisitor<void> {
     };
     if (!called &&
         _fromCheckedJson(element) &&
+        !_neverRefuses.contains(element?.name) &&
         (element is MethodElement || element is TopLevelFunctionElement)) {
       sites.tornOff.add(_at(node.parent ?? node));
     }

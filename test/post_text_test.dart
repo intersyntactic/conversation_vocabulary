@@ -9,6 +9,13 @@ import 'package:test/test.dart';
 import 'read_under.dart';
 
 void main() {
+  test('text JSON cannot carry is not post text, and nothing is changed', () {
+    for (final bad in ['\u{d800}', 'hi \u{dc00}', '\u{fffe}', 'a\u{fdd0}b']) {
+      expect(PostText.parse(bad), isNull, reason: bad.codeUnits.toString());
+    }
+    expect(PostText.parse('emoji 🙂 ok')?.value, 'emoji 🙂 ok');
+  });
+
   test('whitespace or format characters alone are not post text', () {
     for (final s in [
       '',

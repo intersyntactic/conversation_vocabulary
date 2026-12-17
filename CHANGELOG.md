@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.1
+
+- **`PostText.parse` returns null for text JSON can't carry**: a lone
+  surrogate or a noncharacter (U+FFFE, U+FDD0 and the rest). Until now it
+  accepted such text and the failure came later, when the post was
+  written (`encodePostContent` threw), so a post that couldn't be written
+  could be built. Text the agent sends is refused for such a character,
+  never changed; a caller that would rather send the rest calls
+  checked_json's `replaceNonInterchangeCharacters` first.
+- **`PinnedBodyFields.pinning` returns null** when a pinned value holds
+  such a character, for the same reason.
+- Nothing read from JSON is newly refused: checked_json already refuses
+  such text there.
+
 ## 0.13.0
 
 Breaking: on checked_json 0.7, received text has a type, and the verdict

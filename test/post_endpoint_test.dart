@@ -46,6 +46,18 @@ final _driver = PostsThroughDriverToAddress(
 );
 
 void main() {
+  test('a pinned value JSON cannot carry pins nothing', () {
+    for (final bad in ['C\u{d800}', '\u{ffff}']) {
+      expect(
+        PinnedBodyFields.pinning({
+          _name('channel'): bad,
+        }, textField: _name('text')),
+        isNull,
+        reason: bad.codeUnits.toString(),
+      );
+    }
+  });
+
   test('each case reads back from its JSON text as itself', () {
     for (final endpoint in <PostEndpoint>[_teams, _thread, _driver]) {
       final text = jsonEncode(encodePostEndpoint(endpoint));
