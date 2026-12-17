@@ -8,14 +8,14 @@ import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
 import 'package:is_node_vocabulary/testing.dart';
-import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart';
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 import 'package:test/test.dart';
 
 import 'read_under.dart';
 
-final _hart = SignIn.parse('hart-bot')!;
+final _hart = Account.parse('hart-bot')!;
 
 final _teams = Origin.parse('https://smba.trafficmanager.net')!;
 final _conversation = WebPath.parse('/v3/conversations/c/activities')!;
@@ -65,7 +65,7 @@ final _slackReadingRule = CreationReadingRule.of(
 )!;
 
 /// A POST of the Teams message [text] to the conversation, as a writer
-/// draws one: no sign-in, keeping nothing.
+/// draws one: no account, keeping nothing.
 ProposedRequest _teamsPost(String text) => ProposedRequest.change(
   _teams,
   method: ChangingMethod.post,
@@ -80,14 +80,14 @@ PostText _text(String text) => PostText.parse(text)!;
 
 final _teamsGrant = GrantToPostUnderWebAddress.of(
   _teamsEndpoint,
-  asSignIn: _hart,
+  asAccount: _hart,
   drawn: [_teamsPost('a'), _teamsPost('b')],
   readingRule: _teamsReadingRule,
 )!;
 
 final _slackGrant = GrantToPostWithPinnedBody.of(
   _slackEndpoint,
-  asSignIn: _hart,
+  asAccount: _hart,
   pieces: [_text('a'), _text('b')],
   readingRule: _slackReadingRule,
 )!;
@@ -95,7 +95,7 @@ final _slackGrant = GrantToPostWithPinnedBody.of(
 /// A Slack grant of [n] pieces, so an outcome can hold one per request.
 GrantToPostWithPinnedBody _slackOf(int n) => GrantToPostWithPinnedBody.of(
   _slackEndpoint,
-  asSignIn: _hart,
+  asAccount: _hart,
   pieces: [for (var i = 0; i < n; i++) _text('$i')],
   readingRule: _slackReadingRule,
 )!;
@@ -103,14 +103,14 @@ GrantToPostWithPinnedBody _slackOf(int n) => GrantToPostWithPinnedBody.of(
 /// A Teams grant of [n] requests, so an outcome can hold one per request.
 GrantToPostUnderWebAddress _teamsOf(int n) => GrantToPostUnderWebAddress.of(
   _teamsEndpoint,
-  asSignIn: _hart,
+  asAccount: _hart,
   drawn: [for (var i = 0; i < n; i++) _teamsPost('$i')],
   readingRule: _teamsReadingRule,
 )!;
 
 final _whatsAppGrant = GrantToPostThroughDriver.of(
   _whatsAppEndpoint,
-  asSignIn: _hart,
+  asAccount: _hart,
   pieces: [_text('a')],
 )!;
 
@@ -183,18 +183,18 @@ void main() {
         everyElement(_teamsReadingRule.keeps),
       );
       expect(
-        _teamsGrant.requests.map((r) => r.proposed.signIn),
+        _teamsGrant.requests.map((r) => r.proposed.account),
         everyElement(_hart),
-        reason: 'the sign-in is the grant\'s, never the writer\'s',
+        reason: 'the account is the grant\'s, never the writer\'s',
       );
     });
 
     test('nothing drawn, a request that is not a POST, one naming its own '
-        'sign-in or one outside the prefix is no grant', () {
+        'account or one outside the prefix is no grant', () {
       GrantToPostUnderWebAddress? grantOf(List<ProposedRequest> drawn) =>
           GrantToPostUnderWebAddress.of(
             _teamsEndpoint,
-            asSignIn: _hart,
+            asAccount: _hart,
             drawn: drawn,
             readingRule: _teamsReadingRule,
           );
@@ -223,7 +223,7 @@ void main() {
             _teams,
             method: ChangingMethod.post,
             path: _conversation,
-            signIn: SignIn.parse('other-bot')!,
+            account: Account.parse('other-bot')!,
           ),
         ]),
         isNull,
@@ -266,7 +266,7 @@ void main() {
       expect(
         GrantToPostWithPinnedBody.of(
           _slackEndpoint,
-          asSignIn: _hart,
+          asAccount: _hart,
           pieces: [],
           readingRule: _slackReadingRule,
         ),
@@ -275,7 +275,7 @@ void main() {
       expect(
         GrantToPostThroughDriver.of(
           _whatsAppEndpoint,
-          asSignIn: _hart,
+          asAccount: _hart,
           pieces: [],
         ),
         isNull,
@@ -292,7 +292,7 @@ void main() {
         );
         expect(back.toJson(), json);
         expect(back.to, granted.to);
-        expect(back.asSignIn, granted.asSignIn);
+        expect(back.asAccount, granted.asAccount);
       }
     });
 
@@ -325,15 +325,15 @@ void main() {
       final json = _teamsGrant.toJson();
       expect(
         json.keys,
-        unorderedEquals(['to', 'asSignIn', 'drawn', 'readingRule']),
+        unorderedEquals(['to', 'asAccount', 'drawn', 'readingRule']),
       );
       expect(
         _slackGrant.toJson().keys,
-        unorderedEquals(['to', 'asSignIn', 'pieces', 'readingRule']),
+        unorderedEquals(['to', 'asAccount', 'pieces', 'readingRule']),
       );
       expect(
         _whatsAppGrant.toJson().keys,
-        unorderedEquals(['to', 'asSignIn', 'pieces']),
+        unorderedEquals(['to', 'asAccount', 'pieces']),
       );
     });
 
@@ -448,12 +448,12 @@ void main() {
       );
     });
 
-    test('a sign-in that is not one is refused at its field', () {
+    test('an account that is not one is refused at its field', () {
       expect(
         () => GrantToPost.fromJson(
-          _rewritten(_whatsAppGrant, {'asSignIn': 'not a sign-in!'}),
+          _rewritten(_whatsAppGrant, {'asAccount': 'not an account!'}),
         ),
-        refusedAs('`granted.asSignIn` is not a sign-in'),
+        refusedAs('`granted.asAccount` is not an account'),
       );
     });
 

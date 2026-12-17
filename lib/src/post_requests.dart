@@ -3,7 +3,7 @@ import 'dart:convert' show jsonEncode;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
-import 'package:is_sign_in_vocabulary/is_sign_in_vocabulary.dart';
+import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
@@ -21,7 +21,7 @@ import 'post_text.dart';
 /// The airlock decides on the whole [PostContent], its footer included,
 /// and on the endpoint. Every request [draw] writes must be at an address
 /// that endpoint admits, which the airlock checks before any is sent. It
-/// carries no sign-in: the airlock sets the one it granted. How the text is
+/// carries no account: the airlock sets the one it granted. How the text is
 /// split into messages the service will take is this writer's, so one post
 /// may be several requests, sent in order.
 ///
@@ -93,7 +93,7 @@ abstract interface class WritesPinnedBodyPostRequests {
   CreationReadingRule get readingRule;
 }
 
-/// What an allowed post sends, to [to] as [asSignIn]: drawn when it is
+/// What an allowed post sends, to [to] as [asAccount]: drawn when it is
 /// decided, so the decision is the approved form and a driver sends exactly
 /// what the airlock decided on, never the proposal's content. Each case is
 /// made only by its `of`, from what its endpoint's writer drew, and the
@@ -112,12 +112,12 @@ sealed class GrantToPost {
   /// sends only web requests reads with [GrantToPostAsWebRequests.fromJson].
   factory GrantToPost.fromJson(JsonValue json) => json.asObject().strictly((r) {
     final to = decodePostEndpoint(r.value('to'));
-    final asSignIn = _grantedSignIn(r);
+    final asAccount = _grantedAccount(r);
     final GrantToPost? granted = switch (to) {
-      WebPostEndpoint() => _grantedAsWebRequests(r, to, asSignIn),
+      WebPostEndpoint() => _grantedAsWebRequests(r, to, asAccount),
       PostsThroughDriverToAddress() => GrantToPostThroughDriver.of(
         to,
-        asSignIn: asSignIn,
+        asAccount: asAccount,
         pieces: [
           for (final piece in r.value('pieces').asList()) decodePostText(piece),
         ],
@@ -129,14 +129,14 @@ sealed class GrantToPost {
   /// The trajectory's own endpoint, never one the proposal names.
   PostEndpoint get to;
 
-  /// The sign-in the rules let a post to [to] go as.
-  SignIn get asSignIn;
+  /// The account the rules let a post to [to] go as.
+  Account get asAccount;
 
   /// This grant as the logbook holds it: where, as whom, and what its
   /// writer drew, never the requests built from it, which
   /// [GrantToPost.fromJson] builds again through the same `of`.
   ///
-  ///     {"to": <post endpoint>, "asSignIn": <sign-in>, ...}
+  ///     {"to": <post endpoint>, "asAccount": <account>, ...}
   ///
   /// followed, under a web address, by `"drawn": [<proposed request>, ...]`
   /// and `"readingRule": <creation reading rule>`; with pinned body fields,
@@ -144,7 +144,7 @@ sealed class GrantToPost {
   /// driver, by `"pieces"` alone.
   JsonObject toJson() => JsonObject.of({
     'to': encodePostEndpoint(to),
-    'asSignIn': encodeSignIn(asSignIn),
+    'asAccount': encodeAccount(asAccount),
     ...switch (this) {
       GrantToPostUnderWebAddress(:final _drawn, :final readingRule) => {
         'drawn': [for (final r in _drawn) encodeProposedRequest(r)],
@@ -161,20 +161,20 @@ sealed class GrantToPost {
   });
 }
 
-/// The sign-in a granted post goes as, at `asSignIn`.
-SignIn _grantedSignIn(RecordingJsonReader r) =>
-    parsedOrRefused(r.value('asSignIn'), SignIn.parse, WantedValue.signIn);
+/// The account a granted post goes as, at `asAccount`.
+Account _grantedAccount(RecordingJsonReader r) =>
+    parsedOrRefused(r.value('asAccount'), Account.parse, WantedValue.account);
 
 /// The rest of a grant to [to] read through its case's `of`; null when that
 /// `of` refuses it.
 GrantToPostAsWebRequests? _grantedAsWebRequests(
   RecordingJsonReader r,
   WebPostEndpoint to,
-  SignIn asSignIn,
+  Account asAccount,
 ) => switch (to) {
   PostsUnderWebAddress() => GrantToPostUnderWebAddress.of(
     to,
-    asSignIn: asSignIn,
+    asAccount: asAccount,
     drawn: [
       for (final request in r.value('drawn').asList())
         decodeProposedRequest(request),
@@ -183,7 +183,7 @@ GrantToPostAsWebRequests? _grantedAsWebRequests(
   ),
   PostsWithPinnedBodyFields() => GrantToPostWithPinnedBody.of(
     to,
-    asSignIn: asSignIn,
+    asAccount: asAccount,
     pieces: [
       for (final piece in r.value('pieces').asList()) decodePostText(piece),
     ],
@@ -210,7 +210,7 @@ sealed class GrantToPostAsWebRequests extends GrantToPost {
             WantedValue.webPostEndpoint,
           ),
         };
-        return _grantedAsWebRequests(r, to, _grantedSignIn(r)) ??
+        return _grantedAsWebRequests(r, to, _grantedAccount(r)) ??
             refused(json.path, WantedValue.grantToPost);
       });
 
@@ -269,27 +269,27 @@ sealed class GrantToPostAsWebRequests extends GrantToPost {
 }
 
 /// A post under a web address, such as Teams': the requests its
-/// [WritesPostRequests] drew, each sent as [asSignIn] and bound to stay
+/// [WritesPostRequests] drew, each sent as [asAccount] and bound to stay
 /// under the endpoint's prefix if it is redirected, and read by
 /// [readingRule].
 final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
   GrantToPostUnderWebAddress._(
     this.to,
-    this.asSignIn,
+    this.asAccount,
     this._drawn,
     this.requests,
     this.readingRule,
   );
 
-  /// [drawn] granted to go to [to] as [asSignIn] and be read by
+  /// [drawn] granted to go to [to] as [asAccount] and be read by
   /// [readingRule], each keeping only the fields the rule reads, whatever
   /// the writer asked to keep; null when there are none, or one is not a
-  /// POST, since a post only creates a message, or names its own sign-in,
+  /// POST, since a post only creates a message, or names its own account,
   /// or [GrantedRequest.under] refuses to bind it to stay under [to]'s
   /// prefix, which it does for any request that prefix doesn't cover.
   static GrantToPostUnderWebAddress? of(
     PostsUnderWebAddress to, {
-    required SignIn asSignIn,
+    required Account asAccount,
     required List<ProposedRequest> drawn,
     required CreationReadingRule readingRule,
   }) {
@@ -299,7 +299,7 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
     for (final request in drawn) {
       // A request outside the prefix is refused by `under` below.
       if (request.method.changing != ChangingMethod.post ||
-          request.signIn != null) {
+          request.account != null) {
         return null;
       }
       final granted = GrantedRequest.under(
@@ -307,7 +307,7 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
           request.origin,
           method: ChangingMethod.post,
           path: request.path,
-          signIn: asSignIn,
+          account: asAccount,
           body: request.body,
           keep: BodyToKeep.text,
         ),
@@ -319,7 +319,7 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
     }
     return GrantToPostUnderWebAddress._(
       to,
-      asSignIn,
+      asAccount,
       List.unmodifiable(drawn),
       List.unmodifiable(requests),
       readingRule,
@@ -330,9 +330,9 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
   final PostsUnderWebAddress to;
 
   @override
-  final SignIn asSignIn;
+  final Account asAccount;
 
-  /// The requests as the writer drew them, with no sign-in and no redirect
+  /// The requests as the writer drew them, with no account and no redirect
   /// rule: kept only for the logbook, which rebuilds [requests] from them,
   /// so no driver can send them in place of [requests].
   final List<ProposedRequest> _drawn;
@@ -370,18 +370,18 @@ final pinnedPostContentType = ContentType.parse(
 final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
   GrantToPostWithPinnedBody._(
     this.to,
-    this.asSignIn,
+    this.asAccount,
     this._pieces,
     this.requests,
     this.readingRule,
   );
 
-  /// [pieces] granted to go to [to] as [asSignIn] and be read by
+  /// [pieces] granted to go to [to] as [asAccount] and be read by
   /// [readingRule], each keeping only the fields the rule reads; null when
   /// there are none.
   static GrantToPostWithPinnedBody? of(
     PostsWithPinnedBodyFields to, {
-    required SignIn asSignIn,
+    required Account asAccount,
     required List<PostText> pieces,
     required CreationReadingRule readingRule,
   }) {
@@ -395,7 +395,7 @@ final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
             to.origin,
             method: ChangingMethod.post,
             path: to.path,
-            signIn: asSignIn,
+            account: asAccount,
             body: RequestBody(jsonEncode(body), pinnedPostContentType),
             keep: BodyToKeep.text,
           ),
@@ -407,7 +407,7 @@ final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
     }
     return GrantToPostWithPinnedBody._(
       to,
-      asSignIn,
+      asAccount,
       List.unmodifiable(pieces),
       List.unmodifiable(requests),
       readingRule,
@@ -418,7 +418,7 @@ final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
   final PostsWithPinnedBodyFields to;
 
   @override
-  final SignIn asSignIn;
+  final Account asAccount;
 
   /// The text of each message, kept only for the logbook, which rebuilds
   /// [requests] from it, so no driver can send the text without its pins.
@@ -505,23 +505,23 @@ String _namedId(CreatedId id) => 'one of ${id.value.length} characters';
 /// each message its [WritesPostContentForDriver] drew, to the address the
 /// endpoint holds.
 final class GrantToPostThroughDriver extends GrantToPost {
-  GrantToPostThroughDriver._(this.to, this.asSignIn, this.pieces);
+  GrantToPostThroughDriver._(this.to, this.asAccount, this.pieces);
 
-  /// [pieces] granted to go to [to] as [asSignIn]; null when there are
+  /// [pieces] granted to go to [to] as [asAccount]; null when there are
   /// none.
   static GrantToPostThroughDriver? of(
     PostsThroughDriverToAddress to, {
-    required SignIn asSignIn,
+    required Account asAccount,
     required List<PostText> pieces,
   }) => pieces.isEmpty
       ? null
-      : GrantToPostThroughDriver._(to, asSignIn, List.unmodifiable(pieces));
+      : GrantToPostThroughDriver._(to, asAccount, List.unmodifiable(pieces));
 
   @override
   final PostsThroughDriverToAddress to;
 
   @override
-  final SignIn asSignIn;
+  final Account asAccount;
 
   /// The text of each message, in order.
   final List<PostText> pieces;
