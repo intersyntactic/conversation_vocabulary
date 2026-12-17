@@ -6,12 +6,13 @@ Breaking: on checked_json 0.7, and received text has a type.
 
 - **`ReceivedText`** holds text from something that already happened:
   `UserSaid.text`, `Edited.text`, `Quote.preview` and
-  `UnknownAuthor.displayName` (all were `String`). Build one with
-  `ReceivedText.withBadCharactersReplaced(raw)`, which puts U+FFFD in
-  place of each lone surrogate and noncharacter and keeps everything
+  `UnknownAuthor.displayName` (all were `String`). The only way to build
+  one is `ReceivedText.withBadCharactersReplaced(raw)`, which puts U+FFFD
+  in place of each lone surrogate and noncharacter and keeps everything
   else, so one odd character in a person's message never stops it
   reaching the agent. Every `ReceivedText` can be written as JSON. Read
-  the string back as `.text`. Ids and a post's text still refuse such
+  the string back as `.text`; printing one gives its length, never the
+  text. Ids and a post's text still refuse such
   characters: a post is text the agent sends, not text that happened.
 - **checked_json ^0.7.5** (from ^0.6.0). Keys are written sorted, so the
   encoded text of every value here changes order; its meaning doesn't.

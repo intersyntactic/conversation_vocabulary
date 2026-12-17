@@ -31,11 +31,7 @@ sealed class WhatChanged {
     final shape = r.value('shape');
     return switch (shape.asString()) {
       Edited.shapeName => Edited(
-        text: parsedOrRefused(
-          r.value('text'),
-          ReceivedText.parse,
-          WantedValue.receivedText,
-        ),
+        text: decodeReceivedText(r.value('text')),
         quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
       ),
       Deleted.shapeName => const Deleted(),

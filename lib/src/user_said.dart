@@ -68,11 +68,7 @@ final class UserSaid {
         SourceMessageId.parse,
         WantedValue.sourceMessageId,
       ),
-      text: parsedOrRefused(
-        r.value('text'),
-        ReceivedText.parse,
-        WantedValue.receivedText,
-      ),
+      text: decodeReceivedText(r.value('text')),
       quotes: r.has('quotes') ? r.decoded('quotes', Quote.fromJson) : null,
     );
   });

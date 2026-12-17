@@ -27,7 +27,7 @@ export 'src/conversation_kind.dart';
 export 'src/grant_to_post_key.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
-export 'src/received_text.dart';
+export 'src/received_text.dart' show ReceivedText;
 export 'src/post_content.dart';
 export 'src/post_endpoint.dart';
 export 'src/post_requests.dart';

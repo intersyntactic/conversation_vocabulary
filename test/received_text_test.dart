@@ -24,10 +24,38 @@ void main() {
     expect(ReceivedText.withBadCharactersReplaced('héllo').text, 'héllo');
   });
 
-  test('parse refuses text JSON cannot hold, and keeps any other', () {
-    expect(ReceivedText.parse('a${_loneHigh}b'), isNull);
-    expect(ReceivedText.parse('a${_noncharacter}b'), isNull);
-    expect(ReceivedText.parse('héllo')?.text, 'héllo');
+  test('it prints its length, never its text', () {
+    final text = ReceivedText.withBadCharactersReplaced('hi \u{202e}there');
+    expect('$text', 'ReceivedText(code points: 9)');
+  });
+
+  test('a preview or display name present as null reads as none', () {
+    final quote = Quote.fromJson(
+      JsonObject.of({
+        'author': {'displayName': null, 'shape': 'UnknownAuthor'},
+        'preview': null,
+        'source': '2',
+      }),
+    );
+    expect(quote.preview, isNull);
+    expect(
+      quote.author,
+      isA<UnknownAuthor>().having((a) => a.displayName, 'name', isNull),
+    );
+  });
+
+  test('a text that is not a string is refused as not a string', () {
+    expect(
+      () =>
+          WhatChanged.fromJson(JsonObject.of({'shape': 'Edited', 'text': 42})),
+      throwsA(
+        isA<JsonFieldException>().having(
+          (e) => e.message,
+          'message',
+          '`text` is not a string with no lone surrogate or noncharacter',
+        ),
+      ),
+    );
   });
 
   test('a message holding a lone surrogate is written, and reads back '

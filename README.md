@@ -6,7 +6,7 @@ and the agent's posts into it. A post is not an HTTP response, and not
 a model's output until it is sent there.
 
 It holds types and does nothing. It depends on `checked_json`,
-`is_web_address_vocabulary` and, for `ActorId` alone,
+`is_web_address_vocabulary` and, for `ActorId` and `TrajectoryId` alone,
 `is_node_vocabulary`. A shape file may import it: everything it imports is on import admission's pure
 list.
 
@@ -61,7 +61,6 @@ field that is missing, extra, of the wrong type or a malformed id.
 `UserSaid.shapeName` and `WhatChanged.shapeNames` name the top-level
 shapes, for a check that no two packages' shapes collide. Keys are
 written sorted, as checked_json writes every object.
-
 
     {"author":"teams:f6a2","quotes":{"author":{"actor":"agent:7f3a9c21","shape":"KnownAuthor"},"source":"1234567890.123456"},"shape":"UserSaid","source":"1234567890.654321","text":""}
     {"shape":"Edited","text":"actually, tomorrow"}

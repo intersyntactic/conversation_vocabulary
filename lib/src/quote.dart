@@ -28,13 +28,7 @@ sealed class QuotedAuthor {
         parsedOrRefused(r.value('actor'), ActorId.parse, WantedValue.actorId),
       ),
       UnknownAuthor.shapeName => UnknownAuthor(
-        r.has('displayName')
-            ? parsedOrRefused(
-                r.value('displayName'),
-                ReceivedText.parse,
-                WantedValue.receivedText,
-              )
-            : null,
+        decodeReceivedTextOrNull(r.valueOrNull('displayName')),
       ),
       _ => refused(shape.path, WantedValue.shapeThisDecodes),
     };
@@ -103,13 +97,7 @@ final class Quote {
         WantedValue.sourceMessageId,
       ),
       author: r.decoded('author', QuotedAuthor.fromJson),
-      preview: r.has('preview')
-          ? parsedOrRefused(
-              r.value('preview'),
-              ReceivedText.parse,
-              WantedValue.receivedText,
-            )
-          : null,
+      preview: decodeReceivedTextOrNull(r.valueOrNull('preview')),
     ),
   );
 
