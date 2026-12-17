@@ -32,6 +32,7 @@ enum WantedValue {
   ),
   signIn(WantedPhrase('a sign-in')),
   receivedText(WantedPhrase('a string with no lone surrogate or noncharacter')),
+  inputFieldId(WantedPhrase('an input field id')),
   grantToPost(WantedPhrase('a post that can be granted to its endpoint'));
 
   const WantedValue(this.phrase);

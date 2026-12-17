@@ -9,17 +9,19 @@ import 'package:test/test.dart';
 ReceivedText _received(String text) =>
     ReceivedText.withBadCharactersReplaced(text);
 
+InputFieldId _id(String id) => InputFieldId.parse(id)!;
+
 VerdictOnShownMessage _read(String text) =>
     VerdictOnShownMessage.fromJson(JsonObject.decode(text));
 
 void main() {
   test('a proposal holds its inputs as they were sent', () {
-    final typed = {'level': _received('1')};
+    final typed = {_id('level'): _received('1')};
     final proposed = ProposedCorrectionVerdict(typed);
-    typed['level'] = _received('2');
-    expect(proposed.inputs, {'level': _received('1')});
+    typed[_id('level')] = _received('2');
+    expect(proposed.inputs, {_id('level'): _received('1')});
     expect(
-      () => proposed.inputs['level'] = _received('3'),
+      () => proposed.inputs[_id('level')] = _received('3'),
       throwsUnsupportedError,
     );
   });
@@ -27,7 +29,7 @@ void main() {
   test('a typed input holding a lone surrogate is kept, with U+FFFD in '
       'its place', () {
     final proposed = ProposedCorrectionVerdict({
-      'why': _received('too high \u{d800}'),
+      _id('why'): _received('too high \u{d800}'),
     });
     final back = VerdictOnShownMessage.fromJson(
       JsonObject.parse(jsonDecode(jsonEncode(proposed.toJson())))!,
@@ -35,11 +37,66 @@ void main() {
     expect(
       back,
       isA<ProposedCorrectionVerdict>().having(
-        (p) => p.inputs['why']?.text,
+        (p) => p.inputs[_id('why')]?.text,
         'why',
         'too high \u{fffd}',
       ),
     );
+  });
+
+  test('an input field id is 1 to 255 printable ASCII characters', () {
+    expect(InputFieldId.parse('level')?.value, 'level');
+    expect(InputFieldId.parse('x' * 255), isNotNull);
+    for (final bad in [
+      '',
+      'x' * 256,
+      'a b',
+      'a\nb',
+      'caf\u{e9}',
+      'a\u{d800}',
+    ]) {
+      expect(InputFieldId.parse(bad), isNull, reason: bad);
+    }
+  });
+
+  test('a typed input sent with a lone surrogate, read through the replacing '
+      'door, arrives with U+FFFD in its place', () {
+    final verdict = VerdictOnShownMessage.fromJson(
+      JsonObject.decodeReplacingNonInterchangeCharacters(
+        r'{"shape":"ProposedCorrectionVerdict","inputs":{"why":"no\ud800"}}',
+      ),
+    );
+    expect(
+      verdict,
+      isA<ProposedCorrectionVerdict>().having(
+        (p) => p.inputs[_id('why')]?.text,
+        'why',
+        'no\u{fffd}',
+      ),
+    );
+  });
+
+  test('an input field id that is not one is refused by its position', () {
+    for (final key in ['secret key', 'secret\u{e9}', '']) {
+      expect(
+        () => VerdictOnShownMessage.fromJson(
+          JsonObject.of({
+            'inputs': {'a': '1', key: '2'},
+            'shape': 'ProposedCorrectionVerdict',
+          }),
+        ),
+        throwsA(
+          isA<JsonFieldException>()
+              .having((e) => e.message, 'message', isNot(contains('secret')))
+              .having(
+                (e) => e.message,
+                'message',
+                endsWith('an input field id'),
+              ),
+        ),
+        reason: key,
+      );
+    }
   });
 
   group('a verdict as JSON', () {
@@ -75,8 +132,8 @@ void main() {
       expect(
         jsonEncode(
           ProposedCorrectionVerdict({
-            'why': _received('too high'),
-            'level': _received('1'),
+            _id('why'): _received('too high'),
+            _id('level'): _received('1'),
           }),
         ),
         '{"inputs":{"level":"1","why":"too high"},'
@@ -88,9 +145,11 @@ void main() {
       expect(_read('{"shape":"ApprovedVerdict"}'), isA<ApprovedVerdict>());
       expect(_read('{"shape":"HeldOffVerdict"}'), isA<HeldOffVerdict>());
       expect(
-        _read(jsonEncode(ProposedCorrectionVerdict({'level': _received('1')}))),
+        _read(
+          jsonEncode(ProposedCorrectionVerdict({_id('level'): _received('1')})),
+        ),
         isA<ProposedCorrectionVerdict>().having((p) => p.inputs, 'inputs', {
-          'level': _received('1'),
+          _id('level'): _received('1'),
         }),
       );
       expect(
@@ -109,9 +168,8 @@ void main() {
       );
       expect(
         () => switch (proposed) {
-          ProposedCorrectionVerdict(:final inputs) => inputs['a'] = _received(
-            '2',
-          ),
+          ProposedCorrectionVerdict(:final inputs) =>
+            inputs[_id('a')] = _received('2'),
           ApprovedVerdict() || HeldOffVerdict() => fail('not a proposal'),
         },
         throwsUnsupportedError,

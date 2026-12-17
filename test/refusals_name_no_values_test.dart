@@ -103,7 +103,8 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   ),
   'a quote': (_quote.toJson(), Quote.fromJson),
   'a proposed correction': (
-    ProposedCorrectionVerdict({'level': _received('1')}).toJson(),
+    ProposedCorrectionVerdict({InputFieldId.parse('level')!: _received('1')})
+        .toJson(),
     VerdictOnShownMessage.fromJson,
   ),
 };

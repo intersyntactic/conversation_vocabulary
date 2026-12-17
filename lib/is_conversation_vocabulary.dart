@@ -25,6 +25,7 @@ export 'src/address_in_external_system.dart';
 export 'src/body_field_name.dart';
 export 'src/conversation_kind.dart';
 export 'src/grant_to_post_key.dart';
+export 'src/input_field_id.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
 export 'src/received_text.dart' show ReceivedText;

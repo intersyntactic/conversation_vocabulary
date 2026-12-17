@@ -2,7 +2,8 @@
 
 ## 0.13.0
 
-Breaking: on checked_json 0.7, received text has a type, and the verdict on a shown message moves here.
+Breaking: on checked_json 0.7, received text has a type, and the verdict
+on a shown message moves here.
 
 - **`ReceivedText`** holds text from something that already happened:
   `UserSaid.text`, `Edited.text`, `Quote.preview` and
@@ -12,15 +13,19 @@ Breaking: on checked_json 0.7, received text has a type, and the verdict on a sh
   else, so one odd character in a person's message never stops it
   reaching the agent. Every `ReceivedText` can be written as JSON. Read
   the string back as `.text`; printing one gives its length, never the
-  text. Ids and a post's text still refuse such
-  characters: a post is text the agent sends, not text that happened.
+  text. Ids and a post's text still refuse such characters: a post is
+  text the agent sends, not text that happened.
 - **`VerdictOnShownMessage`** (`ApprovedVerdict`, `HeldOffVerdict`,
   `ProposedCorrectionVerdict`) moves here from `is_annotation_shapes`
   0.8.1, with the same shapes and JSON. Import it from
   `is_conversation_vocabulary`. `ProposedCorrectionVerdict.inputs` is a
-  `Map<String, ReceivedText>` (was `Map<String, String>`): each value is
-  what a person typed, so it is kept with U+FFFD in place of a bad
-  character; each key is an input id the card named, so it is refused.
+  `Map<InputFieldId, ReceivedText>` (was `Map<String, String>`): each
+  value is what a person typed, so it is kept with U+FFFD in place of a
+  bad character; each key is an `InputFieldId`, the id the card gave the
+  field (1 to 255 printable ASCII characters), made only by `parse`.
+  is_annotation_shapes 0.8.1 still exports the same names, so a package
+  that imports both must leave is_annotation_shapes, or `hide` the
+  verdict from it, in the same move.
 - **checked_json ^0.7.5** (from ^0.6.0). Keys are written sorted, so the
   encoded text of every value here changes order; its meaning doesn't.
   A refusal names a field's position in sorted order.

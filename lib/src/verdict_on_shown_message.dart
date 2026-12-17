@@ -3,7 +3,9 @@ library;
 
 import 'package:checked_json/checked_json.dart';
 
+import 'input_field_id.dart';
 import 'received_text.dart';
+import 'refused.dart';
 
 /// A person's call on something shown to them, made before anyone knows
 /// which node it was: a card press in Teams, a button in Slack.
@@ -51,9 +53,10 @@ sealed class VerdictOnShownMessage {
       ApprovedVerdict.shapeName => const ApprovedVerdict(),
       HeldOffVerdict.shapeName => const HeldOffVerdict(),
       ProposedCorrectionVerdict.shapeName => ProposedCorrectionVerdict({
-        for (final (:key, :value, where: _)
+        for (final (:key, :value, :where)
             in r.object('inputs').decodedFields(decodeReceivedText))
-          key: value,
+          InputFieldId.parse(key) ?? refused(where, WantedValue.inputFieldId):
+              value,
       }),
       // oneOf returns a member of shapeNames, so this is a name of ours.
       final name => throw StateError('$name is in shapeNames with no decoder'),
@@ -99,15 +102,15 @@ final class HeldOffVerdict extends VerdictOnShownMessage {
 /// until then.
 ///
 /// Each value is what the person typed, so it is [ReceivedText]: kept with
-/// U+FFFD in place of each character JSON can't hold. Each key is an input
-/// id the card named, so like any id it is refused, not replaced, if it
-/// holds one.
+/// U+FFFD in place of each character JSON can't hold. Each key is an
+/// [InputFieldId] the card named, so like any id it is checked by its own
+/// `parse` and refused there, never replaced.
 final class ProposedCorrectionVerdict extends VerdictOnShownMessage {
-  ProposedCorrectionVerdict(Map<String, ReceivedText> inputs)
+  ProposedCorrectionVerdict(Map<InputFieldId, ReceivedText> inputs)
     : inputs = Map.unmodifiable(inputs);
 
   /// The text fields their client sent with the verdict, by input id.
-  final Map<String, ReceivedText> inputs;
+  final Map<InputFieldId, ReceivedText> inputs;
 
   /// The `shape` this decodes and encodes as.
   static const String shapeName = 'ProposedCorrectionVerdict';
@@ -116,7 +119,8 @@ final class ProposedCorrectionVerdict extends VerdictOnShownMessage {
   JsonObject toJson() => JsonObject.of({
     'shape': shapeName,
     'inputs': {
-      for (final MapEntry(:key, :value) in inputs.entries) key: value.text,
+      for (final MapEntry(:key, :value) in inputs.entries)
+        key.value: value.text,
     },
   });
 }
