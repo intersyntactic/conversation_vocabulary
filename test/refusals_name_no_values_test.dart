@@ -102,6 +102,11 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     QuotedAuthor.fromJson,
   ),
   'a quote': (_quote.toJson(), Quote.fromJson),
+  'a proposed correction': (
+    ProposedCorrectionVerdict({InputFieldId.parse('level')!: _received('1')})
+        .toJson(),
+    VerdictOnShownMessage.fromJson,
+  ),
 };
 
 /// Every spelling of the three things the guard exists to catch, in a
