@@ -13,7 +13,7 @@ Breaking: on checked_json 0.7, and received text has a type.
   reaching the agent. Every `ReceivedText` can be written as JSON. Read
   the string back as `.text`. Ids and a post's text still refuse such
   characters: a post is text the agent sends, not text that happened.
-- **checked_json ^0.7.3** (from ^0.6.0). Keys are written sorted, so the
+- **checked_json ^0.7.5** (from ^0.6.0). Keys are written sorted, so the
   encoded text of every value here changes order; its meaning doesn't.
   A refusal names a field's position in sorted order.
 - **is_node_vocabulary ^0.1.0** in place of `is_shapes` (renamed; only the

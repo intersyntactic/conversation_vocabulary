@@ -6,27 +6,17 @@ description: >-
   under), with their JSON.
 version: 0.13.0
 repository: https://github.com/intersyntactic/conversation_vocabulary
-publish_to: none
 
 environment:
   sdk: ^3.13.0
 
 dependencies:
-  checked_json: ^0.7.3
+  checked_json: ^0.7.5
   is_outcome_vocabulary: ^0.5.0
   is_node_vocabulary: ^0.1.0
   is_sign_in_vocabulary: ^0.1.4
   is_web_address_vocabulary: ^0.4.0
-  is_web_request_vocabulary:
-    git:
-      url: https://github.com/intersyntactic/web_request_vocabulary
-      ref: d6896dd9a89361001753cf4e4a6fc0738556430a
-
-dependency_overrides:
-  checked_json:
-    git:
-      url: https://github.com/enspyrco/checked_json
-      ref: ef6652a7dc6f6a2287605a9b7066272800ee81f4
+  is_web_request_vocabulary: ^0.12.0
 
 dev_dependencies:
   analyzer: ^14.7.0
