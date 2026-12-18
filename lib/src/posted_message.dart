@@ -1,118 +1,41 @@
 /// The id of a message the agent posted, so the logbook records exactly what
-/// was posted, and its form there. One case for each case of
-/// `PostEndpoint`: a post to an endpoint of one kind posts a message
-/// named the matching way.
+/// was posted and where, and its form there.
 library;
 
 import 'package:checked_json/checked_json.dart'
-    show JsonFieldException, JsonObject, JsonValue, RecordingJsonReader;
+    show JsonFieldException, JsonObject, JsonValue;
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, WebPath, decodeAddressPrefix, encodeAddressPrefix;
+    show WebPath;
 
-import 'address_in_external_system.dart';
-import 'pinned_endpoint_fields.dart';
-import 'refused.dart';
 import 'post_endpoint.dart';
-import 'post_endpoint_case.dart';
-import 'source_message_id.dart';
+import 'refused.dart';
 
-/// A message the agent posted: [PostedUnderWebAddress],
-/// [PostedWithPinnedBodyFields] or [PostedThroughDriverToAddress].
-sealed class PostedMessage {
-  const PostedMessage();
-}
-
-/// A message posted under [prefix], the conversation's web address, which
-/// that web address's server named [id]. Made only by [answering] or
-/// [decodePostedMessage], so its conversation is the endpoint's.
-final class PostedUnderWebAddress extends PostedMessage {
-  const PostedUnderWebAddress._(this.prefix, this.id);
-
-  /// The message posted to [to], which the server named [id].
-  PostedUnderWebAddress.answering(
-    PostsUnderWebAddress to,
-    ServerAssignedMessageId id,
-  ) : this._(to.prefix, id);
-
-  final AddressPrefix prefix;
-
-  final ServerAssignedMessageId id;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PostedUnderWebAddress &&
-      other.prefix == prefix &&
-      other.id == id;
-
-  @override
-  int get hashCode => Object.hash(prefix, id);
-
-  @override
-  String toString() => 'PostedUnderWebAddress($prefix, $id)';
-}
-
-/// A message posted to [endpoint], the origin, path and pinned fields it
-/// was sent with, which the service named [id], such as a Slack message's
-/// `ts` or a WhatsApp message's `wamid.…`. The module that sent it reads
-/// [id] back into its own type. Made only by [answering] or
-/// [decodePostedMessage], so its conversation is the endpoint's.
-final class PostedWithPinnedBodyFields extends PostedMessage {
-  const PostedWithPinnedBodyFields._(this.endpoint, this.id);
+/// A message the agent posted to [to], which the service named [id], such
+/// as a Slack message's `ts`, a WhatsApp message's `wamid.…` or a Teams
+/// activity's id. Made only by [PostedMessage.answering] or
+/// [decodePostedMessage], so its conversation is the granted endpoint's.
+final class PostedMessage {
+  const PostedMessage._(this.to, this.id);
 
   /// The message posted to [to], which the service named [id].
-  PostedWithPinnedBodyFields.answering(
-    PostsWithPinnedBodyFields to,
-    ServerAssignedMessageId id,
-  ) : this._(to, id);
+  const PostedMessage.answering(PostEndpoint to, ServerAssignedMessageId id)
+    : this._(to, id);
 
-  /// Where the message was posted: the whole endpoint, since a path can
-  /// name the account that posted, as WhatsApp's sending number does.
-  final PostsWithPinnedBodyFields endpoint;
+  /// Where the message was posted: the whole endpoint, since a pinned value
+  /// can name the account that posted, as WhatsApp's sending number does.
+  final PostEndpoint to;
 
   final ServerAssignedMessageId id;
 
   @override
   bool operator ==(Object other) =>
-      other is PostedWithPinnedBodyFields &&
-      other.endpoint == endpoint &&
-      other.id == id;
+      other is PostedMessage && other.to == to && other.id == id;
 
   @override
-  int get hashCode => Object.hash(endpoint, id);
+  int get hashCode => Object.hash(to, id);
 
   @override
-  String toString() => 'PostedWithPinnedBodyFields($endpoint, $id)';
-}
-
-/// A message a driver posted to [address], which its service knows as [id],
-/// such as a WhatsApp message id. The id is a [SourceMessageId], not a
-/// [ServerAssignedMessageId], because a sender may choose it, as a WhatsApp
-/// linked device does. Made only by [answering] or [decodePostedMessage], so
-/// its conversation is the endpoint's.
-final class PostedThroughDriverToAddress extends PostedMessage {
-  const PostedThroughDriverToAddress._(this.address, this.id);
-
-  /// The message posted to [to], which its service knows as [id].
-  PostedThroughDriverToAddress.answering(
-    PostsThroughDriverToAddress to,
-    SourceMessageId id,
-  ) : this._(to.address, id);
-
-  final AddressInExternalSystem address;
-
-  final SourceMessageId id;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PostedThroughDriverToAddress &&
-      other.address == address &&
-      other.id == id;
-
-  @override
-  int get hashCode => Object.hash(address, id);
-
-  @override
-  String toString() => 'PostedThroughDriverToAddress($address, $id)';
+  String toString() => 'PostedMessage($to, $id)';
 }
 
 /// The path that edits the message posted to [postedTo], which the
@@ -188,72 +111,22 @@ final class ServerAssignedMessageId {
   String toString() => value;
 }
 
-/// [message] as JSON:
-///
-///     {"case": "under-web-address", "addressPrefix": <address prefix>,
-///      "id": <id>}
-///     {"case": "with-pinned-body-fields", "origin": <origin>,
-///      "path": <path>, "pinned": <pinned body fields>, "id": <id>}
-///     {"case": "through-driver-to-address", "address": <address>,
-///      "id": <id>}
-///
-/// Each case is named as the `PostEndpoint` case it answers is, and
-/// carries its endpoint's fields as [encodePostEndpoint] writes them.
-JsonObject encodePostedMessage(PostedMessage message) =>
-    JsonObject.of(switch (message) {
-      PostedUnderWebAddress(:final prefix, :final id) => {
-        'case': PostEndpointCase.underWebAddress.wire,
-        'addressPrefix': encodeAddressPrefix(prefix),
-        'id': id.value,
-      },
-      PostedWithPinnedBodyFields(:final endpoint, :final id) => {
-        'case': PostEndpointCase.withPinnedBodyFields.wire,
-        ...encodePinnedEndpointFields(endpoint),
-        'id': id.value,
-      },
-      PostedThroughDriverToAddress(:final address, :final id) => {
-        'case': PostEndpointCase.throughDriverToAddress.wire,
-        'address': address.value,
-        'id': id.value,
-      },
-    });
+/// [message] as JSON: `{"to": <post endpoint>, "id": <id>}`.
+JsonObject encodePostedMessage(PostedMessage message) => JsonObject.of({
+  'to': encodePostEndpoint(message.to),
+  'id': message.id.value,
+});
 
 /// [json] read back as the message [encodePostedMessage] wrote. A
 /// [JsonFieldException] naming the path to the fault for anything it
-/// doesn't write: an unknown case, a field missing, extra or malformed.
+/// doesn't write.
 PostedMessage decodePostedMessage(JsonValue json) => json.asObject().strictly(
-  (r) => switch (parsedOrRefused(
-    r.value('case'),
-    PostEndpointCase.parse,
-    WantedValue.postEndpointCase,
-  )) {
-    PostEndpointCase.underWebAddress => PostedUnderWebAddress._(
-      decodeAddressPrefix(r.value('addressPrefix')),
-      _serverAssignedId(r),
-    ),
-    PostEndpointCase.withPinnedBodyFields => PostedWithPinnedBodyFields._(
-      readPinnedEndpoint(r),
-      _serverAssignedId(r),
-    ),
-    PostEndpointCase.throughDriverToAddress => PostedThroughDriverToAddress._(
-      parsedOrRefused(
-        r.value('address'),
-        AddressInExternalSystem.parse,
-        WantedValue.addressInExternalSystem,
-      ),
-      parsedOrRefused(
-        r.value('id'),
-        SourceMessageId.parse,
-        WantedValue.sourceMessageId,
-      ),
-    ),
-  },
-);
-
-/// The `id` field [r] reads, as a [ServerAssignedMessageId].
-ServerAssignedMessageId _serverAssignedId(RecordingJsonReader r) =>
+  (r) => PostedMessage._(
+    decodePostEndpoint(r.value('to')),
     parsedOrRefused(
       r.value('id'),
       ServerAssignedMessageId.parse,
       WantedValue.serverAssignedMessageId,
-    );
+    ),
+  ),
+);

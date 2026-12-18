@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.15.0
+
+Posts are drawn by a connector's own program and checked against a post
+shape, data the connector declares and Nick signs off, so no core program
+links a connector's code (Nick's rulings of 18 December 17:28 and 19
+December 07:40 and 07:48).
+
+- **New**: `PostShape` (with `PostAddress`, `AddressBase`, `PathSegment`,
+  `BodyNode`, `EscapeTable` and `PostShapeId`), `DrawnPost`, and the names
+  `PinName`, `TemplateName` and `EscapeTableName`.
+- **`PostEndpoint` is one class**: a shape's id and the conversation's
+  pinned values, made by `PostEndpoint.of(shape, pins)`. Its JSON is
+  `{"shape": …, "pinned": {…}}`.
+- **`GrantToPost` is one class**, made only by `GrantToPost.of(shape:, to:,
+  asAccount:, trajectory:, content:, drawn:)`, which checks every body
+  against the shape and every text slot as its escape table's form of a
+  contiguous run of the approved text or footer. Its requests POST the
+  canonical bytes of what it checked, following no redirect. Its JSON is
+  `{"shape", "to", "asAccount", "content", "drawn"}`.
+- **`PostedMessage` is one class**: the endpoint and the
+  `ServerAssignedMessageId`. Its JSON is `{"to": …, "id": …}`.
+- **Removed**: `PostsUnderWebAddress`, `PostsWithPinnedBodyFields`,
+  `PinnedBodyFields`, `BodyFieldName`, `PostsThroughDriverToAddress`,
+  `SendToAddress`, `GrantToPostKey`, `WebPostEndpoint`, the grant cases
+  `GrantToPostUnderWebAddress`, `GrantToPostWithPinnedBody`,
+  `GrantToPostThroughDriver` and `GrantToPostAsWebRequests`, the posted
+  cases, `pinnedPostContentType` (now `postContentType`), and the writer
+  interfaces `WritesPostRequests`, `WritesPinnedBodyPostRequests` and
+  `WritesPostContentForDriver`. A linked-device post, when one is built,
+  is a shape whose address is the local endpoint its session serves.
+- A pinned-body message id is no longer held to Slack's `ts` alphabet:
+  every id is a `ServerAssignedMessageId`, and `editPath` still refuses
+  any id that could leave its segment.
+- Depends on is_content_id ^0.2.1, for the shape's id.
+
 ## 0.14.0
 
 On is_account_vocabulary ^0.2.0, which replaces is_sign_in_vocabulary, and

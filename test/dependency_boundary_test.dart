@@ -27,14 +27,18 @@ Iterable<StringLiteral> directiveUris(String source) sync* {
   }
 }
 
-/// A vocabulary may depend only on other vocabularies and `checked_json`.
+/// A vocabulary may depend only on other vocabularies, `checked_json`, and
+/// the leaf type packages `is_content_id` and `is_unicode_text`.
 bool _allowedPackage(String name) =>
-    name.endsWith('_vocabulary') || name == 'checked_json';
+    name.endsWith('_vocabulary') ||
+    name == 'checked_json' ||
+    name == 'is_content_id' ||
+    name == 'is_unicode_text';
 
 const _nodeVocabulary = 'is_node_vocabulary';
 
 /// The only names this package takes from [_nodeVocabulary].
-const _fromNodeVocabulary = {'ActorId', 'TrajectoryId'};
+const _fromNodeVocabulary = {'ActorId', 'EntryId', 'TrajectoryId'};
 
 /// Every directive in [source] naming [_nodeVocabulary] that takes more than
 /// [_fromNodeVocabulary], or isn't narrowed by a `show` at all.
@@ -94,7 +98,7 @@ void main() {
     );
   });
 
-  test('is_node_vocabulary is imported for ActorId and TrajectoryId alone, and never '
+  test('is_node_vocabulary is imported for ActorId, EntryId and TrajectoryId alone, and never '
       're-exported', () {
     final violations = [
       for (final file in Directory(

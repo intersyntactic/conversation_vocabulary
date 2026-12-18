@@ -10,30 +10,39 @@ import 'package:checked_json/checked_json.dart';
 /// a value a sender chose can be a token, and an exception's message
 /// reaches logs with wider readers than the logbook.
 enum WantedValue {
-  postEndpointCase(WantedPhrase('a post endpoint case')),
-  webPostEndpoint(WantedPhrase('a post endpoint sent as web requests')),
   shapeThisDecodes(WantedPhrase('a shape this decodes')),
-  pathWithNoQuery(
-    WantedPhrase('a path with no query, other than the bare origin'),
-  ),
   serverAssignedMessageId(WantedPhrase('a server-assigned message id')),
   sourceMessageId(WantedPhrase('a source message id')),
   actorId(WantedPhrase('an actor id')),
   addressInExternalSystem(WantedPhrase('an address in an external system')),
-  grantToPostKey(WantedPhrase('a key of a grant to post')),
   postText(WantedPhrase('a post text, which is never blank')),
-  oneOrMorePostTexts(WantedPhrase('a list of one or more post texts')),
-  bodyFieldName(WantedPhrase('a body field name')),
-  pinnedBodyFields(
-    WantedPhrase(
-      'pinned body fields: one or more to equal, and a text field not '
-      'among them',
-    ),
-  ),
   account(WantedPhrase('an account')),
   receivedText(WantedPhrase('a string with no lone surrogate or noncharacter')),
   inputFieldId(WantedPhrase('an input field id')),
-  grantToPost(WantedPhrase('a post that can be granted to its endpoint'));
+  pinName(WantedPhrase('a pin name')),
+  templateName(WantedPhrase('a template name')),
+  escapeTableName(WantedPhrase('an escape table name')),
+  escapeTable(WantedPhrase('an escape table, each key exactly one character')),
+  addressPrefix(
+    WantedPhrase('an address prefix: an origin, then a path ending in /'),
+  ),
+  httpsAddressPrefix(WantedPhrase('an https address prefix')),
+  httpsAddressPrefixes(WantedPhrase('one or more https address prefixes')),
+  pathSegment(WantedPhrase('a path segment, which is never empty')),
+  bodyNode(WantedPhrase('a body node: an object with one known field')),
+  listNode(WantedPhrase('a list node: one or more templates, 0 <= min <= max')),
+  textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
+  postShape(
+    WantedPhrase(
+      'a post shape whose every name resolves, with no loop of bare '
+      'template names and a maxRequestsPerPost of 1 or more',
+    ),
+  ),
+  postShapeId(WantedPhrase('a post shape id')),
+  trajectoryId(WantedPhrase('a trajectory id')),
+  entryId(WantedPhrase('an entry id')),
+  oneOrMoreBodies(WantedPhrase('a list of one or more bodies')),
+  grantToPost(WantedPhrase('a drawn post that fits its shape and content'));
 
   const WantedValue(this.phrase);
 
