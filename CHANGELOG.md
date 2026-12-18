@@ -12,8 +12,10 @@ December 07:40 and 07:48).
   `PinName`, `TemplateName` and `EscapeTableName`.
 - **New**: `AnswerToPostGrant`, sealed: a connector answers a granted
   post with a `DrawnPost` or a `RefusedToDraw`, whose reason is the closed
-  `WhyNotDrawn` (`tooLong`, wire `too-long`), so a post that doesn't fit
-  its platform is denied with a reason rather than left to expire.
+  `WhyNotDrawn` (`tooLong`, wire `too-long`; `unknownShape`, wire
+  `unknown-shape`), so a post that doesn't fit its platform, or one under
+  a shape the connector can't draw, is denied with a reason rather than
+  left to expire.
 - **`PostEndpoint` is one class**: the conversation's platform, an
   `AddressSource`, and its pinned values, made by
   `PostEndpoint.of(platform, pins)`. It names no shape: each agency's rules

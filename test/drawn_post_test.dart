@@ -68,6 +68,7 @@ void main() {
           answer,
         );
       }
+      expect(WhyNotDrawn.parse('unknown-shape'), WhyNotDrawn.unknownShape);
       expect(refusal.toJson().toJson(), {
         'trajectory': trajectory.hex,
         'post': grantEntry.hex,

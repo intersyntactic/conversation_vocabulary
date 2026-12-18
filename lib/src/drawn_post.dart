@@ -37,7 +37,11 @@ sealed class AnswerToPostGrant {
 enum WhyNotDrawn {
   /// The post takes more requests than the shape allows, or a piece longer
   /// than a request can hold.
-  tooLong('too-long');
+  tooLong('too-long'),
+
+  /// The connector can't draw for the shape the post was granted under,
+  /// such as a variant signed off after the connector was built.
+  unknownShape('unknown-shape');
 
   const WhyNotDrawn(this.wire);
 

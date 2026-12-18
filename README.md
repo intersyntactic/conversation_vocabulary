@@ -132,7 +132,8 @@ post and no new bytes.
   grant's.
 - `AnswerToPostGrant`, sealed, what a connector answers to a granted
   post: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
-  closed set (`tooLong`), which the flight director turns into a deny
+  closed set (`tooLong`, `unknownShape`), which the flight director turns
+  into a deny
   carrying that reason. The first answer to a grant wins, either kind.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
