@@ -52,6 +52,14 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   ),
   'a post shape': (teamsShape.toJson(), PostShape.fromJson),
   'a drawn post': (drawn([slackBody('hi')]).toJson(), DrawnPost.fromJson),
+  'a refusal to draw': (
+    RefusedToDraw(
+      trajectory: trajectory,
+      post: grantEntry,
+      why: WhyNotDrawn.tooLong,
+    ).toJson(),
+    AnswerToPostGrant.fromJson,
+  ),
   'post content': (
     encodePostContent(PostContent(text: PostText.parse('hi')!)),
     decodePostContent,
@@ -158,6 +166,13 @@ void main() {
         decodePostEndpoint(JsonValue.parse(_tooDeep())),
     'a key holding no JSON value, at the door a caller uses': () =>
         decodePostEndpoint(JsonValue.parse({_secret: DateTime(0)})),
+    'a reason a post was not drawn': () => AnswerToPostGrant.fromJson(
+      JsonValue.parse({
+        'trajectory': trajectory.hex,
+        'post': grantEntry.hex,
+        'refused': _secret,
+      }),
+    ),
     'a pin name': () => decodePostEndpoint(
       JsonValue.parse({
         'shape': slackShape.id.hex,

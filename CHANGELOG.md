@@ -10,6 +10,10 @@ December 07:40 and 07:48).
 - **New**: `PostShape` (with `PostAddress`, `AddressBase`, `PathSegment`,
   `BodyNode`, `EscapeTable` and `PostShapeId`), `DrawnPost`, and the names
   `PinName`, `TemplateName` and `EscapeTableName`.
+- **New**: `AnswerToPostGrant`, sealed: a connector answers a granted
+  post with a `DrawnPost` or a `RefusedToDraw`, whose reason is the closed
+  `WhyNotDrawn` (`tooLong`, wire `too-long`), so a post that doesn't fit
+  its platform is denied with a reason rather than left to expire.
 - **`PostEndpoint` is one class**: a shape's id and the conversation's
   pinned values, made by `PostEndpoint.of(shape, pins)`. Its JSON is
   `{"shape": …, "pinned": {…}}`.

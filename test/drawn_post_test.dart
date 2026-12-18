@@ -48,4 +48,55 @@ void main() {
       'DrawnPost(${trajectory.hex}, ${grantEntry.hex}, 1 bodies)',
     );
   });
+
+  group('an answer to a post grant', () {
+    final refusal = RefusedToDraw(
+      trajectory: trajectory,
+      post: grantEntry,
+      why: WhyNotDrawn.tooLong,
+    );
+
+    test('is a drawing or a refusal, each read back as it was written', () {
+      for (final AnswerToPostGrant answer in [
+        drawn([slackBody('a')]),
+        refusal,
+      ]) {
+        expect(
+          AnswerToPostGrant.fromJson(
+            readUnder(ConsumerField.granted, answer.toJson()),
+          ),
+          answer,
+        );
+      }
+      expect(refusal.toJson().toJson(), {
+        'trajectory': trajectory.hex,
+        'post': grantEntry.hex,
+        'refused': 'too-long',
+      });
+    });
+
+    test('a reason outside the closed set is refused', () {
+      expect(
+        () => AnswerToPostGrant.fromJson(
+          readUnder(ConsumerField.granted, {
+            ...refusal.toJson(),
+            'refused': 'the agent should try again with this text',
+          }),
+        ),
+        refusedAs('`granted.refused` is not a reason a post was not drawn'),
+      );
+    });
+
+    test('an answer that is both a drawing and a refusal is refused', () {
+      expect(
+        () => AnswerToPostGrant.fromJson(
+          readUnder(ConsumerField.granted, {
+            ...refusal.toJson(),
+            'bodies': [slackBody('a')],
+          }),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+  });
 }

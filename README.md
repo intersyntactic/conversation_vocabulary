@@ -124,6 +124,10 @@ post and no new bytes.
   no address, method, account or pin. The flight director checks only the
   first drawing for a grant, and refuses one whose trajectory isn't the
   grant's.
+- `AnswerToPostGrant`, sealed, what a connector answers to a granted
+  post: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
+  closed set (`tooLong`), which the flight director turns into a deny
+  carrying that reason. The first answer to a grant wins, either kind.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
   table's escape of a contiguous run of the content's text, or of its
