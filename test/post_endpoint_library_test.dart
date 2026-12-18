@@ -56,18 +56,18 @@ void main() {
     expect(reached.files, {
       'post_endpoint.dart',
       'src/address_in_external_system.dart',
-      'src/body_field_name.dart',
-      'src/grant_to_post_key.dart',
-      'src/pinned_endpoint_fields.dart',
-      'src/refused.dart',
+      'src/escape_table.dart',
       'src/post_endpoint.dart',
-      'src/post_endpoint_case.dart',
-      'src/post_text.dart',
-      'src/send_to_address.dart',
+      'src/post_shape.dart',
+      'src/refused.dart',
+      'src/shape_names.dart',
     });
     expect(reached.packages, {
+      'dart:convert',
       'package:checked_json/checked_json.dart',
+      'package:is_content_id/is_content_id.dart',
       'package:is_web_address_vocabulary/is_web_address_vocabulary.dart',
+      'package:is_web_request_vocabulary/is_web_request_vocabulary.dart',
     });
   });
 

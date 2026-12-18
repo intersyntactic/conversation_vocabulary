@@ -12,6 +12,7 @@ import 'package:is_account_vocabulary/is_account_vocabulary.dart' show Account;
 import 'package:test/test.dart';
 
 import 'refusal_guard.dart';
+import 'shapes.dart';
 
 ReceivedText _received(String text) =>
     ReceivedText.withBadCharactersReplaced(text);
@@ -19,10 +20,6 @@ ReceivedText _received(String text) =>
 /// Lower case, so it is also a well-formed address source and a
 /// well-formed key; a refusal is checked for it in any case.
 const _secret = 'secret';
-
-const _pinned = {
-  'mustEqual': {'channel': 'C1'},
-};
 
 /// An object nested one level past what `checked_json` holds, each level
 /// under the key [_secret].
@@ -34,10 +31,6 @@ Map<String, Object?> _tooDeep() {
   return m;
 }
 
-final _driverEndpoint = PostsThroughDriverToAddress(
-  AddressInExternalSystem.parse('teams:19:abc@thread.v2')!,
-);
-
 final _quote = Quote(
   source: SourceMessageId.parse('1')!,
   author: const UnknownAuthor(null),
@@ -47,45 +40,40 @@ final _quote = Quote(
 /// decoder. Each decodes as it is, so with one key added, that key is the
 /// only thing a refusal can be refusing.
 final _valid = <String, (JsonObject, void Function(JsonObject))>{
-  'an endpoint': (encodePostEndpoint(_driverEndpoint), decodePostEndpoint),
+  'an endpoint': (encodePostEndpoint(teamsEndpoint), decodePostEndpoint),
   'a posted message': (
     encodePostedMessage(
-      PostedThroughDriverToAddress.answering(
-        _driverEndpoint,
-        SourceMessageId.parse('2')!,
+      PostedMessage.answering(
+        teamsEndpoint,
+        ServerAssignedMessageId.parse('2')!,
       ),
     ),
     decodePostedMessage,
   ),
-  'pinned fields': (
-    encodePinnedBodyFields(
-      PinnedBodyFields.pinning({
-        BodyFieldName.parse('channel')!: 'C1',
-      }, textField: BodyFieldName.parse('text')!)!,
-    ),
-    decodePinnedBodyFields,
+  'a post shape': (teamsShape.toJson(), PostShape.fromJson),
+  'a drawn post': (drawn([slackBody('hi')]).toJson(), DrawnPost.fromJson),
+  'a refusal to draw': (
+    RefusedToDraw(
+      trajectory: trajectory,
+      post: grantEntry,
+      why: WhyNotDrawn.tooLong,
+    ).toJson(),
+    AnswerToPostGrant.fromJson,
   ),
   'post content': (
     encodePostContent(PostContent(text: PostText.parse('hi')!)),
     decodePostContent,
   ),
   'a granted post': (
-    GrantToPostThroughDriver.of(
-      _driverEndpoint,
+    GrantToPost.of(
+      shape: slackShape,
+      to: slackEndpoint,
       asAccount: Account.parse('hart-bot')!,
-      pieces: [PostText.parse('hi')!],
+      trajectory: trajectory,
+      content: content('hi'),
+      drawn: drawn([slackBody('hi')]),
     )!.toJson(),
     GrantToPost.fromJson,
-  ),
-  'a send': (
-    encodeSendToAddress(
-      SendToAddress.answering(
-        _driverEndpoint,
-        GrantToPostKey.parse('0' * 64)!,
-        [PostText.parse('hi')!],
-      )!,
-    ),
-    decodeSendToAddress,
   ),
   'UserSaid': (
     UserSaid(
@@ -133,8 +121,9 @@ void readsAndBuilds(RecordingJsonReader r, JsonValue v, String k, FieldPath p) {
   final b = JsonFieldException.at(p, wanted);
   final c = cj.JsonFieldException.at(p, wanted);
   final make = JsonFieldException.at;
-  // Allowed: a literal key.
+  // Allowed: a literal key, and a key from data named by position.
   r.value('ok');
+  v.asObject().valueAtKeyFromData(k);
   print([read, a, b, c, make]);
 }
 
@@ -177,43 +166,63 @@ void main() {
         decodePostEndpoint(JsonValue.parse(_tooDeep())),
     'a key holding no JSON value, at the door a caller uses': () =>
         decodePostEndpoint(JsonValue.parse({_secret: DateTime(0)})),
-    'an unknown endpoint case': () =>
-        decodePostEndpoint(JsonValue.parse({'case': _secret})),
-    'an endpoint path': () => decodePostEndpoint(
+    'a reason a post was not drawn': () => AnswerToPostGrant.fromJson(
       JsonValue.parse({
-        'case': 'with-pinned-body-fields',
-        'origin': 'https://a.example',
-        'path': '/a?sig=$_secret',
-        'pinned': {..._pinned, 'textField': 'text'},
+        'trajectory': trajectory.hex,
+        'post': grantEntry.hex,
+        'refused': _secret,
       }),
     ),
-    'an unknown posted message case': () =>
-        decodePostedMessage(JsonValue.parse({'case': _secret})),
-    'a field to equal that is not a string': () => decodePinnedBodyFields(
+    'a platform': () => decodePostEndpoint(
       JsonValue.parse({
-        'mustEqual': {_secret: 1},
+        'platform': _secret,
+        'pinned': {'channel': 'a'},
       }),
     ),
-    'a field to equal whose name is not a body field name': () =>
-        decodePinnedBodyFields(
-          JsonValue.parse({
-            'mustEqual': {'$_secret.x': 'a'},
-          }),
-        ),
-    'a text field that is not a body field name': () => decodePinnedBodyFields(
-      JsonValue.parse({..._pinned, 'textField': '$_secret x'}),
-    ),
-    'a text field that is also pinned': () => decodePinnedBodyFields(
+    'a pin name': () => decodePostEndpoint(
       JsonValue.parse({
-        'mustEqual': {_secret: 'a'},
-        'textField': _secret,
+        'platform': 'slack',
+        'pinned': {'$_secret.x': 'a'},
       }),
     ),
-    'an address to send to': () => decodeSendToAddress(
+    'a template name': () => PostShape.fromJson(
       JsonValue.parse({
-        'address': '$_secret:x',
-        'key': '0' * 64,
-        'pieces': ['hi'],
+        ...slackShapeJson(),
+        'templates': {'$_secret.x': literal(1)},
+      }),
+    ),
+    'a template a shape names but does not give': () => PostShape.fromJson(
+      JsonValue.parse({...slackShapeJson(), 'body': _secret}),
+    ),
+    'an escape table key': () => PostShape.fromJson(
+      JsonValue.parse({
+        ...slackShapeJson(),
+        'escapeTables': {
+          'slack': {'$_secret$_secret': 'x'},
+        },
+      }),
+    ),
+    'a body node of no known kind': () => PostShape.fromJson(
+      JsonValue.parse({
+        ...slackShapeJson(),
+        'templates': {
+          'message': {_secret: 1},
+        },
+      }),
+    ),
+    'an address prefix': () => PostShape.fromJson(
+      JsonValue.parse({
+        ...slackShapeJson(),
+        'address': {
+          'base': {'literal': 'https://$_secret.example'},
+          'segments': <Object?>[],
+        },
+      }),
+    ),
+    'a drawn post that does not fit': () => GrantToPost.fromJson(
+      JsonValue.parse({
+        ..._valid['a granted post']!.$1,
+        'drawn': drawn([slackBody(_secret)]).toJson(),
       }),
     ),
     'an unknown UserSaid shape': () =>

@@ -65,6 +65,10 @@ Future<RefusalSites> resolvedRefusalSites(
 /// refusal, so what they are handed can't reach a refusal's message.
 const _neverRefuses = {'isInterchangeText', 'replaceNonInterchangeCharacters'};
 
+/// checked_json's readers that take a key from data and name it in a
+/// refusal by its position among the fields, never by its text.
+const _namesKeyByPosition = {'valueAtKeyFromData'};
+
 bool _fromCheckedJson(Element? e) {
   final uri = e?.library?.uri;
   return uri != null &&
@@ -103,7 +107,8 @@ final class _Walk extends RecursiveAstVisitor<void> {
       final parameter = argument.correspondingParameter;
       if (!_fromCheckedJson(parameter) ||
           parameter == null ||
-          _neverRefuses.contains(parameter.enclosingElement?.name)) {
+          _neverRefuses.contains(parameter.enclosingElement?.name) ||
+          _namesKeyByPosition.contains(parameter.enclosingElement?.name)) {
         continue;
       }
       final value = argument.argumentExpression;

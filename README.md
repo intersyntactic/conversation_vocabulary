@@ -19,10 +19,10 @@ inside `strictly`, and hand that on.
 
 A refusal is a `JsonFieldException` naming the whole path the read took
 to the fault and what it wanted there, such as
-`` `postEndpoint.addressPrefix.origin` is not an origin ``. The path
-starts with the steps your own read took to the value, and this package
-adds only keys it names in code and positions: a name in `mustEqual` is
-the sender's, so it is named by position, `mustEqual{2}`. So a refusal
+`` `postEndpoint.shape` is not a post shape id ``. The path starts with
+the steps your own read took to the value, and this package adds only
+keys it names in code and positions: a pinned name is the sender's, so it
+is named by position, `pinned{2}`. So a refusal
 repeats no sender text only if your read didn't put any there: reach the
 value by literal keys, never by a key the sender sent. An object keyed by
 the sender is read with `decodedFields`, which names a field by position.
@@ -73,65 +73,84 @@ checked_json writes every object.
 
 ## A post
 
-- `PostEndpoint`: where posts into an event's conversation go, sealed,
-  one case for each way a post is kept to its conversation. No case names
-  a chat service.
-  - `WebPostEndpoint`, sealed, for posts sent as web requests. It has
-    an `origin`.
-    - `PostsUnderWebAddress`: an `AddressPrefix` that names the
-      conversation, as Teams' Bot Connector takes posts.
-      `admitsAddress(to, path)` says whether a request is under it.
-    - `PostsWithPinnedBodyFields`: one path on an origin, and the
-      `PinnedBodyFields` that name the conversation in a post's JSON body,
-      as Slack's `chat.postMessage` takes posts. No writer authors a
-      request to one: the enforcer builds each from the post's text alone.
-      - `PinnedBodyFields`: the fields that put a post in its
-        conversation, `mustEqual` (each `BodyFieldName` with the exact
-        string it holds), and the `textField` a post's text goes in.
-        Made by `pinning(mustEqual, textField:)`. `postBody(text)` is the
-        only body a post is sent with: the pins and the text under
-        `textField`, nothing else. A conversation whose text goes in a
-        nested field, as WhatsApp Cloud's `text.body` does, has no post
-        endpoint: its module emits none.
-        A pin is read with `pinned(name)`, and all of them as `pins`, pairs
-        of name and string; the map itself is private, so a `String` key
-        or a spread into JSON doesn't compile.
-      - `BodyFieldName`: a letter or `_`, then up to 63 letters, digits or
-        `_`.
-  - `PostsThroughDriverToAddress`: an `AddressInExternalSystem` that a
-    driver sends the post to over its service's own protocol, as a
-    WhatsApp linked device does. No web request is made. The post's
-    writer draws only content, so it can't name an address. The type
-    doesn't confine a post by itself: the enforcer must check the address
-    is the trajectory's own, then build the driver's `SendToAddress` from
-    the endpoint it granted.
+A post goes out in three steps. The flight director approves a post's
+`PostContent`. The platform's connector, a program of its own, draws the
+JSON body of each request and proposes them as a `DrawnPost`. The flight
+director grants them as a `GrantToPost` only when every body fits the
+platform's signed-off `PostShape` and every text slot is exactly an escaped
+run of the approved text; the web driver sends what was granted. No core
+program links a connector's code, and the connector sends nothing and holds
+no credentials.
+
+Every byte that leaves is either a part of a signed-off shape or approved
+text. Faithful rendering is not promised: a drawing may drop, reorder or
+repeat text, which the connector's own tests answer for. A known limit,
+accepted: which templates a drawing uses, and in what order, is a covert
+channel only a tampered drawing program could use; it carries a few bits a
+post and no new bytes.
+
+- `PostShape`: how one platform's posts look, as data, made by `of` or
+  read by `fromJson`, refused when a template or escape table it names
+  isn't given, its `body` isn't a template, templates only name each other
+  round a loop, `maxRequestsPerPost` is below 1, it holds text JSON can't
+  carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
+  its canonical JSON, by which a rules row names it. It holds:
+  - `platform`: the `AddressSource` whose conversations it posts to.
+  - `address`: a `PostAddress`, its `base` either a `LiteralBase` (one
+    https `AddressPrefix`) or a `PinnedBase` (a pinned value that must lie
+    within one of its https prefixes, compared as parsed addresses with
+    `AddressPrefix.covers`, never as text), then `segments`, each a
+    `LiteralSegment` or `PinnedSegment`, sent percent-encoded as one
+    segment so a pinned value can't add a `/`, `?` or `#`.
+  - `escapeTables`: each an `EscapeTable`, what each listed character
+    becomes in a text slot, such as Slack's `&` → `&amp;`; a character it
+    doesn't list stays as it is. JSON's own escaping is the wire's.
+  - `templates`, each a `BodyNode`: `LiteralNode` (exactly this JSON,
+    booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
+    to `max` items, each fitting one of its templates), `PinnedNode` (the
+    conversation's value), `TextNode` (an escaped run of the approved text,
+    at most `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
+    `TrajectoryNode` (the posting trajectory's id in hex), `TemplateNode`.
+  - `body`, the template every request body must fit,
+    `maxRequestsPerPost`, and `response`, the `CreationReadingRule` that
+    reads each answer.
+  - No headers: the content type is `postContentType`, and the web driver
+    adds the account's credential.
+- `PostEndpoint`: where posts into a conversation go, its `platform` (an
+  `AddressSource`) and the values the conversation pins (`pinned(name)`,
+  `pins`), never which shape: a platform may have several, such as Slack's
+  with link previews and without, and each agency's rules name the one it
+  signed. Made by `of(platform, pins)`, never with no pins or one JSON
+  can't carry. The values come from the relay's vouched admission, never
+  from a drawing. `GrantToPost.of` grants under a shape only to an endpoint
+  of the shape's platform whose pins the shape admits (`admitsPins`):
+  exactly its `pinNames`, a pinned base within its prefixes.
+- `DrawnPost`: the bodies a connector drew for the post granted at `post`
+  (an `EntryId`), in `trajectory`, as `JsonObject`s, never none. It holds
+  no address, method, account or pin. The flight director checks only the
+  first drawing for a grant, and refuses one whose trajectory isn't the
+  grant's.
+- `AnswerToPostGrant`, sealed, what a connector answers to a granted
+  post: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
+  closed set (`tooLong`, `unknownShape`), which the flight director turns
+  into a deny
+  carrying that reason. The first answer to a grant wins, either kind.
+- `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
+  content:, drawn:)`, which is the check. Each text slot must EQUAL its
+  table's escape of a contiguous run of the content's text, or of its
+  footer, never straddling the two, after `\r\n` and `\r` become `\n`; a
+  run starts and ends on a character, so a slot can't be part of one
+  character's escape. Its `requests` POST the canonical bytes of each body
+  it checked, never the drawer's bytes, following no redirect.
+  `outcomeOf(sent)` reads them as `PostedMessage`s. Its JSON holds what
+  `of` was given, and `fromJson` checks it again.
+- `PinName`, `TemplateName`, `EscapeTableName`: a letter or `_`, then up to
+  63 letters, digits or `_`.
 - `PostContent`: a post's `PostText` and an optional footer, such as
   a turn's usage. Its JSON is `{"text": …, "footer": …?}`.
-- `PostedMessage`: the message the agent posted, sealed, with one case for
-  each `PostEndpoint` case. Each case is made only by `answering`, which
-  takes the endpoint it answers and its conversation from it, or by
-  `decodePostedMessage`.
-  - `PostedUnderWebAddress`: the conversation's `AddressPrefix` and the
-    `ServerAssignedMessageId` its server gave the message.
-  - `PostedWithPinnedBodyFields`: the whole endpoint (origin, path and
-    `PinnedBodyFields`, since a path can name the account that posted, as
-    WhatsApp's sending number does) and the `ServerAssignedMessageId` the
-    service gave the message, such as a Slack `ts`.
-  - `PostedThroughDriverToAddress`: the endpoint's
-    `AddressInExternalSystem` and the message's `SourceMessageId`, which a
-    sender may choose, as a WhatsApp linked device does.
-- `SendToAddress`: what a driver sends for a post to a
-  `PostsThroughDriverToAddress`: the endpoint's address and the post's
-  `PostText` pieces, in order, each posted as a message of its own, and
-  the `GrantToPostKey` of the granted post. Made only by `answering` the
-  endpoint, never with no pieces or no key.
-- `GrantToPostKey`: equal exactly when two sends are the same granted
-  post, even after the enforcer decides it again. The enforcer sets it
-  from the proposal entry's id, which deciding again never changes, as it
-  can the decision's; a driver that picks its own message
-  ids derives each from it and the piece's index, so a resend reuses them.
-  It is exactly 64 lower-case hex digits, the way an entry id is written,
-  and prints as itself.
+- `PostedMessage`: a message the agent posted, the `PostEndpoint` it was
+  granted to and the `ServerAssignedMessageId` the service gave it, made
+  only by `answering` or `decodePostedMessage`.
 - `PostText`: what a post says, never only whitespace or Unicode format
   characters (such as U+200B), kept exactly as given. It has no length
   limit; a driver splits a long text. Its JSON is a plain string.
@@ -158,19 +177,18 @@ checked_json writes every object.
   mission an address belongs to.
 
 `package:is_conversation_vocabulary/post_endpoint.dart` exports
-`PostEndpoint`, `SendToAddress` and their JSON alone, for code that must
-not load a decoder of what strangers sent, such as an enforcer or a
-driver: it reaches none of `UserSaid`, `Quote` or `WhatChanged`.
+`PostEndpoint`, `PostShape` and their JSON alone, for code that must not
+load a decoder of what strangers sent, such as an enforcer or a driver: it
+reaches none of `UserSaid`, `Quote` or `WhatChanged`.
 
-Each sealed post type has an `encodeX` / `decodeX` pair. A decode
-refuses an unknown case or a field that is missing, extra or malformed.
-An endpoint and the message posted to it name their case the same
-way:
+Each post type has a JSON form that a decode reads only as it was written,
+refusing a field that is missing, extra or malformed, and naming a key a
+sender chose only by its position. A shape's node is an object with one
+field naming its kind:
 
-    {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"}}
-    {"case":"with-pinned-body-fields","origin":"https://slack.com","path":"/api/chat.postMessage","pinned":{"mustEqual":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"textField":"text"},"id":"1700000000.000200"}
-    {"case":"through-driver-to-address","address":"whatsapp-linked:61400000000@s.whatsapp.net"}
-    {"case":"through-driver-to-address","address":"whatsapp-linked:61400000000@s.whatsapp.net","id":"3EB0C767D26A1D8E4F21"}
+    {"platform":"slack","address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"body":"message","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"response":{…},"templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}}}
+    {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
+    {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"post":"<entry id>","trajectory":"<trajectory id>"}
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed

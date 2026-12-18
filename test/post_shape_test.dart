@@ -1,0 +1,282 @@
+// A post shape is data: it reads back as it was written, is named by its
+// canonical bytes, and is refused when it is incomplete.
+import 'dart:convert';
+
+import 'package:checked_json/checked_json.dart';
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:test/test.dart';
+
+import 'read_under.dart';
+import 'shapes.dart';
+
+PostShape _read(Map<String, Object?> json) =>
+    PostShape.fromJson(JsonValue.parse(json));
+
+Map<String, Object?> _withTemplates(
+  Map<String, Object?> templates, {
+  String body = 'message',
+}) => {...slackShapeJson(), 'templates': templates, 'body': body};
+
+void main() {
+  test('every shape reads back to the same JSON and the same id', () {
+    for (final shape in [slackShape, whatsAppShape, teamsShape]) {
+      final back = PostShape.fromJson(
+        JsonValue.parse(jsonDecode(jsonEncode(shape.toJson()))),
+      );
+      expect(back.toJson(), shape.toJson());
+      expect(back.id, shape.id);
+    }
+  });
+
+  test('the id is the sha256 of the canonical JSON, whatever order it was '
+      'written in', () {
+    final reordered = Map.fromEntries(
+      slackShapeJson().entries.toList().reversed,
+    );
+    expect(_read(reordered).id, slackShape.id);
+    expect(slackShape.id, isNot(whatsAppShape.id));
+    expect(PostShapeId.parse(slackShape.id.hex), slackShape.id);
+  });
+
+  test('a shape names its platform, and a platform it does not know is '
+      'refused', () {
+    expect(slackShape.platform, AddressSource.slack);
+    expect(teamsShape.platform, AddressSource.teams);
+    expect(
+      () => PostShape.fromJson(
+        readUnder(ConsumerField.granted, {
+          ...slackShapeJson(),
+          'platform': 'irc',
+        }),
+      ),
+      refusedAs('`granted.platform` is not an address source'),
+    );
+  });
+
+  test('pin names are every pinned base, segment and body value', () {
+    expect(
+      {for (final n in teamsShape.pinNames) n.value},
+      {'serviceUrl', 'conversation'},
+    );
+    expect(
+      {for (final n in whatsAppShape.pinNames) n.value},
+      {'phone_number_id', 'recipient_type', 'to'},
+    );
+  });
+
+  group('an incomplete shape is refused', () {
+    for (final (what, json) in [
+      ('a body template not given', {...slackShapeJson(), 'body': 'missing'}),
+      (
+        'a template named but not given',
+        _withTemplates({
+          'message': {'template': 'missing'},
+        }),
+      ),
+      (
+        'an escape table named but not given',
+        _withTemplates({'message': text('missing')}),
+      ),
+      (
+        'a loop of bare template names',
+        _withTemplates({
+          'message': {'template': 'other'},
+          'other': {'template': 'message'},
+        }),
+      ),
+      ('no requests a post', {...slackShapeJson(), 'maxRequestsPerPost': 0}),
+    ]) {
+      test(what, () {
+        expect(
+          () => PostShape.fromJson(readUnder(ConsumerField.granted, json)),
+          refusedAs(
+            '`granted` is not a post shape that pins something, whose every '
+            'name resolves, with no loop of bare template names and a '
+            'maxRequestsPerPost of 1 or more',
+          ),
+        );
+      });
+    }
+
+    test('a shape that pins nothing, which would send every conversation\'s '
+        'posts to one place', () {
+      expect(
+        () => _read({
+          ...slackShapeJson(),
+          'templates': {
+            'message': object({'text': text('slack')}),
+          },
+        }),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
+    test('a string JSON can not carry, built in code', () {
+      PostShape? withTable(Map<String, String> table) => PostShape.of(
+        platform: AddressSource.slack,
+        base: LiteralBase.of(addressPrefixFromText('https://slack.com/api/')!)!,
+        segments: [LiteralSegment.of('chat.postMessage')!],
+        escapeTables: {EscapeTableName.parse('t')!: EscapeTable.of(table)!},
+        templates: {
+          TemplateName.parse('m')!: ObjectNode({
+            'channel': PinnedNode(PinName.parse('channel')!),
+          }),
+        },
+        body: TemplateName.parse('m')!,
+        maxRequestsPerPost: 1,
+        response: slackReadingRule,
+      );
+      expect(withTable({'<': '&lt;'}), isNotNull);
+      expect(withTable({'<': '\uD800'}), isNull);
+      expect(
+        PostShape.of(
+          platform: AddressSource.slack,
+          base: LiteralBase.of(
+            addressPrefixFromText('https://slack.com/api/')!,
+          )!,
+          segments: [],
+          escapeTables: {},
+          templates: {
+            TemplateName.parse('m')!: ObjectNode({
+              '\uFFFE': PinnedNode(PinName.parse('channel')!),
+            }),
+          },
+          body: TemplateName.parse('m')!,
+          maxRequestsPerPost: 1,
+          response: slackReadingRule,
+        ),
+        isNull,
+      );
+    });
+
+    test('a template that refers to itself inside an object is allowed', () {
+      expect(
+        _withTemplates({
+          'message': object({
+            'inner': {
+              'list': {
+                'of': ['message'],
+                'min': 0,
+                'max': 1,
+              },
+            },
+          }),
+        }),
+        isNotNull,
+      );
+    });
+  });
+
+  group('a malformed part is refused where it is', () {
+    for (final (what, templates, wanted) in [
+      (
+        'a node with two fields',
+        {
+          'message': {'literal': 1, 'pinned': 'channel'},
+        },
+        '`templates{0}` is not a body node: an object with one known field',
+      ),
+      (
+        'a node of no known kind',
+        {
+          'message': {'regex': '.*'},
+        },
+        '`templates{0}` is not a body node: an object with one known field',
+      ),
+      (
+        'a list whose min is above its max',
+        {
+          'message': {
+            'list': {
+              'of': ['message'],
+              'min': 2,
+              'max': 1,
+            },
+          },
+        },
+        '`templates{0}.list` is not a list node: one or more templates, '
+            '0 <= min <= max',
+      ),
+      (
+        'a text slot with no room',
+        {'message': text('slack', maxLength: 0)},
+        '`templates{0}.text` is not a text node with a maxLength of 1 or more',
+      ),
+      (
+        'a trajectory node with fields',
+        {
+          'message': {
+            'trajectory': {'x': 1},
+          },
+        },
+        '`templates{0}.trajectory` is not a body node: an object with one '
+            'known field',
+      ),
+    ]) {
+      test(what, () {
+        expect(
+          () => PostShape.fromJson(JsonValue.parse(_withTemplates(templates))),
+          refusedAs(wanted),
+        );
+      });
+    }
+
+    test('an escape table key that is not one character', () {
+      expect(
+        () => _read({
+          ...slackShapeJson(),
+          'escapeTables': {
+            'slack': {'&&': '&amp;&amp;'},
+          },
+        }),
+        refusedAs(
+          '`escapeTables{0}` is not an escape table, each key exactly one '
+          'character',
+        ),
+      );
+    });
+
+    test('a base that is not https, or a pinned base with nowhere to be', () {
+      expect(
+        () => _read({
+          ...slackShapeJson(),
+          'address': {
+            'base': {'literal': 'http://slack.com/api/'},
+            'segments': <Object?>[],
+          },
+        }),
+        refusedAs('`address.base.literal` is not an https address prefix'),
+      );
+      expect(
+        () => _read({
+          ...teamsShapeJson(),
+          'address': {
+            'base': {'pinned': 'serviceUrl', 'within': <Object?>[]},
+            'segments': <Object?>[],
+          },
+        }),
+        refusedAs(
+          '`address.base.within` is not one or more https address prefixes',
+        ),
+      );
+    });
+  });
+
+  test('an address prefix is written as text and read back', () {
+    for (final text in [
+      'https://slack.com/api/',
+      'https://smba.trafficmanager.net/',
+      'https://smba.trafficmanager.net/au/',
+    ]) {
+      expect(addressPrefixText(addressPrefixFromText(text)!), text);
+    }
+    for (final text in [
+      'https://slack.com',
+      'https://slack.com/api',
+      'slack.com/api/',
+      'https://slack.com/a?b/',
+    ]) {
+      expect(addressPrefixFromText(text), isNull, reason: text);
+    }
+  });
+}
