@@ -1,39 +1,37 @@
 /// Where posts into an event's conversation go, as its relay vouches for
-/// it, and its form in the logbook: a signed-off post shape and the values
-/// the conversation pins. No case names a chat service; a relay turns its
-/// service's ids into pinned values.
+/// it, and its form in the logbook: the platform and the values the
+/// conversation pins.
 library;
 
 import 'package:checked_json/checked_json.dart'
-    show JsonFieldException, JsonObject, JsonValue;
+    show JsonFieldException, JsonObject, JsonValue, isInterchangeText;
 
-import 'post_shape.dart';
+import 'address_in_external_system.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
-/// Posts of [shape], filled in with the conversation's pinned values, such
-/// as Slack's `channel` and `thread_ts` or Teams' `serviceUrl` and
-/// `conversation`.
+/// Where posts into a conversation go: its [platform] and the values the
+/// conversation pins, such as Slack's `channel` and `thread_ts` or Teams'
+/// `serviceUrl` and `conversation`.
 ///
-/// The values come only from the relay's vouched admission, recorded when
-/// the trajectory starts; a drawing program never supplies them, so it
-/// can't aim a post at another conversation.
-///
-/// Made by [of], which checks the values against the shape, or read back
-/// by [decodePostEndpoint], which can't, since the logbook holds the
-/// shape's id and not the shape: `GrantToPost.of` checks them again with
-/// the shape before anything is sent.
+/// It says where, never how: which of the platform's shapes a post takes is
+/// each agency's choice, named in its rules. The values come only from the
+/// relay's vouched admission, recorded when the trajectory starts; a drawing
+/// program never supplies them, so it can't aim a post at another
+/// conversation. `GrantToPost.of` checks them against the shape before
+/// anything is sent: the same platform, and exactly the shape's pins.
 final class PostEndpoint {
-  PostEndpoint._(this.shape, Map<PinName, String> pins)
+  PostEndpoint._(this.platform, Map<PinName, String> pins)
     : _pins = Map.unmodifiable(pins);
 
-  /// Posts of [shape] with [pins]; null unless [PostShape.admitsPins]
-  /// admits them.
-  static PostEndpoint? of(PostShape shape, Map<PinName, String> pins) =>
-      shape.admitsPins(pins) ? PostEndpoint._(shape.id, pins) : null;
+  /// Posts to [platform] with [pins]; null when there are none, or a value
+  /// holds text JSON can't carry.
+  static PostEndpoint? of(AddressSource platform, Map<PinName, String> pins) =>
+      pins.isEmpty || !pins.values.every(isInterchangeText)
+      ? null
+      : PostEndpoint._(platform, pins);
 
-  /// The signed-off shape these posts take.
-  final PostShapeId shape;
+  final AddressSource platform;
 
   final Map<PinName, String> _pins;
 
@@ -50,40 +48,47 @@ final class PostEndpoint {
   @override
   bool operator ==(Object other) =>
       other is PostEndpoint &&
-      other.shape == shape &&
+      other.platform == platform &&
       other._pins.length == _pins.length &&
       pins.every((p) => other.pinned(p.$1) == p.$2);
 
   @override
-  int get hashCode => Object.hash(shape, Object.hashAllUnordered(pins));
+  int get hashCode => Object.hash(platform, Object.hashAllUnordered(pins));
 
-  /// The shape and the pinned names, never a pinned value: a value is any
-  /// string, so printing it could put a control character in a log.
+  /// The platform and the pinned names, never a pinned value: a value is
+  /// any string, so printing it could put a control character in a log.
   @override
-  String toString() => 'PostEndpoint(${shape.hex}, ${_pins.keys.join(', ')})';
+  String toString() =>
+      'PostEndpoint(${platform.prefix}, ${_pins.keys.join(', ')})';
 }
 
-/// [endpoint] as JSON: `{"shape": <shape id>, "pinned": {<name>: <string>}}`.
+/// [endpoint] as JSON:
+/// `{"platform": <address source>, "pinned": {<name>: <string>, ...}}`.
 JsonObject encodePostEndpoint(PostEndpoint endpoint) => JsonObject.of({
-  'shape': endpoint.shape.hex,
+  'platform': endpoint.platform.prefix,
   'pinned': {for (final (name, value) in endpoint.pins) name.value: value},
 });
 
 /// [json] read back as the endpoint [encodePostEndpoint] wrote. A
 /// [JsonFieldException] naming the path to the fault for anything it
-/// doesn't write. A pinned name is the sender's, so a refusal names it by
-/// position: `pinned{2}`.
-PostEndpoint decodePostEndpoint(JsonValue json) => json.asObject().strictly(
-  (r) => PostEndpoint._(
-    parsedOrRefused(
-      r.value('shape'),
-      PostShapeId.parse,
-      WantedValue.postShapeId,
-    ),
-    {
-      for (final (:where, :key, :value)
-          in r.object('pinned').decodedFields((v) => v.asString()))
-        PinName.parse(key) ?? refused(where, WantedValue.pinName): value,
-    },
-  ),
-);
+/// doesn't write, or for no pins. A pinned name is the sender's, so a
+/// refusal names it by position: `pinned{2}`.
+PostEndpoint decodePostEndpoint(JsonValue json) => json.asObject().strictly((
+  r,
+) {
+  final pinned = r.value('pinned');
+  return PostEndpoint.of(
+        parsedOrRefused(
+          r.value('platform'),
+          AddressSource.parse,
+          WantedValue.addressSource,
+        ),
+        {
+          for (final (:where, :key, :value) in pinned.asObject().decodedFields(
+            (v) => v.asString(),
+          ))
+            PinName.parse(key) ?? refused(where, WantedValue.pinName): value,
+        },
+      ) ??
+      refused(pinned.path, WantedValue.oneOrMorePins);
+});

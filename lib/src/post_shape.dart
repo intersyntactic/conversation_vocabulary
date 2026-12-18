@@ -24,6 +24,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show CreationReadingRule;
 
+import 'address_in_external_system.dart';
 import 'escape_table.dart';
 import 'refused.dart';
 import 'shape_names.dart';
@@ -224,7 +225,7 @@ final class PostShapeId extends Sha256Name {
   };
 }
 
-/// How one platform's posts look: where they go ([address]), what each
+/// How one [platform]'s posts look: where they go ([address]), what each
 /// request's body may be ([templates], starting at [body]), how its text
 /// slots escape ([escapeTables]), how many requests one post may take
 /// ([maxRequestsPerPost]), and how a response is read ([response]).
@@ -233,6 +234,7 @@ final class PostShapeId extends Sha256Name {
 /// granted, and its account by the web driver.
 final class PostShape {
   PostShape._(
+    this.platform,
     this.address,
     Map<EscapeTableName, EscapeTable> escapeTables,
     Map<TemplateName, BodyNode> templates,
@@ -248,6 +250,7 @@ final class PostShape {
   /// 1, a string JSON can't carry, or nothing pinned, since a shape that
   /// pins nothing would send every conversation's posts to one place.
   static PostShape? of({
+    required AddressSource platform,
     required AddressBase base,
     required List<PathSegment> segments,
     required Map<EscapeTableName, EscapeTable> escapeTables,
@@ -287,6 +290,7 @@ final class PostShape {
       }
     }
     final shape = PostShape._(
+      platform,
       PostAddress._(base, segments),
       escapeTables,
       templates,
@@ -309,6 +313,11 @@ final class PostShape {
       ),
     );
     return PostShape.of(
+          platform: parsedOrRefused(
+            r.value('platform'),
+            AddressSource.parse,
+            WantedValue.addressSource,
+          ),
           base: base,
           segments: segments,
           escapeTables: {
@@ -335,6 +344,12 @@ final class PostShape {
         ) ??
         refused(json.path, WantedValue.postShape);
   });
+
+  /// The platform whose conversations this shape posts to. A platform may
+  /// have several shapes, such as Slack's with link previews and without,
+  /// and each agency's rules name the one it signed; a post is granted
+  /// under a shape only to an endpoint of the same platform.
+  final AddressSource platform;
 
   final PostAddress address;
   final Map<EscapeTableName, EscapeTable> escapeTables;
@@ -378,7 +393,8 @@ final class PostShape {
 
   /// This shape as JSON:
   ///
-  ///     {"address": {"base": <base>, "segments": [<segment>, ...]},
+  ///     {"platform": <address source>,
+  ///      "address": {"base": <base>, "segments": [<segment>, ...]},
   ///      "escapeTables": {<name>: {<character>: <string>, ...}, ...},
   ///      "templates": {<name>: <node>, ...},
   ///      "body": <template name>,
@@ -400,6 +416,7 @@ final class PostShape {
   ///     {"trajectory": {}}
   ///     {"template": <template name>}
   JsonObject toJson() => JsonObject.of({
+    'platform': platform.prefix,
     'address': {
       'base': switch (address.base) {
         LiteralBase(:final prefix) => {'literal': addressPrefixText(prefix)},

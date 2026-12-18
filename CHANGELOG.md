@@ -14,9 +14,13 @@ December 07:40 and 07:48).
   post with a `DrawnPost` or a `RefusedToDraw`, whose reason is the closed
   `WhyNotDrawn` (`tooLong`, wire `too-long`), so a post that doesn't fit
   its platform is denied with a reason rather than left to expire.
-- **`PostEndpoint` is one class**: a shape's id and the conversation's
-  pinned values, made by `PostEndpoint.of(shape, pins)`. Its JSON is
-  `{"shape": …, "pinned": {…}}`.
+- **`PostEndpoint` is one class**: the conversation's platform, an
+  `AddressSource`, and its pinned values, made by
+  `PostEndpoint.of(platform, pins)`. It names no shape: each agency's rules
+  pick one of the platform's shapes (Nick, 19 December 08:48), and a shape
+  declares its `platform`, so a post is granted under a shape only to an
+  endpoint of the same platform. Its JSON is
+  `{"platform": …, "pinned": {…}}`.
 - **`GrantToPost` is one class**, made only by `GrantToPost.of(shape:, to:,
   asAccount:, trajectory:, content:, drawn:)`, which checks every body
   against the shape and every text slot as its escape table's form of a

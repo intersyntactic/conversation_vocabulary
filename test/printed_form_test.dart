@@ -12,7 +12,7 @@ final _printableAscii = RegExp(r'^[\x20-\x7e]*$');
 
 void main() {
   final text = PostText.parse(_hostile)!;
-  final hostileEndpoint = PostEndpoint.of(slackShape, {
+  final hostileEndpoint = PostEndpoint.of(AddressSource.slack, {
     PinName.parse('channel')!: _hostile,
     PinName.parse('thread_ts')!: _hostile,
   })!;
@@ -33,7 +33,7 @@ void main() {
   test('an endpoint prints its pin names, never their values', () {
     expect(
       hostileEndpoint.toString(),
-      'PostEndpoint(${slackShape.id.hex}, channel, thread_ts)',
+      'PostEndpoint(slack, channel, thread_ts)',
     );
   });
 

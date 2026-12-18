@@ -102,7 +102,7 @@ void main() {
       );
       GrantToPost? of(String slot) => GrantToPost.of(
         shape: shape,
-        to: PostEndpoint.of(shape, {
+        to: PostEndpoint.of(AddressSource.slack, {
           PinName.parse('channel')!: 'C123',
           PinName.parse('thread_ts')!: '1700000000.000100',
         })!,
@@ -142,7 +142,7 @@ void main() {
       expect(
         GrantToPost.of(
           shape: shape,
-          to: PostEndpoint.of(shape, {
+          to: PostEndpoint.of(AddressSource.slack, {
             for (final (name, value) in slackEndpoint.pins) name: value,
           })!,
           asAccount: hart,
@@ -274,7 +274,7 @@ void main() {
       final watch = Stopwatch()..start();
       final granted = GrantToPost.of(
         shape: shape,
-        to: PostEndpoint.of(shape, {
+        to: PostEndpoint.of(AddressSource.slack, {
           for (final (name, value) in slackEndpoint.pins) name: value,
         })!,
         asAccount: hart,
@@ -331,8 +331,46 @@ void main() {
       expect(_slack(['a', 'a', 'a', 'a']), isNull);
     });
 
-    test('an endpoint of another shape is refused', () {
+    test('an endpoint of another platform is refused, even with the '
+        'same pin names', () {
       expect(_slack(['a'], to: whatsAppEndpoint), isNull);
+      expect(
+        _slack([
+          'a',
+        ], to: PostEndpoint.of(AddressSource.teams, slackEndpoint.pinMap)),
+        isNull,
+      );
+    });
+
+    test('any of a platform\'s shapes may be granted to its endpoint, '
+        'each by its own rules', () {
+      final previews = PostShape.fromJson(
+        JsonValue.parse({
+          ...slackShapeJson(),
+          'templates': {
+            'message': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'text': text('slack'),
+              'unfurl_links': literal(true),
+            }),
+          },
+        }),
+      );
+      expect(previews.id, isNot(slackShape.id));
+      GrantToPost? under(PostShape shape, bool unfurl) => GrantToPost.of(
+        shape: shape,
+        to: slackEndpoint,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: content('a'),
+        drawn: drawn([
+          JsonObject.of({...slackBody('a').toJson(), 'unfurl_links': unfurl}),
+        ]),
+      );
+      expect(under(previews, true), isNotNull);
+      expect(under(slackShape, false), isNotNull);
+      expect(under(slackShape, true), isNull, reason: 'that agency said no');
     });
   });
 

@@ -92,8 +92,10 @@ post and no new bytes.
 - `PostShape`: how one platform's posts look, as data, made by `of` or
   read by `fromJson`, refused when a template or escape table it names
   isn't given, its `body` isn't a template, templates only name each other
-  round a loop, or `maxRequestsPerPost` is below 1. Its `id`, a
-  `PostShapeId`, is the sha256 of its canonical JSON. It holds:
+  round a loop, `maxRequestsPerPost` is below 1, it holds text JSON can't
+  carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
+  its canonical JSON, by which a rules row names it. It holds:
+  - `platform`: the `AddressSource` whose conversations it posts to.
   - `address`: a `PostAddress`, its `base` either a `LiteralBase` (one
     https `AddressPrefix`) or a `PinnedBase` (a pinned value that must lie
     within one of its https prefixes, compared as parsed addresses with
@@ -114,11 +116,15 @@ post and no new bytes.
     reads each answer.
   - No headers: the content type is `postContentType`, and the web driver
     adds the account's credential.
-- `PostEndpoint`: where posts into a conversation go, the `PostShapeId`
-  and the values the conversation pins (`pinned(name)`, `pins`). Made by
-  `of(shape, pins)` only when the pins are exactly the shape's
-  `pinNames`, with a pinned base within the shape's prefixes. The values
-  come from the relay's vouched admission, never from a drawing.
+- `PostEndpoint`: where posts into a conversation go, its `platform` (an
+  `AddressSource`) and the values the conversation pins (`pinned(name)`,
+  `pins`), never which shape: a platform may have several, such as Slack's
+  with link previews and without, and each agency's rules name the one it
+  signed. Made by `of(platform, pins)`, never with no pins or one JSON
+  can't carry. The values come from the relay's vouched admission, never
+  from a drawing. `GrantToPost.of` grants under a shape only to an endpoint
+  of the shape's platform whose pins the shape admits (`admitsPins`):
+  exactly its `pinNames`, a pinned base within its prefixes.
 - `DrawnPost`: the bodies a connector drew for the post granted at `post`
   (an `EntryId`), in `trajectory`, as `JsonObject`s, never none. It holds
   no address, method, account or pin. The flight director checks only the
@@ -179,8 +185,8 @@ refusing a field that is missing, extra or malformed, and naming a key a
 sender chose only by its position. A shape's node is an object with one
 field naming its kind:
 
-    {"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"body":"message","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"response":{…},"templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}}}
-    {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"shape":"<sha256 of the shape>"}
+    {"platform":"slack","address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"body":"message","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"response":{…},"templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}}}
+    {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
     {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"post":"<entry id>","trajectory":"<trajectory id>"}
 
 Each form is read only as this version writes it. A logbook entry records

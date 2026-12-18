@@ -173,9 +173,15 @@ void main() {
         'refused': _secret,
       }),
     ),
+    'a platform': () => decodePostEndpoint(
+      JsonValue.parse({
+        'platform': _secret,
+        'pinned': {'channel': 'a'},
+      }),
+    ),
     'a pin name': () => decodePostEndpoint(
       JsonValue.parse({
-        'shape': slackShape.id.hex,
+        'platform': 'slack',
         'pinned': {'$_secret.x': 'a'},
       }),
     ),

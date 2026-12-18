@@ -1,37 +1,92 @@
-// An endpoint is a shape's id and the conversation's pins, made only when
-// the pins are exactly the ones the shape needs.
+// An endpoint says where posts go, a platform and the conversation's pins;
+// a shape admits it only when the pins are exactly the ones it needs.
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
 
 import 'read_under.dart';
 import 'shapes.dart';
 
-PostEndpoint? _teams(String serviceUrl, {String conversation = '19:abc'}) =>
-    PostEndpoint.of(teamsShape, {
+bool _teamsAdmits(String serviceUrl, {String conversation = '19:abc'}) =>
+    teamsShape.admitsPins({
       PinName.parse('serviceUrl')!: serviceUrl,
       PinName.parse('conversation')!: conversation,
     });
 
 void main() {
-  group('the pins must be exactly the shape\'s', () {
-    test('a missing or extra pin is refused', () {
+  group('an endpoint', () {
+    test('has one or more pins, each one JSON can carry', () {
+      expect(PostEndpoint.of(AddressSource.slack, {}), isNull);
       expect(
-        PostEndpoint.of(slackShape, {PinName.parse('channel')!: 'C1'}),
-        isNull,
-      );
-      expect(
-        PostEndpoint.of(slackShape, {
-          for (final (name, value) in slackEndpoint.pins) name: value,
-          PinName.parse('extra')!: 'x',
+        PostEndpoint.of(AddressSource.slack, {
+          PinName.parse('channel')!: 'C1\uD800',
         }),
         isNull,
       );
     });
 
-    test('a pinned base must lie within the shape\'s prefixes, compared as '
+    test('reads back as it was written', () {
+      for (final endpoint in [slackEndpoint, whatsAppEndpoint, teamsEndpoint]) {
+        final json = encodePostEndpoint(endpoint);
+        expect(
+          decodePostEndpoint(readUnder(ConsumerField.postEndpoint, json)),
+          endpoint,
+        );
+      }
+    });
+
+    test('names its platform and pins on the wire, never a shape', () {
+      expect(encodePostEndpoint(slackEndpoint).toJson(), {
+        'platform': 'slack',
+        'pinned': {'channel': 'C123', 'thread_ts': '1700000000.000100'},
+      });
+    });
+
+    test('a pin name outside the alphabet is refused by position', () {
+      expect(
+        () => decodePostEndpoint(
+          readUnder(ConsumerField.postEndpoint, {
+            'platform': 'slack',
+            'pinned': {'a.b': 'x'},
+          }),
+        ),
+        refusedAs('`postEndpoint.pinned{0}` is not a pin name'),
+      );
+    });
+
+    test('no pins is refused', () {
+      expect(
+        () => decodePostEndpoint(
+          readUnder(ConsumerField.postEndpoint, {
+            'platform': 'slack',
+            'pinned': <String, Object?>{},
+          }),
+        ),
+        refusedAs('`postEndpoint.pinned` is not one or more pins'),
+      );
+    });
+
+    test('prints its platform and pin names, never a value', () {
+      expect('$slackEndpoint', 'PostEndpoint(slack, channel, thread_ts)');
+    });
+  });
+
+  group("a shape admits exactly its pins", () {
+    test('a missing or extra pin is refused', () {
+      expect(slackShape.admitsPins({PinName.parse('channel')!: 'C1'}), isFalse);
+      expect(
+        slackShape.admitsPins({
+          ...slackEndpoint.pinMap,
+          PinName.parse('extra')!: 'x',
+        }),
+        isFalse,
+      );
+      expect(slackShape.admitsPins(slackEndpoint.pinMap), isTrue);
+    });
+
+    test("a pinned base must lie within the shape's prefixes, compared as "
         'parsed addresses', () {
-      expect(_teams('https://smba.trafficmanager.net/au/'), isNotNull);
-      expect(_teams('https://smba.trafficmanager.net/'), isNotNull);
+      expect(_teamsAdmits('https://smba.trafficmanager.net/au/'), isTrue);
+      expect(_teamsAdmits('https://smba.trafficmanager.net/'), isTrue);
       for (final outside in [
         'https://smba.trafficmanager.net.evil.example/au/',
         'https://evil.example/smba.trafficmanager.net/',
@@ -40,68 +95,24 @@ void main() {
         'https://smba.trafficmanager.net/au',
         'not an address',
       ]) {
-        expect(_teams(outside), isNull, reason: outside);
+        expect(_teamsAdmits(outside), isFalse, reason: outside);
       }
     });
 
-    test('a pinned value JSON can not carry is refused', () {
-      expect(
-        PostEndpoint.of(slackShape, {
-          PinName.parse('channel')!: 'C1\uD800',
-          PinName.parse('thread_ts')!: '1',
-        }),
-        isNull,
-      );
-    });
-
     test('a pinned segment that would leave its place is refused', () {
+      const base = 'https://smba.trafficmanager.net/au/';
+      expect(_teamsAdmits(base, conversation: '..'), isFalse);
+      expect(_teamsAdmits(base, conversation: ''), isFalse);
       expect(
-        _teams('https://smba.trafficmanager.net/au/', conversation: '..'),
-        isNull,
-      );
-      expect(
-        _teams('https://smba.trafficmanager.net/au/', conversation: ''),
-        isNull,
-      );
-      expect(
-        _teams('https://smba.trafficmanager.net/au/', conversation: 'a/../b'),
-        isNull,
+        _teamsAdmits(base, conversation: 'a/../b'),
+        isFalse,
         reason: 'a%2F..%2Fb still holds `..`, which a web path refuses',
       );
       expect(
-        _teams('https://smba.trafficmanager.net/au/', conversation: 'a/b?c#d'),
-        isNotNull,
+        _teamsAdmits(base, conversation: 'a/b?c#d'),
+        isTrue,
         reason: 'percent-encoded into one segment',
       );
     });
-  });
-
-  test('reads back as it was written', () {
-    for (final endpoint in [slackEndpoint, whatsAppEndpoint, teamsEndpoint]) {
-      final json = encodePostEndpoint(endpoint);
-      expect(
-        decodePostEndpoint(readUnder(ConsumerField.postEndpoint, json)),
-        endpoint,
-      );
-    }
-  });
-
-  test('a pin name outside the alphabet is refused by position', () {
-    expect(
-      () => decodePostEndpoint(
-        readUnder(ConsumerField.postEndpoint, {
-          'shape': slackShape.id.hex,
-          'pinned': {'a.b': 'x'},
-        }),
-      ),
-      refusedAs('`postEndpoint.pinned{0}` is not a pin name'),
-    );
-  });
-
-  test('prints the shape and pin names, never a value', () {
-    expect(
-      '$slackEndpoint',
-      'PostEndpoint(${slackShape.id.hex}, channel, thread_ts)',
-    );
   });
 }

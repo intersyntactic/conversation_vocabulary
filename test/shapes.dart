@@ -52,6 +52,7 @@ Map<String, Object?> literal(Object? value) => {'literal': value};
 Map<String, Object?> object(Map<String, Object?> fields) => {'object': fields};
 
 Map<String, Object?> slackShapeJson() => {
+  'platform': 'slack',
   'address': {
     'base': {'literal': 'https://slack.com/api/'},
     'segments': [
@@ -76,12 +77,13 @@ Map<String, Object?> slackShapeJson() => {
 
 final slackShape = PostShape.fromJson(JsonValue.parse(slackShapeJson()));
 
-final slackEndpoint = PostEndpoint.of(slackShape, {
+final slackEndpoint = PostEndpoint.of(AddressSource.slack, {
   PinName.parse('channel')!: 'C123',
   PinName.parse('thread_ts')!: '1700000000.000100',
 })!;
 
 Map<String, Object?> whatsAppShapeJson() => {
+  'platform': 'whatsapp',
   'address': {
     'base': {'literal': 'https://graph.facebook.com/'},
     'segments': [
@@ -113,7 +115,7 @@ Map<String, Object?> whatsAppShapeJson() => {
 
 final whatsAppShape = PostShape.fromJson(JsonValue.parse(whatsAppShapeJson()));
 
-final whatsAppEndpoint = PostEndpoint.of(whatsAppShape, {
+final whatsAppEndpoint = PostEndpoint.of(AddressSource.whatsapp, {
   PinName.parse('phone_number_id')!: '106540352242922',
   PinName.parse('recipient_type')!: 'individual',
   PinName.parse('to')!: '61400000001',
@@ -128,6 +130,7 @@ Map<String, Object?> textBlock({Map<String, Object?> also = const {}}) =>
     });
 
 Map<String, Object?> teamsShapeJson() => {
+  'platform': 'teams',
   'address': {
     'base': {
       'pinned': 'serviceUrl',
@@ -190,7 +193,7 @@ Map<String, Object?> teamsShapeJson() => {
 
 final teamsShape = PostShape.fromJson(JsonValue.parse(teamsShapeJson()));
 
-final teamsEndpoint = PostEndpoint.of(teamsShape, {
+final teamsEndpoint = PostEndpoint.of(AddressSource.teams, {
   PinName.parse('serviceUrl')!: 'https://smba.trafficmanager.net/au/',
   PinName.parse('conversation')!: '19:abc@thread.v2',
 })!;

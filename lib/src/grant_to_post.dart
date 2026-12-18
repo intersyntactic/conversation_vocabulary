@@ -40,8 +40,8 @@ final class GrantToPost {
   /// [drawn] granted as [asAccount] to post [content] to [to], or null
   /// unless every check holds:
   ///
-  /// - [to] names [shape], and its pins are exactly the ones [shape] needs,
-  ///   a pinned base within the shape's;
+  /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
+  ///   the ones [shape] needs, a pinned base within the shape's;
   /// - [drawn] is for [trajectory], and has at most the shape's
   ///   [PostShape.maxRequestsPerPost] bodies;
   /// - each body fits the shape's body template, with every pinned value
@@ -61,7 +61,7 @@ final class GrantToPost {
     required PostContent content,
     required DrawnPost drawn,
   }) {
-    if (to.shape != shape.id ||
+    if (to.platform != shape.platform ||
         !shape.admitsPins(to.pinMap) ||
         drawn.trajectory != trajectory ||
         drawn.bodies.length > shape.maxRequestsPerPost) {
@@ -112,6 +112,8 @@ final class GrantToPost {
         refused(json.path, WantedValue.grantToPost);
   });
 
+  /// The shape the post was granted under: the one the agency's rules name
+  /// for [to]'s platform.
   final PostShape shape;
 
   /// The trajectory's own endpoint, never one a proposal names.

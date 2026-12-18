@@ -38,6 +38,21 @@ void main() {
     expect(PostShapeId.parse(slackShape.id.hex), slackShape.id);
   });
 
+  test('a shape names its platform, and a platform it does not know is '
+      'refused', () {
+    expect(slackShape.platform, AddressSource.slack);
+    expect(teamsShape.platform, AddressSource.teams);
+    expect(
+      () => PostShape.fromJson(
+        readUnder(ConsumerField.granted, {
+          ...slackShapeJson(),
+          'platform': 'irc',
+        }),
+      ),
+      refusedAs('`granted.platform` is not an address source'),
+    );
+  });
+
   test('pin names are every pinned base, segment and body value', () {
     expect(
       {for (final n in teamsShape.pinNames) n.value},
@@ -98,6 +113,7 @@ void main() {
 
     test('a string JSON can not carry, built in code', () {
       PostShape? withTable(Map<String, String> table) => PostShape.of(
+        platform: AddressSource.slack,
         base: LiteralBase.of(addressPrefixFromText('https://slack.com/api/')!)!,
         segments: [LiteralSegment.of('chat.postMessage')!],
         escapeTables: {EscapeTableName.parse('t')!: EscapeTable.of(table)!},
@@ -114,6 +130,7 @@ void main() {
       expect(withTable({'<': '\uD800'}), isNull);
       expect(
         PostShape.of(
+          platform: AddressSource.slack,
           base: LiteralBase.of(
             addressPrefixFromText('https://slack.com/api/')!,
           )!,
