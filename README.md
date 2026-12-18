@@ -177,9 +177,10 @@ post and no new bytes.
   mission an address belongs to.
 
 `package:is_conversation_vocabulary/post_endpoint.dart` exports
-`PostEndpoint`, `PostShape` and their JSON alone, for code that must not
-load a decoder of what strangers sent, such as an enforcer or a driver: it
-reaches none of `UserSaid`, `Quote` or `WhatChanged`.
+`PostEndpoint` and its JSON, `AddressInExternalSystem` and the shape names
+alone, for code that must not load a decoder of what strangers sent, such
+as an enforcer or a driver: it reaches checked_json and nothing else, so
+none of `UserSaid`, `Quote`, `WhatChanged` or a web response decoder.
 
 Each post type has a JSON form that a decode reads only as it was written,
 refusing a field that is missing, extra or malformed, and naming a key a

@@ -56,19 +56,30 @@ void main() {
     expect(reached.files, {
       'post_endpoint.dart',
       'src/address_in_external_system.dart',
-      'src/escape_table.dart',
       'src/post_endpoint.dart',
-      'src/post_shape.dart',
       'src/refused.dart',
       'src/shape_names.dart',
     });
-    expect(reached.packages, {
-      'dart:convert',
-      'package:checked_json/checked_json.dart',
-      'package:is_content_id/is_content_id.dart',
-      'package:is_web_address_vocabulary/is_web_address_vocabulary.dart',
-      'package:is_web_request_vocabulary/is_web_request_vocabulary.dart',
-    });
+    expect(reached.packages, {'package:checked_json/checked_json.dart'});
+  });
+
+  test('reaches no web response or outcome decoder, whatever else it '
+      'comes to reach', () {
+    // A new package here is a question about this library's promise, not
+    // a list to update: is_web_request_vocabulary decodes web responses,
+    // and is_outcome_vocabulary sits under it.
+    final reached = reach('lib/post_endpoint.dart');
+    for (final decoder in [
+      'package:is_web_request_vocabulary/',
+      'package:is_outcome_vocabulary/',
+      'package:is_web_address_vocabulary/',
+    ]) {
+      expect(
+        reached.packages.where((p) => p.startsWith(decoder)),
+        isEmpty,
+        reason: decoder,
+      );
+    }
   });
 
   test('the walk sees what the whole library reaches', () {

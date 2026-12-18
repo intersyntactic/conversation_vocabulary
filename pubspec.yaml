@@ -4,7 +4,7 @@ description: >-
   what became of that message, and the agent's posts into it (where each
   goes, what it says, the requests that send it, the id it was posted
   under), with their JSON.
-version: 0.15.0
+version: 0.15.1
 repository: https://github.com/intersyntactic/conversation_vocabulary
 
 environment:

@@ -90,6 +90,7 @@ final class EscapedText {
 }
 
 /// [text] with each `\r\n` and lone `\r` read as `\n`, as a post's text is
-/// compared with what was drawn from it.
+/// compared with what was drawn from it. A drawing program cuts its runs
+/// from this, so it and the check read line ends the same way.
 String withLineFeeds(String text) =>
     text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
