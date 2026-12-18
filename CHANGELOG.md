@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.1
+
+- **`package:is_conversation_vocabulary/post_endpoint.dart` reaches no
+  web response decoder again.** 0.15.0 exported `PostShape` from it,
+  whose `CreationReadingRule` brought in is_web_request_vocabulary's
+  response decoders and is_outcome_vocabulary, breaking the library's
+  promise to code that must never decode what strangers sent. It now
+  exports only `PostEndpoint` with its JSON, `AddressInExternalSystem`
+  and the shape names, reaching checked_json alone. `PostShape`,
+  `EscapeTable` and the rest are in the package's main library, as
+  before.
+
 ## 0.15.0
 
 Posts are drawn by a connector's own program and checked against a post
