@@ -11,6 +11,8 @@
   and the shape names, reaching checked_json alone. `PostShape`,
   `EscapeTable` and the rest are in the package's main library, as
   before.
+- `withLineFeeds` is exported from the main library, so a drawing program
+  cuts its runs from text read the way `GrantToPost.of` reads it.
 
 ## 0.15.0
 

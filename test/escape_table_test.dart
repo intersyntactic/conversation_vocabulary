@@ -40,4 +40,8 @@ void main() {
     expect(EscapeTable.of({'': 'x'}), isNull);
     expect(EscapeTable.of({'\u{1f600}': 'x'}), isNotNull);
   });
+
+  test('line ends are read as a drawing program reads them', () {
+    expect(withLineFeeds('a\r\nb\rc\n'), 'a\nb\nc\n');
+  });
 }

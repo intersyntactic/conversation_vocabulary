@@ -24,7 +24,7 @@ library;
 export 'src/address_in_external_system.dart';
 export 'src/conversation_kind.dart';
 export 'src/drawn_post.dart';
-export 'src/escape_table.dart' hide withLineFeeds;
+export 'src/escape_table.dart';
 export 'src/grant_to_post.dart';
 export 'src/input_field_id.dart';
 export 'src/post_content.dart';
