@@ -71,7 +71,7 @@ final class GrantToPost {
     if (address == null) return null;
     final check = _BodyCheck(shape, to, trajectory, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
-    if (!drawn.bodies.every((b) => check.fits(body, b))) return null;
+    if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
     final requests = [
       for (final b in drawn.bodies)
         GrantedRequest.under(
@@ -213,34 +213,60 @@ final class _BodyCheck {
   /// Each source escaped by each table, made when a slot first needs it.
   final _escaped = <EscapeTableName, List<EscapedText>>{};
 
-  bool fits(BodyNode node, JsonValue value) => switch (node) {
-    LiteralNode(value: final literal) => value == literal,
-    ObjectNode(:final fields) => switch (_objectOf(value)) {
-      final object? =>
-        object.length == fields.length &&
-            _literalsFirst(fields).every((field) {
-              final found = object.valueAtKeyFromData(field.key);
-              return found != null && fits(field.value, found);
-            }),
-      null => false,
-    },
-    ListNode(:final items, :final min, :final max) => switch (_listOf(value)) {
-      final list? =>
-        list.length >= min &&
-            list.length <= max &&
-            list.every(
-              (item) => items.any((name) => fits(_template(name), item)),
-            ),
-      null => false,
-    },
-    PinnedNode(:final name) => _stringOf(value) == _to.pinned(name),
-    TextNode() => switch (_stringOf(value)) {
-      final slot? => _holdsText(node, slot),
-      null => false,
-    },
-    TrajectoryNode() => _stringOf(value) == _trajectory.hex,
-    TemplateNode(:final name) => fits(_template(name), value),
-  };
+  /// Each node already asked about a place in the body being checked, and
+  /// the answer, so every pair is worked out once: a list item tried against
+  /// every template, nested, would otherwise cost time exponential in its
+  /// depth.
+  final _answered = <(BodyNode, String), bool>{};
+
+  /// Whether [value], one whole request body, fits [node].
+  bool fitsBody(BodyNode node, JsonValue value) {
+    _answered.clear();
+    return _fits(node, value, '');
+  }
+
+  /// Whether [value], at [place] in the body, fits [node]. [place] names
+  /// the value's position from the body's top, a key by its length and
+  /// text so no two places share a name.
+  bool _fits(BodyNode node, JsonValue value, String place) =>
+      _answered[(node, place)] ??= switch (node) {
+        LiteralNode(value: final literal) => value == literal,
+        ObjectNode(:final fields) => switch (_objectOf(value)) {
+          final object? =>
+            object.length == fields.length &&
+                _literalsFirst(fields).every((field) {
+                  final found = object.valueAtKeyFromData(field.key);
+                  return found != null &&
+                      _fits(
+                        field.value,
+                        found,
+                        '$place/${field.key.length}:${field.key}',
+                      );
+                }),
+          null => false,
+        },
+        ListNode(:final items, :final min, :final max) => switch (_listOf(
+          value,
+        )) {
+          final list? =>
+            list.length >= min &&
+                list.length <= max &&
+                list.indexed.every(
+                  (item) => items.any(
+                    (name) =>
+                        _fits(_template(name), item.$2, '$place[${item.$1}]'),
+                  ),
+                ),
+          null => false,
+        },
+        PinnedNode(:final name) => _stringOf(value) == _to.pinned(name),
+        TextNode() => switch (_stringOf(value)) {
+          final slot? => _holdsText(node, slot),
+          null => false,
+        },
+        TrajectoryNode() => _stringOf(value) == _trajectory.hex,
+        TemplateNode(:final name) => _fits(_template(name), value, place),
+      };
 
   BodyNode _template(TemplateName name) =>
       _shape.templates[name]!; // PostShape.of resolves every name

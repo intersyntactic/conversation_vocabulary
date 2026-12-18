@@ -34,8 +34,8 @@ enum WantedValue {
   textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
   postShape(
     WantedPhrase(
-      'a post shape whose every name resolves, with no loop of bare '
-      'template names and a maxRequestsPerPost of 1 or more',
+      'a post shape that pins something, whose every name resolves, with '
+      'no loop of bare template names and a maxRequestsPerPost of 1 or more',
     ),
   ),
   postShapeId(WantedPhrase('a post shape id')),

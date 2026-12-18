@@ -75,12 +75,62 @@ void main() {
         expect(
           () => PostShape.fromJson(readUnder(ConsumerField.granted, json)),
           refusedAs(
-            '`granted` is not a post shape whose every name resolves, with no '
-            'loop of bare template names and a maxRequestsPerPost of 1 or more',
+            '`granted` is not a post shape that pins something, whose every '
+            'name resolves, with no loop of bare template names and a '
+            'maxRequestsPerPost of 1 or more',
           ),
         );
       });
     }
+
+    test('a shape that pins nothing, which would send every conversation\'s '
+        'posts to one place', () {
+      expect(
+        () => _read({
+          ...slackShapeJson(),
+          'templates': {
+            'message': object({'text': text('slack')}),
+          },
+        }),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
+    test('a string JSON can not carry, built in code', () {
+      PostShape? withTable(Map<String, String> table) => PostShape.of(
+        base: LiteralBase.of(addressPrefixFromText('https://slack.com/api/')!)!,
+        segments: [LiteralSegment.of('chat.postMessage')!],
+        escapeTables: {EscapeTableName.parse('t')!: EscapeTable.of(table)!},
+        templates: {
+          TemplateName.parse('m')!: ObjectNode({
+            'channel': PinnedNode(PinName.parse('channel')!),
+          }),
+        },
+        body: TemplateName.parse('m')!,
+        maxRequestsPerPost: 1,
+        response: slackReadingRule,
+      );
+      expect(withTable({'<': '&lt;'}), isNotNull);
+      expect(withTable({'<': '\uD800'}), isNull);
+      expect(
+        PostShape.of(
+          base: LiteralBase.of(
+            addressPrefixFromText('https://slack.com/api/')!,
+          )!,
+          segments: [],
+          escapeTables: {},
+          templates: {
+            TemplateName.parse('m')!: ObjectNode({
+              '\uFFFE': PinnedNode(PinName.parse('channel')!),
+            }),
+          },
+          body: TemplateName.parse('m')!,
+          maxRequestsPerPost: 1,
+          response: slackReadingRule,
+        ),
+        isNull,
+      );
+    });
 
     test('a template that refers to itself inside an object is allowed', () {
       expect(

@@ -44,6 +44,16 @@ void main() {
       }
     });
 
+    test('a pinned value JSON can not carry is refused', () {
+      expect(
+        PostEndpoint.of(slackShape, {
+          PinName.parse('channel')!: 'C1\uD800',
+          PinName.parse('thread_ts')!: '1',
+        }),
+        isNull,
+      );
+    });
+
     test('a pinned segment that would leave its place is refused', () {
       expect(
         _teams('https://smba.trafficmanager.net/au/', conversation: '..'),

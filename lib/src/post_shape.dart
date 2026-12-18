@@ -244,8 +244,9 @@ final class PostShape {
 
   /// A shape, or null when it is incomplete: a template or escape table
   /// named but not given, [body] not among [templates], a template that is
-  /// only another template's name round a loop, or [maxRequestsPerPost]
-  /// below 1.
+  /// only another template's name round a loop, [maxRequestsPerPost] below
+  /// 1, a string JSON can't carry, or nothing pinned, since a shape that
+  /// pins nothing would send every conversation's posts to one place.
   static PostShape? of({
     required AddressBase base,
     required List<PathSegment> segments,
@@ -256,9 +257,22 @@ final class PostShape {
     required CreationReadingRule response,
   }) {
     if (maxRequestsPerPost < 1 || !templates.containsKey(body)) return null;
+    final escapesCarried = escapeTables.values.every(
+      (table) => table.replacements.every(
+        (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
+      ),
+    );
+    final segmentsCarried = segments.every(
+      (segment) => switch (segment) {
+        LiteralSegment(:final text) => isInterchangeText(text),
+        PinnedSegment() => true,
+      },
+    );
+    if (!escapesCarried || !segmentsCarried) return null;
     bool resolves(BodyNode node) => switch (node) {
       LiteralNode() || PinnedNode() || TrajectoryNode() => true,
-      ObjectNode(:final fields) => fields.values.every(resolves),
+      ObjectNode(:final fields) =>
+        fields.keys.every(isInterchangeText) && fields.values.every(resolves),
       ListNode(:final items) => items.every(templates.containsKey),
       TextNode(:final escape) => escapeTables.containsKey(escape),
       TemplateNode(:final name) => templates.containsKey(name),
@@ -272,7 +286,7 @@ final class PostShape {
         node = templates[node.name];
       }
     }
-    return PostShape._(
+    final shape = PostShape._(
       PostAddress._(base, segments),
       escapeTables,
       templates,
@@ -280,6 +294,7 @@ final class PostShape {
       maxRequestsPerPost,
       response,
     );
+    return shape.pinNames.isEmpty ? null : shape;
   }
 
   /// [json] read back as [toJson] wrote it. A [JsonFieldException] naming
@@ -345,10 +360,13 @@ final class PostShape {
   });
 
   /// Whether [pins] are exactly what a conversation needs for this shape:
-  /// one value for each of [pinNames] and no other, a pinned base an https
+  /// one value for each of [pinNames] and no other, each one JSON can
+  /// carry, a pinned base an https
   /// address prefix within the shape's, and an address they fill in.
   bool admitsPins(Map<PinName, String> pins) {
-    if (pins.length != pinNames.length || !pinNames.every(pins.containsKey)) {
+    if (pins.length != pinNames.length ||
+        !pinNames.every(pins.containsKey) ||
+        !pins.values.every(isInterchangeText)) {
       return false;
     }
     if (address.base case final PinnedBase base) {

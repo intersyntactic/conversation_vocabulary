@@ -245,6 +245,53 @@ void main() {
       );
     });
 
+    test('a deep body against templates that each allow the other is '
+        'checked once per place, not once per path', () {
+      final shape = PostShape.fromJson(
+        JsonValue.parse({
+          ...slackShapeJson(),
+          'templates': {
+            'message': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'l': {'template': 'a'},
+            }),
+            for (final name in ['a', 'b'])
+              name: {
+                'list': {
+                  'of': ['a', 'b'],
+                  'min': 0,
+                  'max': 1,
+                },
+              },
+          },
+        }),
+      );
+      Object? nested = 1;
+      for (var i = 0; i < 200; i++) {
+        nested = [nested];
+      }
+      final watch = Stopwatch()..start();
+      final granted = GrantToPost.of(
+        shape: shape,
+        to: PostEndpoint.of(shape, {
+          for (final (name, value) in slackEndpoint.pins) name: value,
+        })!,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: content('x'),
+        drawn: drawn([
+          JsonObject.of({
+            'channel': 'C123',
+            'thread_ts': '1700000000.000100',
+            'l': nested,
+          }),
+        ]),
+      );
+      expect(granted, isNull, reason: 'the 1 at the bottom fits no list');
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
     test('nested text, a JSON boolean literal and a pinned path segment', () {
       final granted = GrantToPost.of(
         shape: whatsAppShape,
