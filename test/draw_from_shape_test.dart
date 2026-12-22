@@ -145,6 +145,18 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
+    test('a large literal reused past checked_json\'s count of values', () {
+      final shape = chain({
+        for (var i = 0; i < 10; i++)
+          't$i': object({
+            'a': {'template': 't${i + 1}'},
+            'b': {'template': 't${i + 1}'},
+          }),
+        't10': literal([for (var i = 0; i < 2000; i++) i]),
+      });
+      expect(_draw(shape, slackEndpoint, 'hi'), isNull);
+    });
+
     test('a chain within the limits still draws', () {
       final shape = chain({
         for (var i = 0; i < 10; i++)

@@ -87,8 +87,14 @@ JsonObject? drawFromShape({
     }
   }
 
-  return switch (draw(TemplateNode(shape.body), 1)) {
-    (:final json) => JsonObject.parse(json),
-    null => null,
-  };
+  final drawn = draw(TemplateNode(shape.body), 1);
+  if (drawn == null) return null;
+  try {
+    return JsonObject.parse(drawn.json);
+  } on JsonFieldException {
+    // The counts above stop a body with no end early; a literal stands for
+    // more values and levels than they count, so checked_json, which
+    // measures exactly, has the last word on the limits.
+    return null;
+  }
 }
