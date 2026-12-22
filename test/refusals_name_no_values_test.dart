@@ -175,7 +175,7 @@ void main() {
     ),
     'a platform': () => decodePostEndpoint(
       JsonValue.parse({
-        'platform': _secret,
+        'platform': '$_secret!',
         'pinned': {'channel': 'a'},
       }),
     ),

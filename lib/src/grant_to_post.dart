@@ -2,7 +2,8 @@ import 'dart:convert' show jsonEncode;
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_account_vocabulary/is_account_vocabulary.dart';
-import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart'
+    show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
@@ -14,6 +15,7 @@ import 'post_shape.dart';
 import 'posted_message.dart';
 import 'refused.dart';
 import 'shape_names.dart';
+import 'stream_position.dart';
 
 /// The content type of every post request: JSON with its charset. One
 /// value, so whoever builds a post from its grant sends the same bytes.
@@ -34,6 +36,7 @@ final class GrantToPost {
     this.asAccount,
     this.content,
     this.drawn,
+    this.streamPosition,
     Iterable<GrantedRequest> requests,
   ) : requests = List.unmodifiable(requests);
 
@@ -60,6 +63,7 @@ final class GrantToPost {
     required TrajectoryId trajectory,
     required PostContent content,
     required DrawnPost drawn,
+    StreamPosition? streamPosition,
   }) {
     if (to.platform != shape.platform ||
         !shape.admitsPins(to.pinMap) ||
@@ -69,7 +73,7 @@ final class GrantToPost {
     }
     final address = shape.address.filledIn(to.pinned);
     if (address == null) return null;
-    final check = _BodyCheck(shape, to, trajectory, content);
+    final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
     final requests = [
@@ -88,7 +92,15 @@ final class GrantToPost {
         )!, // FollowsNoRedirect is granted to any request, and a rule's
       // KeepsJsonFields to any that keeps text, as this one does.
     ];
-    return GrantToPost._(shape, to, asAccount, content, drawn, requests);
+    return GrantToPost._(
+      shape,
+      to,
+      asAccount,
+      content,
+      drawn,
+      streamPosition,
+      requests,
+    );
   }
 
   /// [json] read back as [toJson] wrote it, through [of], so a reader builds
@@ -108,6 +120,9 @@ final class GrantToPost {
           trajectory: drawn.trajectory,
           content: decodePostContent(r.value('content')),
           drawn: drawn,
+          streamPosition: r.has('streamPosition')
+              ? _decodeStreamPosition(r.value('streamPosition'))
+              : null,
         ) ??
         refused(json.path, WantedValue.grantToPost);
   });
@@ -128,6 +143,11 @@ final class GrantToPost {
   /// What the connector drew, as [of] checked it.
   final DrawnPost drawn;
 
+  /// The streamed piece's position every `streamPosition` slot holds; null
+  /// for a post that isn't a streamed piece, whose shape then may have no
+  /// such slot.
+  final StreamPosition? streamPosition;
+
   /// What is sent, in order: the only requests a driver may send.
   final List<GrantedRequest> requests;
 
@@ -139,13 +159,14 @@ final class GrantToPost {
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
   ///      "asAccount": <account>, "content": <post content>,
-  ///      "drawn": <drawn post>}
+  ///      "drawn": <drawn post>, "streamPosition": <position>?}
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
     'asAccount': encodeAccount(asAccount),
     'content': encodePostContent(content),
     'drawn': drawn.toJson(),
+    'streamPosition': ?streamPosition?.toJson(),
   });
 
   /// What [sent], the outcome of each of [requests] in order, posted:
@@ -196,10 +217,30 @@ final class GrantToPost {
       };
 }
 
+/// [json] read back as [StreamPosition.toJson] wrote it.
+StreamPosition _decodeStreamPosition(JsonValue json) =>
+    json.asObject().strictly(
+      (r) =>
+          StreamPosition.of(
+            parsedOrRefused(
+              r.value('call'),
+              EntryId.parse,
+              WantedValue.entryId,
+            ),
+            r.integer('seq'),
+          ) ??
+          refused(json.path, WantedValue.streamPosition),
+    );
+
 /// Whether a drawn body fits a shape, for one grant.
 final class _BodyCheck {
-  _BodyCheck(this._shape, this._to, this._trajectory, PostContent content)
-    : _sources = [
+  _BodyCheck(
+    this._shape,
+    this._to,
+    this._trajectory,
+    this._position,
+    PostContent content,
+  ) : _sources = [
         withLineFeeds(content.text.value),
         if (content.footer case final footer?) withLineFeeds(footer.value),
       ];
@@ -207,6 +248,7 @@ final class _BodyCheck {
   final PostShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
+  final StreamPosition? _position;
 
   /// The text and the footer, each a separate source, so no run straddles
   /// them.
@@ -267,6 +309,10 @@ final class _BodyCheck {
           null => false,
         },
         TrajectoryNode() => _stringOf(value) == _trajectory.hex,
+        StreamPositionNode() => switch ((_position, _objectOf(value))) {
+          (final position?, final object?) => object == position.toJson(),
+          _ => false,
+        },
         TemplateNode(:final name) => _fits(_template(name), value, place),
       };
 

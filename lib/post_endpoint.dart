@@ -8,5 +8,6 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/platform_name.dart';
 export 'src/post_endpoint.dart';
 export 'src/shape_names.dart';

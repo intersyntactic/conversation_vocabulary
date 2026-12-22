@@ -82,8 +82,9 @@ run of the approved text; the web driver sends what was granted. No core
 program links a connector's code, and the connector sends nothing and holds
 no credentials.
 
-Every byte that leaves is either a part of a signed-off shape or approved
-text. Faithful rendering is not promised: a drawing may drop, reorder or
+Every byte that leaves is a part of a signed-off shape, approved text, a
+pinned value the relay vouched for, or a value the flight director fills in
+from its own records: the trajectory's id and a streamed piece's position. Faithful rendering is not promised: a drawing may drop, reorder or
 repeat text, which the connector's own tests answer for. A known limit,
 accepted: which templates a drawing uses, and in what order, is a covert
 channel only a tampered drawing program could use; it carries a few bits a
@@ -95,7 +96,7 @@ post and no new bytes.
   round a loop, `maxRequestsPerPost` is below 1, it holds text JSON can't
   carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
   its canonical JSON, by which a rules row names it. It holds:
-  - `platform`: the `AddressSource` whose conversations it posts to.
+  - `platform`: the `PlatformName` whose conversations it posts to.
   - `address`: a `PostAddress`, its `base` either a `LiteralBase` (one
     https `AddressPrefix`) or a `PinnedBase` (a pinned value that must lie
     within one of its https prefixes, compared as parsed addresses with
@@ -110,14 +111,15 @@ post and no new bytes.
     to `max` items, each fitting one of its templates), `PinnedNode` (the
     conversation's value), `TextNode` (an escaped run of the approved text,
     at most `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
-    `TrajectoryNode` (the posting trajectory's id in hex), `TemplateNode`.
+    `TrajectoryNode` (the posting trajectory's id in hex),
+    `StreamPositionNode` (a streamed piece's position), `TemplateNode`.
   - `body`, the template every request body must fit,
     `maxRequestsPerPost`, and `response`, the `CreationReadingRule` that
     reads each answer.
   - No headers: the content type is `postContentType`, and the web driver
     adds the account's credential.
-- `PostEndpoint`: where posts into a conversation go, its `platform` (an
-  `AddressSource`) and the values the conversation pins (`pinned(name)`,
+- `PostEndpoint`: where posts into a conversation go, its `platform` (a
+  `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's
   with link previews and without, and each agency's rules name the one it
   signed. Made by `of(platform, pins)`, never with no pins or one JSON
@@ -135,6 +137,15 @@ post and no new bytes.
   closed set (`tooLong`, `unknownShape`), which the flight director turns
   into a deny
   carrying that reason. The first answer to a grant wins, either kind.
+- `drawFromShape(shape:, to:, trajectory:, text:, streamPosition:)`: the
+  one body a shape with no list makes of a text, from the shape's data
+  alone, or null when it needs a drawing program of its own. What it draws
+  is granted; the flight director uses it to draw a streamed piece.
+- `StreamPosition`: a streamed piece's place, the proposal id of its model
+  call and its `seq` from 0, which a `StreamPositionNode` slot holds,
+  filled in by the flight director, never a drawing. A receiver orders by
+  `seq`, treats a gap as missing preview text, and drops anything for a
+  call once it has the call's whole answer or its end.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
   table's escape of a contiguous run of the content's text, or of its
@@ -167,12 +178,16 @@ post and no new bytes.
 
 ## Where
 
-- `AddressInExternalSystem`: a source, a colon and the rest, such as
-  `teams:19:abc@thread.v2`. The source is an `AddressSource`, read by
-  `source`, so code that decides by where an address came from switches on
-  it and never reads the text: `teams`, `slack`, `whatsapp` (a business
-  number through the Cloud API), `whatsappLinked` (`whatsapp-linked`, a
-  linked device) and `github`. `parse` returns null for any other source.
+- `AddressInExternalSystem`: a platform, a colon and the rest, such as
+  `teams:19:abc@thread.v2`. Its `platform` is a `PlatformName`, so code that
+  decides by where an address came from compares it with a name it was
+  given as data and never reads the text.
+- `PlatformName`: an outside platform's name, such as `slack` or
+  `whatsapp-linked`, lowercase letters and digits in words joined by single
+  hyphens, at most 32 characters; `parse` returns null for anything else.
+  An open set: no platform is named in this package's code (a test holds
+  it), so a program built on it knows nothing about any platform when it
+  is compiled.
 - `missionAddress(address:, containingAddress:)`: the address of the
   mission an address belongs to.
 

@@ -38,18 +38,24 @@ void main() {
     expect(PostShapeId.parse(slackShape.id.hex), slackShape.id);
   });
 
-  test('a shape names its platform, and a platform it does not know is '
-      'refused', () {
-    expect(slackShape.platform, AddressSource.slack);
-    expect(teamsShape.platform, AddressSource.teams);
+  test('a shape names its platform as data: any well-formed name, and '
+      'only a malformed one is refused', () {
+    expect(slackShape.platform, PlatformName.parse('slack')!);
+    expect(teamsShape.platform, PlatformName.parse('teams')!);
+    expect(
+      PostShape.fromJson(
+        JsonValue.parse({...slackShapeJson(), 'platform': 'irc'}),
+      ).platform,
+      PlatformName.parse('irc'),
+    );
     expect(
       () => PostShape.fromJson(
         readUnder(ConsumerField.granted, {
           ...slackShapeJson(),
-          'platform': 'irc',
+          'platform': 'IRC!',
         }),
       ),
-      refusedAs('`granted.platform` is not an address source'),
+      refusedAs('`granted.platform` is not a platform name'),
     );
   });
 
@@ -113,7 +119,7 @@ void main() {
 
     test('a string JSON can not carry, built in code', () {
       PostShape? withTable(Map<String, String> table) => PostShape.of(
-        platform: AddressSource.slack,
+        platform: PlatformName.parse('slack')!,
         base: LiteralBase.of(addressPrefixFromText('https://slack.com/api/')!)!,
         segments: [LiteralSegment.of('chat.postMessage')!],
         escapeTables: {EscapeTableName.parse('t')!: EscapeTable.of(table)!},
@@ -130,7 +136,7 @@ void main() {
       expect(withTable({'<': '\uD800'}), isNull);
       expect(
         PostShape.of(
-          platform: AddressSource.slack,
+          platform: PlatformName.parse('slack')!,
           base: LiteralBase.of(
             addressPrefixFromText('https://slack.com/api/')!,
           )!,

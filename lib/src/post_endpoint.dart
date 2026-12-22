@@ -6,7 +6,7 @@ library;
 import 'package:checked_json/checked_json.dart'
     show JsonFieldException, JsonObject, JsonValue, isInterchangeText;
 
-import 'address_in_external_system.dart';
+import 'platform_name.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
@@ -26,12 +26,12 @@ final class PostEndpoint {
 
   /// Posts to [platform] with [pins]; null when there are none, or a value
   /// holds text JSON can't carry.
-  static PostEndpoint? of(AddressSource platform, Map<PinName, String> pins) =>
+  static PostEndpoint? of(PlatformName platform, Map<PinName, String> pins) =>
       pins.isEmpty || !pins.values.every(isInterchangeText)
       ? null
       : PostEndpoint._(platform, pins);
 
-  final AddressSource platform;
+  final PlatformName platform;
 
   final Map<PinName, String> _pins;
 
@@ -59,13 +59,13 @@ final class PostEndpoint {
   /// any string, so printing it could put a control character in a log.
   @override
   String toString() =>
-      'PostEndpoint(${platform.prefix}, ${_pins.keys.join(', ')})';
+      'PostEndpoint(${platform.value}, ${_pins.keys.join(', ')})';
 }
 
 /// [endpoint] as JSON:
-/// `{"platform": <address source>, "pinned": {<name>: <string>, ...}}`.
+/// `{"platform": <platform name>, "pinned": {<name>: <string>, ...}}`.
 JsonObject encodePostEndpoint(PostEndpoint endpoint) => JsonObject.of({
-  'platform': endpoint.platform.prefix,
+  'platform': endpoint.platform.value,
   'pinned': {for (final (name, value) in endpoint.pins) name.value: value},
 });
 
@@ -80,8 +80,8 @@ PostEndpoint decodePostEndpoint(JsonValue json) => json.asObject().strictly((
   return PostEndpoint.of(
         parsedOrRefused(
           r.value('platform'),
-          AddressSource.parse,
-          WantedValue.addressSource,
+          PlatformName.parse,
+          WantedValue.platformName,
         ),
         {
           for (final (:where, :key, :value) in pinned.asObject().decodedFields(

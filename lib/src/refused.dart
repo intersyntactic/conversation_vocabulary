@@ -21,7 +21,7 @@ enum WantedValue {
   inputFieldId(WantedPhrase('an input field id')),
   pinName(WantedPhrase('a pin name')),
   oneOrMorePins(WantedPhrase('one or more pins')),
-  addressSource(WantedPhrase('an address source')),
+  platformName(WantedPhrase('a platform name')),
   templateName(WantedPhrase('a template name')),
   escapeTableName(WantedPhrase('an escape table name')),
   escapeTable(WantedPhrase('an escape table, each key exactly one character')),
@@ -43,6 +43,7 @@ enum WantedValue {
   trajectoryId(WantedPhrase('a trajectory id')),
   entryId(WantedPhrase('an entry id')),
   oneOrMoreBodies(WantedPhrase('a list of one or more bodies')),
+  streamPosition(WantedPhrase('a stream position with a seq of 0 or more')),
   whyNotDrawn(WantedPhrase('a reason a post was not drawn')),
   grantToPost(WantedPhrase('a drawn post that fits its shape and content'));
 
