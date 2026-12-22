@@ -59,6 +59,28 @@ void main() {
     );
   });
 
+  test('text slots are every slot a body can hold, each once, with its '
+      'table and limits, whatever nodes hold them', () {
+    expect(
+      [
+        for (final slot in slackShape.textSlots)
+          (slot.escape.escape('<').text, slot.maxLength, slot.nonEmpty),
+      ],
+      [('&lt;', 4000, true)],
+    );
+    expect(
+      [for (final slot in whatsAppShape.textSlots) slot.maxLength],
+      [4096],
+      reason: 'nested in an object',
+    );
+    expect(
+      teamsShape.textSlots,
+      hasLength(2),
+      reason: 'prose and heading, reached through lists and templates',
+    );
+    expect(pieceShape.textSlots.single.maxLength, 20);
+  });
+
   test('pin names are every pinned base, segment and body value', () {
     expect(
       {for (final n in teamsShape.pinNames) n.value},

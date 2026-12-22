@@ -377,6 +377,14 @@ final class PostShape {
     sha256(utf8.encode(jsonEncode(toJson()))),
   );
 
+  /// Every text slot a body of this shape can hold, each once, with its
+  /// escape table, its `maxLength` in UTF-16 code units and whether it must
+  /// be non-empty, in the order a walk from [body] first reaches them,
+  /// through objects, lists and templates. A drawing program cuts its text
+  /// to fit these, knowing nothing of the node kinds.
+  late final List<({EscapeTable escape, int maxLength, bool nonEmpty})>
+  textSlots = List.unmodifiable(_textSlotsFrom(this));
+
   /// Every name a conversation must pin for a post of this shape.
   late final Set<PinName> pinNames = Set.unmodifiable({
     if (address.base case PinnedBase(:final name)) name,
@@ -466,6 +474,43 @@ final class PostShape {
 
   @override
   String toString() => 'PostShape(${id.hex})';
+}
+
+/// [shape]'s text slots, each node once, walking from its body template.
+List<({EscapeTable escape, int maxLength, bool nonEmpty})> _textSlotsFrom(
+  PostShape shape,
+) {
+  final slots = <({EscapeTable escape, int maxLength, bool nonEmpty})>[];
+  final seenSlots = Set<TextNode>.identity();
+  final seenTemplates = <TemplateName>{};
+  void walk(BodyNode node) {
+    switch (node) {
+      case TextNode(:final escape, :final maxLength, :final nonEmpty):
+        if (seenSlots.add(node)) {
+          slots.add((
+            escape: shape.escapeTables[escape]!, // PostShape.of resolves it
+            maxLength: maxLength,
+            nonEmpty: nonEmpty,
+          ));
+        }
+      case ObjectNode(:final fields):
+        fields.values.forEach(walk);
+      case ListNode(:final items):
+        for (final name in items) {
+          walk(TemplateNode(name));
+        }
+      case TemplateNode(:final name):
+        if (seenTemplates.add(name)) walk(shape.templates[name]!);
+      case LiteralNode() ||
+          PinnedNode() ||
+          TrajectoryNode() ||
+          StreamPositionNode():
+        break;
+    }
+  }
+
+  walk(TemplateNode(shape.body));
+  return slots;
 }
 
 /// Every pinned name [node] uses, not following templates.
