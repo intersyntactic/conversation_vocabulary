@@ -120,10 +120,9 @@ final class GrantToPost {
           trajectory: drawn.trajectory,
           content: decodePostContent(r.value('content')),
           drawn: drawn,
-          streamPosition: switch (r.valueOrNull('streamPosition')) {
-            final position? => _decodeStreamPosition(position),
-            null => null,
-          },
+          streamPosition: r.has('streamPosition')
+              ? _decodeStreamPosition(r.value('streamPosition'))
+              : null,
         ) ??
         refused(json.path, WantedValue.grantToPost);
   });

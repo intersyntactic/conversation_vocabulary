@@ -139,6 +139,22 @@ void main() {
       expect(back.toJson(), granted.toJson());
     });
 
+    test('a grant writing a null position is refused, since none is '
+        'written that way', () {
+      final body = _draw(slackShape, slackEndpoint, 'piece')!;
+      final granted = _grant(slackShape, slackEndpoint, 'piece', body)!;
+      expect(granted.toJson().containsKey('streamPosition'), isFalse);
+      expect(
+        () => GrantToPost.fromJson(
+          readUnder(ConsumerField.granted, {
+            ...granted.toJson(),
+            'streamPosition': null,
+          }),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
     test('a shape with a stream position slot reads back to the same id', () {
       final back = PostShape.fromJson(
         readUnder(ConsumerField.granted, pieceShape.toJson()),
