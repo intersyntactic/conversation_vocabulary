@@ -70,6 +70,9 @@ final class EscapedText {
   final String _text;
   final Set<int> _boundaries;
 
+  /// The whole text, escaped.
+  String get text => _text;
+
   /// Whether [slot] is exactly the escaped form of a contiguous run of the
   /// text: it occurs here starting and ending where characters of the text
   /// begin or end, so it can never be part of one character's escape, such

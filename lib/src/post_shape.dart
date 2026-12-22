@@ -3,11 +3,13 @@
 /// connector's code.
 ///
 /// A shape says where a post is sent and what its JSON body may be: fixed
-/// literals, values the conversation pins, the trajectory's id, and text
-/// slots. The flight director grants a drawn post only when each body fits
-/// the shape and each text slot is exactly an escaped run of the approved
-/// text (see `GrantToPost.of`). So every byte that leaves is either a part
-/// of a signed-off shape or approved text.
+/// literals, values the conversation pins, the trajectory's id, a streamed
+/// piece's position, and text slots. The flight director grants a drawn
+/// post only when each body fits the shape and each text slot is exactly an
+/// escaped run of the approved text (see `GrantToPost.of`). So every byte
+/// that leaves is a part of a signed-off shape, approved text, a pinned
+/// value the relay vouched for, or a value the flight director fills in
+/// from its own records: the trajectory's id and a piece's position.
 ///
 /// A known limit, accepted: which templates a drawing uses, and in what
 /// order, is a covert channel. Only a tampered drawing program could use
@@ -206,6 +208,12 @@ final class TrajectoryNode extends BodyNode {
   const TrajectoryNode();
 }
 
+/// The piece's [StreamPosition] as `{"call": <hex>, "seq": <int>}`, which
+/// the flight director fills in from its checked grant, never a drawing.
+final class StreamPositionNode extends BodyNode {
+  const StreamPositionNode();
+}
+
 /// Whatever template [name] allows.
 final class TemplateNode extends BodyNode {
   const TemplateNode(this.name);
@@ -273,7 +281,10 @@ final class PostShape {
     );
     if (!escapesCarried || !segmentsCarried) return null;
     bool resolves(BodyNode node) => switch (node) {
-      LiteralNode() || PinnedNode() || TrajectoryNode() => true,
+      LiteralNode() ||
+      PinnedNode() ||
+      TrajectoryNode() ||
+      StreamPositionNode() => true,
       ObjectNode(:final fields) =>
         fields.keys.every(isInterchangeText) && fields.values.every(resolves),
       ListNode(:final items) => items.every(templates.containsKey),
@@ -414,6 +425,7 @@ final class PostShape {
   ///     {"text": {"escape": <table name>, "maxLength": <int>,
   ///               "nonEmpty": <bool>}}
   ///     {"trajectory": {}}
+  ///     {"streamPosition": {}}
   ///     {"template": <template name>}
   JsonObject toJson() => JsonObject.of({
     'platform': platform.prefix,
@@ -469,6 +481,7 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
         ListNode() ||
         TextNode() ||
         TrajectoryNode() ||
+        StreamPositionNode() ||
         TemplateNode():
       break;
   }
@@ -596,6 +609,11 @@ BodyNode _decodeNode(JsonValue json) {
       if (trajectory.isNotEmpty) refused(trajectory.path, WantedValue.bodyNode);
       return const TrajectoryNode();
     }
+    if (r.has('streamPosition')) {
+      final position = r.object('streamPosition');
+      if (position.isNotEmpty) refused(position.path, WantedValue.bodyNode);
+      return const StreamPositionNode();
+    }
     if (r.has('template')) {
       return TemplateNode(
         parsedOrRefused(
@@ -633,5 +651,6 @@ Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
     },
   },
   TrajectoryNode() => {'trajectory': <String, Object?>{}},
+  StreamPositionNode() => {'streamPosition': <String, Object?>{}},
   TemplateNode(:final name) => {'template': name.value},
 };

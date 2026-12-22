@@ -14,6 +14,7 @@ void main() {
         AddressSource.whatsappLinked,
       ),
       ('github:enspyrco/repo#12', AddressSource.github),
+      ('xflow:7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f', AddressSource.xflow),
     ]) {
       test('reads $valid as from ${source.name}', () {
         final address = AddressInExternalSystem.parse(valid);

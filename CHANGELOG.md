@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.15.2
+
+- **`AddressSource.xflow`** (prefix `xflow`): conversations in xflow, an
+  iPad reading app whose answers stream into its margin. Its relay builds
+  `PostEndpoint.of(AddressSource.xflow, …)` and its shapes declare
+  `"platform": "xflow"`. A `switch` that names every source gains a case;
+  none in intersyntactic does.
+- **`StreamPositionNode`** (`{"streamPosition": {}}`) and
+  **`StreamPosition`** (`{"call": <proposal id hex>, "seq": <int>}`), for
+  streamed pieces (Nick, 22 December 16:04). The flight director fills the
+  position in from its checked grant, never from a drawing:
+  `GrantToPost.of` takes an optional `streamPosition`, and a body's
+  position slot must equal it exactly. A grant's JSON carries it as
+  `"streamPosition"` when there is one. A receiver orders a call's pieces
+  by `seq`, treats a gap as missing preview text, and drops anything for a
+  call once it has its whole answer or its end.
+- **`drawFromShape`**: the one request body a shape with no list makes of
+  a text, filled from the shape's data alone (literals, pins, each text
+  slot escaped by its table, the trajectory's id, the stream position),
+  or null when the shape needs a drawing program of its own, the endpoint
+  doesn't fit, or the text is longer than a slot. What it draws,
+  `GrantToPost.of` grants, so the flight director can draw a streamed
+  piece with no connector program in the path.
+- `EscapedText.text`: the whole escaped text.
+
 ## 0.15.1
 
 - **`package:is_conversation_vocabulary/post_endpoint.dart` reaches no

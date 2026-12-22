@@ -43,6 +43,7 @@ enum WantedValue {
   trajectoryId(WantedPhrase('a trajectory id')),
   entryId(WantedPhrase('an entry id')),
   oneOrMoreBodies(WantedPhrase('a list of one or more bodies')),
+  streamPosition(WantedPhrase('a stream position with a seq of 0 or more')),
   whyNotDrawn(WantedPhrase('a reason a post was not drawn')),
   grantToPost(WantedPhrase('a drawn post that fits its shape and content'));
 

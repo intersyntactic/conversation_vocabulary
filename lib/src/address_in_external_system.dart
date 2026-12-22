@@ -20,7 +20,11 @@ enum AddressSource {
   whatsappLinked('whatsapp-linked'),
 
   /// GitHub, such as an issue or pull request's thread.
-  github('github');
+  github('github'),
+
+  /// xflow, an iPad reading app whose answers stream into its margin,
+  /// through xflow's own server.
+  xflow('xflow');
 
   const AddressSource(this.prefix);
 

@@ -41,6 +41,19 @@ void main() {
       });
     });
 
+    test('an xflow endpoint reads back as it was written', () {
+      final xflow = PostEndpoint.of(AddressSource.xflow, {
+        PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
+      })!;
+      expect(encodePostEndpoint(xflow).toJson()['platform'], 'xflow');
+      expect(
+        decodePostEndpoint(
+          readUnder(ConsumerField.postEndpoint, encodePostEndpoint(xflow)),
+        ),
+        xflow,
+      );
+    });
+
     test('a pin name outside the alphabet is refused by position', () {
       expect(
         () => decodePostEndpoint(

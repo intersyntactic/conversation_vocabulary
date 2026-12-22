@@ -252,3 +252,37 @@ PostContent content(String text, {String? footer}) => PostContent(
   text: PostText.parse(text)!,
   footer: footer == null ? null : PostText.parse(footer),
 );
+
+/// A streamed piece to an xflow-like server: the piece's text and its
+/// position, under the conversation.
+Map<String, Object?> pieceShapeJson() => {
+  'platform': 'xflow',
+  'address': {
+    'base': {'literal': 'https://xflow.example/'},
+    'segments': [
+      {'literal': 'conversations'},
+      {'pinned': 'conversation'},
+      {'literal': 'pieces'},
+    ],
+  },
+  'escapeTables': {'none': <String, Object?>{}},
+  'templates': {
+    'piece': object({
+      'kind': literal('piece'),
+      'text': text('none', maxLength: 20),
+      'position': {'streamPosition': <String, Object?>{}},
+    }),
+  },
+  'body': 'piece',
+  'maxRequestsPerPost': 1,
+  'response': CreationReadingRule.of(
+    refusingStatuses: [RefusingStatus.parse(400)!],
+    createdAt: pathOf(['id']),
+  )!.toJson(),
+};
+
+final pieceShape = PostShape.fromJson(JsonValue.parse(pieceShapeJson()));
+
+final xflowEndpoint = PostEndpoint.of(AddressSource.xflow, {
+  PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
+})!;

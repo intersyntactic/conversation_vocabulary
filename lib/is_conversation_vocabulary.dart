@@ -23,6 +23,7 @@ library;
 
 export 'src/address_in_external_system.dart';
 export 'src/conversation_kind.dart';
+export 'src/draw_from_shape.dart';
 export 'src/drawn_post.dart';
 export 'src/escape_table.dart';
 export 'src/grant_to_post.dart';
@@ -36,6 +37,7 @@ export 'src/quote.dart';
 export 'src/received_text.dart' show ReceivedText;
 export 'src/shape_names.dart';
 export 'src/source_message_id.dart';
+export 'src/stream_position.dart';
 export 'src/user_said.dart';
 export 'src/verdict_on_shown_message.dart';
 export 'src/what_changed.dart';
