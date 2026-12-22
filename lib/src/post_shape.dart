@@ -26,7 +26,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show CreationReadingRule;
 
-import 'address_in_external_system.dart';
+import 'platform_name.dart';
 import 'escape_table.dart';
 import 'refused.dart';
 import 'shape_names.dart';
@@ -258,7 +258,7 @@ final class PostShape {
   /// 1, a string JSON can't carry, or nothing pinned, since a shape that
   /// pins nothing would send every conversation's posts to one place.
   static PostShape? of({
-    required AddressSource platform,
+    required PlatformName platform,
     required AddressBase base,
     required List<PathSegment> segments,
     required Map<EscapeTableName, EscapeTable> escapeTables,
@@ -326,8 +326,8 @@ final class PostShape {
     return PostShape.of(
           platform: parsedOrRefused(
             r.value('platform'),
-            AddressSource.parse,
-            WantedValue.addressSource,
+            PlatformName.parse,
+            WantedValue.platformName,
           ),
           base: base,
           segments: segments,
@@ -360,7 +360,7 @@ final class PostShape {
   /// have several shapes, such as Slack's with link previews and without,
   /// and each agency's rules name the one it signed; a post is granted
   /// under a shape only to an endpoint of the same platform.
-  final AddressSource platform;
+  final PlatformName platform;
 
   final PostAddress address;
   final Map<EscapeTableName, EscapeTable> escapeTables;
@@ -404,7 +404,7 @@ final class PostShape {
 
   /// This shape as JSON:
   ///
-  ///     {"platform": <address source>,
+  ///     {"platform": <platform name>,
   ///      "address": {"base": <base>, "segments": [<segment>, ...]},
   ///      "escapeTables": {<name>: {<character>: <string>, ...}, ...},
   ///      "templates": {<name>: <node>, ...},
@@ -428,7 +428,7 @@ final class PostShape {
   ///     {"streamPosition": {}}
   ///     {"template": <template name>}
   JsonObject toJson() => JsonObject.of({
-    'platform': platform.prefix,
+    'platform': platform.value,
     'address': {
       'base': switch (address.base) {
         LiteralBase(:final prefix) => {'literal': addressPrefixText(prefix)},

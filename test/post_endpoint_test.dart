@@ -15,9 +15,9 @@ bool _teamsAdmits(String serviceUrl, {String conversation = '19:abc'}) =>
 void main() {
   group('an endpoint', () {
     test('has one or more pins, each one JSON can carry', () {
-      expect(PostEndpoint.of(AddressSource.slack, {}), isNull);
+      expect(PostEndpoint.of(PlatformName.parse('slack')!, {}), isNull);
       expect(
-        PostEndpoint.of(AddressSource.slack, {
+        PostEndpoint.of(PlatformName.parse('slack')!, {
           PinName.parse('channel')!: 'C1\uD800',
         }),
         isNull,
@@ -42,7 +42,7 @@ void main() {
     });
 
     test('an xflow endpoint reads back as it was written', () {
-      final xflow = PostEndpoint.of(AddressSource.xflow, {
+      final xflow = PostEndpoint.of(PlatformName.parse('xflow')!, {
         PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
       })!;
       expect(encodePostEndpoint(xflow).toJson()['platform'], 'xflow');

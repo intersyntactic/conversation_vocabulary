@@ -21,7 +21,7 @@ enum WantedValue {
   inputFieldId(WantedPhrase('an input field id')),
   pinName(WantedPhrase('a pin name')),
   oneOrMorePins(WantedPhrase('one or more pins')),
-  addressSource(WantedPhrase('an address source')),
+  platformName(WantedPhrase('a platform name')),
   templateName(WantedPhrase('a template name')),
   escapeTableName(WantedPhrase('an escape table name')),
   escapeTable(WantedPhrase('an escape table, each key exactly one character')),

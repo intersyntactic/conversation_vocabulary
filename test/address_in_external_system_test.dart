@@ -6,20 +6,23 @@ AddressInExternalSystem _address(String s) => AddressInExternalSystem.parse(s)!;
 void main() {
   group('AddressInExternalSystem.parse', () {
     for (final (valid, source) in [
-      ('teams:19:abc@thread.v2', AddressSource.teams),
-      ('slack:C123/1700000000.000100', AddressSource.slack),
-      ('whatsapp:chat:123:61400000000', AddressSource.whatsapp),
+      ('teams:19:abc@thread.v2', PlatformName.parse('teams')!),
+      ('slack:C123/1700000000.000100', PlatformName.parse('slack')!),
+      ('whatsapp:chat:123:61400000000', PlatformName.parse('whatsapp')!),
       (
         'whatsapp-linked:61400000000@s.whatsapp.net',
-        AddressSource.whatsappLinked,
+        PlatformName.parse('whatsapp-linked')!,
       ),
-      ('github:enspyrco/repo#12', AddressSource.github),
-      ('xflow:7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f', AddressSource.xflow),
+      ('github:enspyrco/repo#12', PlatformName.parse('github')!),
+      (
+        'xflow:7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
+        PlatformName.parse('xflow')!,
+      ),
     ]) {
-      test('reads $valid as from ${source.name}', () {
+      test('reads $valid as from ${source.value}', () {
         final address = AddressInExternalSystem.parse(valid);
         expect(address?.value, valid);
-        expect(address?.source, source);
+        expect(address?.platform, source);
       });
     }
 
@@ -34,11 +37,8 @@ void main() {
       'slack:C 123',
       'slack:C123\n',
       'slack:Ç123',
-      // Well formed, but from no source this knows.
-      'test:chat',
-      'whats-app2:+61400000000',
-      'whatsapp-linked-2:x',
-      'teamsx:19:abc',
+      'whats--app:x',
+      'whatsapp-:x',
     ]) {
       test('refuses ${Uri.encodeComponent(invalid)}', () {
         expect(AddressInExternalSystem.parse(invalid), isNull);
@@ -46,14 +46,39 @@ void main() {
     }
   });
 
-  test('every source parses back from its own prefix', () {
-    for (final source in AddressSource.values) {
-      expect(AddressSource.parse(source.prefix), source);
+  test('any well-formed platform is read, with no platform named in code', () {
+    for (final platform in [
+      'test',
+      'whats-app2',
+      'whatsapp-linked-2',
+      'teamsx',
+    ]) {
       expect(
-        AddressInExternalSystem.parse('${source.prefix}:x')?.source,
-        source,
+        AddressInExternalSystem.parse('$platform:x')?.platform,
+        PlatformName.parse(platform),
       );
     }
+  });
+
+  group('a platform name', () {
+    test('is lowercase letters and digits in words joined by single '
+        'hyphens, at most 32 characters', () {
+      for (final valid in ['slack', 'whatsapp-linked', 'x1', 'a' * 32]) {
+        expect(PlatformName.parse(valid)?.value, valid, reason: valid);
+      }
+      for (final invalid in [
+        '',
+        'Slack',
+        '1slack',
+        'whats--app',
+        'whatsapp-',
+        '-slack',
+        'sl_ack',
+        'a' * 33,
+      ]) {
+        expect(PlatformName.parse(invalid), isNull, reason: invalid);
+      }
+    });
   });
 
   test('equal by value, and prints as its value', () {

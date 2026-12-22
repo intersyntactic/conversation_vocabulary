@@ -77,7 +77,7 @@ Map<String, Object?> slackShapeJson() => {
 
 final slackShape = PostShape.fromJson(JsonValue.parse(slackShapeJson()));
 
-final slackEndpoint = PostEndpoint.of(AddressSource.slack, {
+final slackEndpoint = PostEndpoint.of(PlatformName.parse('slack')!, {
   PinName.parse('channel')!: 'C123',
   PinName.parse('thread_ts')!: '1700000000.000100',
 })!;
@@ -115,7 +115,7 @@ Map<String, Object?> whatsAppShapeJson() => {
 
 final whatsAppShape = PostShape.fromJson(JsonValue.parse(whatsAppShapeJson()));
 
-final whatsAppEndpoint = PostEndpoint.of(AddressSource.whatsapp, {
+final whatsAppEndpoint = PostEndpoint.of(PlatformName.parse('whatsapp')!, {
   PinName.parse('phone_number_id')!: '106540352242922',
   PinName.parse('recipient_type')!: 'individual',
   PinName.parse('to')!: '61400000001',
@@ -193,7 +193,7 @@ Map<String, Object?> teamsShapeJson() => {
 
 final teamsShape = PostShape.fromJson(JsonValue.parse(teamsShapeJson()));
 
-final teamsEndpoint = PostEndpoint.of(AddressSource.teams, {
+final teamsEndpoint = PostEndpoint.of(PlatformName.parse('teams')!, {
   PinName.parse('serviceUrl')!: 'https://smba.trafficmanager.net/au/',
   PinName.parse('conversation')!: '19:abc@thread.v2',
 })!;
@@ -283,6 +283,6 @@ Map<String, Object?> pieceShapeJson() => {
 
 final pieceShape = PostShape.fromJson(JsonValue.parse(pieceShapeJson()));
 
-final xflowEndpoint = PostEndpoint.of(AddressSource.xflow, {
+final xflowEndpoint = PostEndpoint.of(PlatformName.parse('xflow')!, {
   PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
 })!;

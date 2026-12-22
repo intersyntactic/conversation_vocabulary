@@ -102,7 +102,7 @@ void main() {
       );
       GrantToPost? of(String slot) => GrantToPost.of(
         shape: shape,
-        to: PostEndpoint.of(AddressSource.slack, {
+        to: PostEndpoint.of(PlatformName.parse('slack')!, {
           PinName.parse('channel')!: 'C123',
           PinName.parse('thread_ts')!: '1700000000.000100',
         })!,
@@ -142,7 +142,7 @@ void main() {
       expect(
         GrantToPost.of(
           shape: shape,
-          to: PostEndpoint.of(AddressSource.slack, {
+          to: PostEndpoint.of(PlatformName.parse('slack')!, {
             for (final (name, value) in slackEndpoint.pins) name: value,
           })!,
           asAccount: hart,
@@ -274,7 +274,7 @@ void main() {
       final watch = Stopwatch()..start();
       final granted = GrantToPost.of(
         shape: shape,
-        to: PostEndpoint.of(AddressSource.slack, {
+        to: PostEndpoint.of(PlatformName.parse('slack')!, {
           for (final (name, value) in slackEndpoint.pins) name: value,
         })!,
         asAccount: hart,
@@ -335,9 +335,13 @@ void main() {
         'same pin names', () {
       expect(_slack(['a'], to: whatsAppEndpoint), isNull);
       expect(
-        _slack([
-          'a',
-        ], to: PostEndpoint.of(AddressSource.teams, slackEndpoint.pinMap)),
+        _slack(
+          ['a'],
+          to: PostEndpoint.of(
+            PlatformName.parse('teams')!,
+            slackEndpoint.pinMap,
+          ),
+        ),
         isNull,
       );
     });

@@ -18,7 +18,9 @@
 /// output until it is sent there.
 ///
 /// Where: an `AddressInExternalSystem`, such as a channel or one of its
-/// threads, and `missionAddress`, the address of the mission it belongs to.
+/// threads, on a `PlatformName`, and `missionAddress`, the address of the
+/// mission it belongs to. No platform is named in code: a platform's name
+/// is data, from a relay or a signed-off shape.
 library;
 
 export 'src/address_in_external_system.dart';
@@ -28,6 +30,7 @@ export 'src/drawn_post.dart';
 export 'src/escape_table.dart';
 export 'src/grant_to_post.dart';
 export 'src/input_field_id.dart';
+export 'src/platform_name.dart';
 export 'src/post_content.dart';
 export 'src/post_endpoint.dart';
 export 'src/post_shape.dart';

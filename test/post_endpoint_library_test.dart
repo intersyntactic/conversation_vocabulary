@@ -56,6 +56,7 @@ void main() {
     expect(reached.files, {
       'post_endpoint.dart',
       'src/address_in_external_system.dart',
+      'src/platform_name.dart',
       'src/post_endpoint.dart',
       'src/refused.dart',
       'src/shape_names.dart',

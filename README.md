@@ -96,7 +96,7 @@ post and no new bytes.
   round a loop, `maxRequestsPerPost` is below 1, it holds text JSON can't
   carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
   its canonical JSON, by which a rules row names it. It holds:
-  - `platform`: the `AddressSource` whose conversations it posts to.
+  - `platform`: the `PlatformName` whose conversations it posts to.
   - `address`: a `PostAddress`, its `base` either a `LiteralBase` (one
     https `AddressPrefix`) or a `PinnedBase` (a pinned value that must lie
     within one of its https prefixes, compared as parsed addresses with
@@ -118,8 +118,8 @@ post and no new bytes.
     reads each answer.
   - No headers: the content type is `postContentType`, and the web driver
     adds the account's credential.
-- `PostEndpoint`: where posts into a conversation go, its `platform` (an
-  `AddressSource`) and the values the conversation pins (`pinned(name)`,
+- `PostEndpoint`: where posts into a conversation go, its `platform` (a
+  `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's
   with link previews and without, and each agency's rules name the one it
   signed. Made by `of(platform, pins)`, never with no pins or one JSON
@@ -178,13 +178,16 @@ post and no new bytes.
 
 ## Where
 
-- `AddressInExternalSystem`: a source, a colon and the rest, such as
-  `teams:19:abc@thread.v2`. The source is an `AddressSource`, read by
-  `source`, so code that decides by where an address came from switches on
-  it and never reads the text: `teams`, `slack`, `whatsapp` (a business
-  number through the Cloud API), `whatsappLinked` (`whatsapp-linked`, a
-  linked device), `github` and `xflow`. `parse` returns null for any other
-  source.
+- `AddressInExternalSystem`: a platform, a colon and the rest, such as
+  `teams:19:abc@thread.v2`. Its `platform` is a `PlatformName`, so code that
+  decides by where an address came from compares it with a name it was
+  given as data and never reads the text.
+- `PlatformName`: an outside platform's name, such as `slack` or
+  `whatsapp-linked`, lowercase letters and digits in words joined by single
+  hyphens, at most 32 characters; `parse` returns null for anything else.
+  An open set: no platform is named in this package's code (a test holds
+  it), so a program built on it knows nothing about any platform when it
+  is compiled.
 - `missionAddress(address:, containingAddress:)`: the address of the
   mission an address belongs to.
 

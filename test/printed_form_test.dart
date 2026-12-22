@@ -12,7 +12,7 @@ final _printableAscii = RegExp(r'^[\x20-\x7e]*$');
 
 void main() {
   final text = PostText.parse(_hostile)!;
-  final hostileEndpoint = PostEndpoint.of(AddressSource.slack, {
+  final hostileEndpoint = PostEndpoint.of(PlatformName.parse('slack')!, {
     PinName.parse('channel')!: _hostile,
     PinName.parse('thread_ts')!: _hostile,
   })!;
