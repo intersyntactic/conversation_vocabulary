@@ -21,7 +21,9 @@ import 'stream_position.dart';
 /// list, whose items a program must choose; when [to] isn't an endpoint the
 /// shape admits; when [text] escaped is longer than a slot's `maxLength`,
 /// or empty for a `nonEmpty` slot; when the shape has a stream position
-/// slot and [streamPosition] is null; or when the body isn't a JSON object.
+/// slot and [streamPosition] is null; when a template holds itself, which
+/// would draw a body with no end; when the body would be deeper or larger
+/// than checked_json holds; or when the body isn't a JSON object.
 ///
 /// Pure: it holds no platform knowledge, only the shape's data, so the
 /// flight director can draw a streamed piece with no connector program in
@@ -38,17 +40,23 @@ JsonObject? drawFromShape({
   }
   final lines = withLineFeeds(text.value);
   final escaped = <EscapeTableName, String>{};
+  final open = <TemplateName>{};
+  var values = 0;
 
   /// The JSON [node] draws, as a one-field record so a JSON null is told
-  /// apart from no drawing at all.
-  ({Object? json})? draw(BodyNode node) {
+  /// apart from no drawing at all. [level] is the nesting level an object
+  /// drawn here sits at, counted as checked_json counts it, the body's own
+  /// object being 1.
+  ({Object? json})? draw(BodyNode node, int level) {
+    if (++values > jsonValueCountLimit) return null;
     switch (node) {
       case LiteralNode(:final value):
         return (json: value.toJson());
       case ObjectNode(:final fields):
+        if (level > jsonObjectNestingLimit) return null;
         final drawn = <String, Object?>{};
         for (final MapEntry(:key, :value) in fields.entries) {
-          final field = draw(value);
+          final field = draw(value, level + 1);
           if (field == null) return null;
           drawn[key] = field.json;
         }
@@ -72,11 +80,14 @@ JsonObject? drawFromShape({
       case StreamPositionNode():
         return streamPosition == null ? null : (json: streamPosition.toJson());
       case TemplateNode(:final name):
-        return draw(shape.templates[name]!); // PostShape.of resolves it
+        if (!open.add(name)) return null;
+        final drawn = draw(shape.templates[name]!, level); // of resolves it
+        open.remove(name);
+        return drawn;
     }
   }
 
-  return switch (draw(shape.templates[shape.body]!)) {
+  return switch (draw(TemplateNode(shape.body), 1)) {
     (:final json) => JsonObject.parse(json),
     null => null,
   };

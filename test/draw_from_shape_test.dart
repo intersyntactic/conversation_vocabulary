@@ -90,6 +90,76 @@ void main() {
     );
   });
 
+  group('a shape no body could end draws nothing, never hangs or throws', () {
+    PostShape chain(Map<String, Object?> templates) => PostShape.fromJson(
+      JsonValue.parse({
+        ...slackShapeJson(),
+        'templates': {
+          'message': object({
+            'channel': {'pinned': 'channel'},
+            'thread_ts': {'pinned': 'thread_ts'},
+            'more': {'template': 't0'},
+          }),
+          ...templates,
+        },
+      }),
+    );
+
+    test('a template that holds itself inside an object', () {
+      final shape = chain({
+        't0': object({
+          'x': {'template': 't0'},
+        }),
+      });
+      expect(_draw(shape, slackEndpoint, 'hi'), isNull);
+    });
+
+    test('a chain of templates deeper than checked_json holds', () {
+      // Each template nests two objects, so 300 of them draw 600 deep while
+      // the shape itself stays within checked_json's limits.
+      final shape = chain({
+        for (var i = 0; i < 300; i++)
+          't$i': i == 299
+              ? literal(1)
+              : object({
+                  'x': object({
+                    'y': {'template': 't${i + 1}'},
+                  }),
+                }),
+      });
+      expect(_draw(shape, slackEndpoint, 'hi'), isNull);
+    });
+
+    test('templates that double at every level', () {
+      final watch = Stopwatch()..start();
+      final shape = chain({
+        for (var i = 0; i < 40; i++)
+          't$i': i == 39
+              ? literal(1)
+              : object({
+                  'a': {'template': 't${i + 1}'},
+                  'b': {'template': 't${i + 1}'},
+                }),
+      });
+      expect(_draw(shape, slackEndpoint, 'hi'), isNull);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
+    test('a chain within the limits still draws', () {
+      final shape = chain({
+        for (var i = 0; i < 10; i++)
+          't$i': i == 9
+              ? literal(1)
+              : object({
+                  'x': {'template': 't${i + 1}'},
+                }),
+      });
+      final body = _draw(shape, slackEndpoint, 'hi');
+      expect(body, isNotNull);
+      expect(_grant(shape, slackEndpoint, 'hi', body!), isNotNull);
+    });
+  });
+
   group('a stream position', () {
     final at3 = StreamPosition.of(_call, 3)!;
 
