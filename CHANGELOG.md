@@ -16,6 +16,10 @@
   `"streamPosition"` when there is one. A receiver orders a call's pieces
   by `seq`, treats a gap as missing preview text, and drops anything for a
   call once it has its whole answer or its end.
+  **`BodyNode` gains a case**, so a `switch` that names every body node
+  stops compiling until it handles `StreamPositionNode`. The only such
+  switch in intersyntactic was whatsapp_connector's drawer, which moves to
+  `drawFromShape`. Released as a patch so the r5 chain moves once.
 - **`drawFromShape`**: the one request body a shape with no list makes of
   a text, filled from the shape's data alone (literals, pins, each text
   slot escaped by its table, the trajectory's id, the stream position),
