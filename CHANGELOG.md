@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.1
+
+- **`PostShape.textSlots`**: every text slot a body of the shape can hold,
+  each once, with its escape table, `maxLength` and `nonEmpty`, reached
+  through objects, lists and templates. A drawing program cuts its text
+  to fit these without knowing the node kinds, so a new `BodyNode` case
+  touches no connector (whatsapp_connector asked).
+
 ## 0.16.0
 
 No platform is named in this package's code any more, so a program built

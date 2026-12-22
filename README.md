@@ -113,6 +113,9 @@ post and no new bytes.
     at most `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
     `TrajectoryNode` (the posting trajectory's id in hex),
     `StreamPositionNode` (a streamed piece's position), `TemplateNode`.
+  - `textSlots`: every text slot a body can hold, with its escape table
+    and limits, for a drawing program that cuts text without walking the
+    nodes.
   - `body`, the template every request body must fit,
     `maxRequestsPerPost`, and `response`, the `CreationReadingRule` that
     reads each answer.
