@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_content_id/is_content_id.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart';
@@ -70,11 +71,14 @@ ProposedRequest _teamsPost(String text) => ProposedRequest.change(
   _teams,
   method: ChangingMethod.post,
   path: _conversation,
-  body: RequestBody(
-    jsonEncode({'type': 'message', 'text': text}),
-    ContentType.json,
-  ),
+  body: _teamsBody(text),
 );
+
+/// The body of a Teams message saying [text].
+TextRequestBody _teamsBody(String text) => TextRequestBody.of(
+  jsonEncode({'type': 'message', 'text': text}),
+  ContentType.json,
+)!;
 
 PostText _text(String text) => PostText.parse(text)!;
 
@@ -211,7 +215,12 @@ void main() {
         expect(
           grantOf([
             _teamsPost('a'),
-            ProposedRequest.change(_teams, method: method, path: _conversation),
+            ProposedRequest.change(
+              _teams,
+              method: method,
+              path: _conversation,
+              body: _teamsBody('a'),
+            ),
           ]),
           isNull,
           reason: '$method is not a post, even after a POST',
@@ -223,7 +232,32 @@ void main() {
             _teams,
             method: ChangingMethod.post,
             path: _conversation,
+            body: BuiltFile(ObjectId.parse('ab' * 32)!, ContentType.json),
+          ),
+        ]),
+        isNull,
+        reason: 'a post says text, never a built file',
+      );
+      expect(
+        grantOf([
+          _teamsPost('a'),
+          ProposedRequest.changeWithNoBody(
+            _teams,
+            method: ChangingMethod.post,
+            path: _conversation,
+          ),
+        ]),
+        isNull,
+        reason: 'a post with no body says nothing',
+      );
+      expect(
+        grantOf([
+          ProposedRequest.change(
+            _teams,
+            method: ChangingMethod.post,
+            path: _conversation,
             account: Account.parse('other-bot')!,
+            body: _teamsBody('a'),
           ),
         ]),
         isNull,
@@ -234,6 +268,7 @@ void main() {
             _teams,
             method: ChangingMethod.post,
             path: WebPath.parse('/v3/conversations/d/activities')!,
+            body: _teamsBody('a'),
           ),
         ]),
         isNull,
@@ -245,7 +280,7 @@ void main() {
       expect(
         [
           for (final r in _slackGrant.requests)
-            jsonDecode(r.proposed.body!.text),
+            jsonDecode((r.proposed.body! as TextRequestBody).text),
         ],
         [
           {'channel': 'C123', 'text': 'a'},
@@ -410,6 +445,7 @@ void main() {
                   _teams,
                   method: ChangingMethod.post,
                   path: WebPath.parse('/v3/conversations/d/activities')!,
+                  body: _teamsBody('a'),
                 ),
               ),
             ],
@@ -419,6 +455,26 @@ void main() {
           '`granted` is not a post that can be granted to its endpoint',
         ),
         reason: 'a request outside the endpoint\'s prefix',
+      );
+      expect(
+        () => GrantToPost.fromJson(
+          _rewritten(_teamsGrant, {
+            'drawn': [
+              encodeProposedRequest(
+                ProposedRequest.change(
+                  _teams,
+                  method: ChangingMethod.post,
+                  path: _conversation,
+                  body: BuiltFile(ObjectId.parse('ab' * 32)!, ContentType.json),
+                ),
+              ),
+            ],
+          }),
+        ),
+        refusedAs(
+          '`granted` is not a post that can be granted to its endpoint',
+        ),
+        reason: 'a post says text, never a built file',
       );
     });
 

@@ -284,7 +284,8 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
   /// [drawn] granted to go to [to] as [asAccount] and be read by
   /// [readingRule], each keeping only the fields the rule reads, whatever
   /// the writer asked to keep; null when there are none, or one is not a
-  /// POST, since a post only creates a message, or names its own account,
+  /// POST, since a post only creates a message, or carries anything but
+  /// text, since a post says only text, or names its own account,
   /// or [GrantedRequest.under] refuses to bind it to stay under [to]'s
   /// prefix, which it does for any request that prefix doesn't cover.
   static GrantToPostUnderWebAddress? of(
@@ -297,9 +298,12 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
     final staysUnder = RedirectsStayUnder(to.prefix);
     final requests = <GrantedRequest>[];
     for (final request in drawn) {
-      // A request outside the prefix is refused by `under` below.
+      // A request outside the prefix is refused by `under` below. A post
+      // is text: a built file, or no body, never goes out under a post grant.
+      final body = request.body;
       if (request.method.changing != ChangingMethod.post ||
-          request.account != null) {
+          request.account != null ||
+          body is! TextRequestBody) {
         return null;
       }
       final granted = GrantedRequest.under(
@@ -308,7 +312,7 @@ final class GrantToPostUnderWebAddress extends GrantToPostAsWebRequests {
           method: ChangingMethod.post,
           path: request.path,
           account: asAccount,
-          body: request.body,
+          body: body,
           keep: BodyToKeep.text,
         ),
         staysUnder,
@@ -388,7 +392,12 @@ final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
     if (pieces.isEmpty) return null;
     final requests = <GrantedRequest>[];
     for (final piece in pieces) {
-      final body = to.pinned.postBody(piece);
+      final body = TextRequestBody.of(
+        jsonEncode(to.pinned.postBody(piece)),
+        pinnedPostContentType,
+      );
+      // Never null: a piece and the pinned values are interchange text.
+      if (body == null) return null;
       requests.add(
         GrantedRequest.under(
           ProposedRequest.change(
@@ -396,7 +405,7 @@ final class GrantToPostWithPinnedBody extends GrantToPostAsWebRequests {
             method: ChangingMethod.post,
             path: to.path,
             account: asAccount,
-            body: RequestBody(jsonEncode(body), pinnedPostContentType),
+            body: body,
             keep: BodyToKeep.text,
           ),
           const FollowsNoRedirect(),

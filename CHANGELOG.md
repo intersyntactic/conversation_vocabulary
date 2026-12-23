@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.1
+
+On is_web_request_vocabulary ^0.14.0, where a request body is sealed into
+text (`TextRequestBody`) or a built file (`BuiltFile`), and
+`ProposedRequest.change` requires a body.
+
+- **A post under a web address is refused unless every drawn request
+  carries a text body.** A built file, or no body at all, never goes out
+  under a post grant: `GrantToPostUnderWebAddress.of` returns null, and a
+  logged grant holding one is refused on reading.
+- A pinned-body post's body is a `TextRequestBody`. Post text and pinned
+  values are already interchange text, so nothing that was granted before
+  is refused now.
+
 ## 0.14.0
 
 On is_account_vocabulary ^0.2.0, which replaces is_sign_in_vocabulary, and
