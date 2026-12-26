@@ -152,7 +152,9 @@ post and no new bytes.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
   table's escape of a contiguous run of the content's text, or of its
-  footer, never straddling the two, after `\r\n` and `\r` become `\n`; a
+  footer, never straddling the two, after `\r\n` and `\r` become `\n`
+  (unless the shape declares a `footerJoin`, when text, join and footer
+  are one run to cut from); a
   run starts and ends on a character, so a slot can't be part of one
   character's escape. Its `requests` POST the canonical bytes of each body
   it checked, never the drawer's bytes, following no redirect.

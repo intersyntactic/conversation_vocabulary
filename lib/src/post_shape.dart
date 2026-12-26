@@ -233,10 +233,33 @@ final class PostShapeId extends Sha256Name {
   };
 }
 
+/// The bytes a shape signs off to join a post's text and footer in one
+/// text slot, such as `"\n\n"`: text JSON can carry, never empty, with no
+/// carriage return, since the check reads line ends as `\n`.
+final class FooterJoin {
+  const FooterJoin._(this.text);
+
+  /// [s] as a footer join; null when it is empty, holds a `\r`, or holds
+  /// text JSON can't carry.
+  static FooterJoin? parse(String s) =>
+      s.isEmpty || s.contains('\r') || !isInterchangeText(s)
+      ? null
+      : FooterJoin._(s);
+
+  final String text;
+
+  @override
+  bool operator ==(Object other) => other is FooterJoin && other.text == text;
+
+  @override
+  int get hashCode => text.hashCode;
+}
+
 /// How one [platform]'s posts look: where they go ([address]), what each
 /// request's body may be ([templates], starting at [body]), how its text
 /// slots escape ([escapeTables]), how many requests one post may take
-/// ([maxRequestsPerPost]), and how a response is read ([response]).
+/// ([maxRequestsPerPost]), how a response is read ([response]), and
+/// whether a post's text and footer may share a slot ([footerJoin]).
 ///
 /// It names no headers: the request's content type is set where it is
 /// granted, and its account by the web driver.
@@ -249,6 +272,7 @@ final class PostShape {
     this.body,
     this.maxRequestsPerPost,
     this.response,
+    this.footerJoin,
   ) : escapeTables = Map.unmodifiable(escapeTables),
       templates = Map.unmodifiable(templates);
 
@@ -266,6 +290,7 @@ final class PostShape {
     required TemplateName body,
     required int maxRequestsPerPost,
     required CreationReadingRule response,
+    FooterJoin? footerJoin,
   }) {
     if (maxRequestsPerPost < 1 || !templates.containsKey(body)) return null;
     final escapesCarried = escapeTables.values.every(
@@ -308,6 +333,7 @@ final class PostShape {
       body,
       maxRequestsPerPost,
       response,
+      footerJoin,
     );
     return shape.pinNames.isEmpty ? null : shape;
   }
@@ -352,6 +378,13 @@ final class PostShape {
           ),
           maxRequestsPerPost: r.integer('maxRequestsPerPost'),
           response: CreationReadingRule.fromJson(r.value('response')),
+          footerJoin: r.has('footerJoin')
+              ? parsedOrRefused(
+                  r.value('footerJoin'),
+                  FooterJoin.parse,
+                  WantedValue.footerJoin,
+                )
+              : null,
         ) ??
         refused(json.path, WantedValue.postShape);
   });
@@ -371,6 +404,12 @@ final class PostShape {
 
   final int maxRequestsPerPost;
   final CreationReadingRule response;
+
+  /// When set, a post's text, these bytes and its footer are one source a
+  /// text slot is cut from, so a platform with one text slot per message
+  /// can send a footed post as one message. When null, a slot is cut from
+  /// the text or from the footer, never both.
+  final FooterJoin? footerJoin;
 
   /// This shape's name.
   late final PostShapeId id = PostShapeId._(
@@ -418,7 +457,8 @@ final class PostShape {
   ///      "templates": {<name>: <node>, ...},
   ///      "body": <template name>,
   ///      "maxRequestsPerPost": <int>,
-  ///      "response": <creation reading rule>}
+  ///      "response": <creation reading rule>,
+  ///      "footerJoin": <text>?}
   ///
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
@@ -464,6 +504,7 @@ final class PostShape {
     'body': body.value,
     'maxRequestsPerPost': maxRequestsPerPost,
     'response': response.toJson(),
+    'footerJoin': ?footerJoin?.text,
   });
 
   @override

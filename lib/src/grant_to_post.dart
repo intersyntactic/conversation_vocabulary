@@ -52,7 +52,9 @@ final class GrantToPost {
   /// - each text slot is no longer than its `maxLength` in UTF-16 code
   ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
   ///   table applied to a contiguous run of [content]'s text or of its
-  ///   footer, never straddling the two, after `\r\n` and `\r` become `\n`.
+  ///   footer, never straddling the two, after `\r\n` and `\r` become `\n`;
+  ///   or, when [shape] has a [PostShape.footerJoin], of the text, that join
+  ///   and the footer as one.
   ///
   /// There is no rule about order or fidelity: a drawing may drop, reorder
   /// or repeat text, which the connector's own tests answer for.
@@ -246,18 +248,26 @@ final class _BodyCheck {
     this._trajectory,
     this._position,
     PostContent content,
-  ) : _sources = [
-        withLineFeeds(content.text.value),
-        if (content.footer case final footer?) withLineFeeds(footer.value),
-      ];
+  ) : _sources = switch ((content.footer, _shape.footerJoin)) {
+        (final footer?, final join?) => [
+          withLineFeeds(content.text.value) +
+              join.text +
+              withLineFeeds(footer.value),
+        ],
+        (final footer?, null) => [
+          withLineFeeds(content.text.value),
+          withLineFeeds(footer.value),
+        ],
+        (null, _) => [withLineFeeds(content.text.value)],
+      };
 
   final PostShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
   final StreamPosition? _position;
 
-  /// The text and the footer, each a separate source, so no run straddles
-  /// them.
+  /// The text and the footer, each a separate source so no run straddles
+  /// them, or one source joined by the shape's [PostShape.footerJoin].
   final List<String> _sources;
 
   /// Each source escaped by each table, made when a slot first needs it.

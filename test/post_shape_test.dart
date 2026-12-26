@@ -59,6 +59,34 @@ void main() {
     );
   });
 
+  test('a footer join reads back, names a different shape, and is refused '
+      'when empty, holding a carriage return, or text JSON can not carry', () {
+    final joined = _read({...whatsAppShapeJson(), 'footerJoin': '\n\n'});
+    expect(joined.footerJoin, FooterJoin.parse('\n\n'));
+    expect(joined.toJson().raw('footerJoin'), '\n\n');
+    expect(
+      PostShape.fromJson(
+        JsonValue.parse(jsonDecode(jsonEncode(joined.toJson()))),
+      ).id,
+      joined.id,
+    );
+    expect(joined.id, isNot(whatsAppShape.id));
+    expect(whatsAppShape.footerJoin, isNull);
+    expect(whatsAppShape.toJson().has('footerJoin'), isFalse);
+    for (final bad in ['', 'a\rb', '\r\n', '\ufffe']) {
+      expect(FooterJoin.parse(bad), isNull, reason: jsonEncode(bad));
+    }
+    for (final bad in ['', '\r\n']) {
+      expect(
+        () => _read({...whatsAppShapeJson(), 'footerJoin': bad}),
+        refusedAs(
+          '`footerJoin` is not a footer join: text, never empty, with no '
+          'carriage return',
+        ),
+      );
+    }
+  });
+
   test('text slots are every slot a body can hold, each once, with its '
       'table and limits, whatever nodes hold them', () {
     expect(
