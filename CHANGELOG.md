@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.16.1
+## 0.17.0
+
+On is_web_request_vocabulary ^0.14.0, where a request body is sealed into
+text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
+holds web_request's `GrantedRequest`s, so this changes the public API.
+
+- A granted post's request bodies are `TextRequestBody`s, encoded from the
+  body tree the grant checked. A post never carries a built file: nothing
+  in a grant can name one.
+- **`PostShape.textSlots`** (never published as 0.16.1): see below.
+
+### From the unpublished 0.16.1
 
 - **`PostShape.textSlots`**: every text slot a body of the shape can hold,
   each once, with its escape table, `maxLength` and `nonEmpty`, reached

@@ -76,22 +76,28 @@ final class GrantToPost {
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
-    final requests = [
-      for (final b in drawn.bodies)
+    final requests = <GrantedRequest>[];
+    for (final b in drawn.bodies) {
+      // Never null: a fitting body holds only the shape's checked literals
+      // and approved text, all interchange text.
+      final text = TextRequestBody.of(jsonEncode(b), postContentType);
+      if (text == null) return null;
+      requests.add(
         GrantedRequest.under(
           ProposedRequest.change(
             address.origin,
             method: ChangingMethod.post,
             path: address.path,
             account: asAccount,
-            body: RequestBody(jsonEncode(b), postContentType),
+            body: text,
             keep: BodyToKeep.text,
           ),
           const FollowsNoRedirect(),
           keeps: shape.response.keeps,
         )!, // FollowsNoRedirect is granted to any request, and a rule's
-      // KeepsJsonFields to any that keeps text, as this one does.
-    ];
+        // KeepsJsonFields to any that keeps text, as this one does.
+      );
+    }
     return GrantToPost._(
       shape,
       to,

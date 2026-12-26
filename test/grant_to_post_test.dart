@@ -392,7 +392,7 @@ void main() {
       );
       expect(request.account, hart);
       expect(granted.requests.single.redirects, isA<FollowsNoRedirect>());
-      final body = request.body!;
+      final body = request.body! as TextRequestBody;
       expect(body.contentType, postContentType);
       expect(
         body.text,
@@ -420,8 +420,14 @@ void main() {
         );
         expect(back.toJson(), json);
         expect(
-          [for (final r in back.requests) r.proposed.body!.text],
-          [for (final r in granted.requests) r.proposed.body!.text],
+          [
+            for (final r in back.requests)
+              (r.proposed.body! as TextRequestBody).text,
+          ],
+          [
+            for (final r in granted.requests)
+              (r.proposed.body! as TextRequestBody).text,
+          ],
         );
         expect(
           json.keys,
