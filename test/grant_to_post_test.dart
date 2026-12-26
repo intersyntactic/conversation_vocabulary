@@ -122,6 +122,14 @@ void main() {
         reason: 'the join is two line feeds, not one',
       );
       expect(_whatsApp('done1.4s', shape: joined), isNull);
+      expect(textSlotSources(joined, content('done\r\n', footer: '1.4s')), [
+        'done\n\n\n1.4s',
+      ]);
+      expect(
+        textSlotSources(_whatsAppJoined(null), content('done', footer: '1.4s')),
+        ['done', '1.4s'],
+      );
+      expect(textSlotSources(joined, content('done')), ['done']);
       expect(
         _whatsApp('done\n\n1.4s', shape: _whatsAppJoined(null)),
         isNull,

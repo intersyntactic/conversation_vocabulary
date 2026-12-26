@@ -240,6 +240,26 @@ StreamPosition _decodeStreamPosition(JsonValue json) =>
           refused(json.path, WantedValue.streamPosition),
     );
 
+/// The strings a text slot of [shape] is cut from for [content], each read
+/// with `\r\n` and `\r` as `\n`: the text and the footer as two, so no run
+/// straddles them; or, when [shape] has a [PostShape.footerJoin], the text,
+/// the join and the footer as one; or the text alone when there is no
+/// footer. [GrantToPost.of] checks every slot against these, so a drawing
+/// program that cuts from them cuts what the check accepts.
+List<String> textSlotSources(PostShape shape, PostContent content) => switch ((
+  content.footer,
+  shape.footerJoin,
+)) {
+  (final footer?, final join?) => [
+    withLineFeeds(content.text.value) + join.text + withLineFeeds(footer.value),
+  ],
+  (final footer?, null) => [
+    withLineFeeds(content.text.value),
+    withLineFeeds(footer.value),
+  ],
+  (null, _) => [withLineFeeds(content.text.value)],
+};
+
 /// Whether a drawn body fits a shape, for one grant.
 final class _BodyCheck {
   _BodyCheck(
@@ -248,26 +268,14 @@ final class _BodyCheck {
     this._trajectory,
     this._position,
     PostContent content,
-  ) : _sources = switch ((content.footer, _shape.footerJoin)) {
-        (final footer?, final join?) => [
-          withLineFeeds(content.text.value) +
-              join.text +
-              withLineFeeds(footer.value),
-        ],
-        (final footer?, null) => [
-          withLineFeeds(content.text.value),
-          withLineFeeds(footer.value),
-        ],
-        (null, _) => [withLineFeeds(content.text.value)],
-      };
+  ) : _sources = textSlotSources(_shape, content);
 
   final PostShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
   final StreamPosition? _position;
 
-  /// The text and the footer, each a separate source so no run straddles
-  /// them, or one source joined by the shape's [PostShape.footerJoin].
+  /// What each text slot must be a run of: see [textSlotSources].
   final List<String> _sources;
 
   /// Each source escaped by each table, made when a slot first needs it.

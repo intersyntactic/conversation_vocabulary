@@ -17,6 +17,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   With no `footerJoin`, a slot is cut from the text or the footer, never
   both, as before. A join is never empty, holds no `\r`, and is text JSON
   can carry.
+- **`textSlotSources(shape, content)`**: the strings a text slot is cut
+  from, the same ones `GrantToPost.of` checks against, so a drawing
+  program never keeps its own copy of the rule (whatsapp_business_connector
+  asked).
 - **`PostShape.textSlots`** (never published as 0.16.1): see below.
 
 ### From the unpublished 0.16.1

@@ -149,6 +149,9 @@ post and no new bytes.
   filled in by the flight director, never a drawing. A receiver orders by
   `seq`, treats a gap as missing preview text, and drops anything for a
   call once it has the call's whole answer or its end.
+- `textSlotSources(shape, content)`: the strings a text slot is cut from,
+  the very ones `GrantToPost.of` checks against, so a drawing program cuts
+  what the check accepts without a copy of the rule.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
   table's escape of a contiguous run of the content's text, or of its
