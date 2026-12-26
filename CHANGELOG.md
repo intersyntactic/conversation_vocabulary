@@ -1,6 +1,29 @@
 # Changelog
 
-## 0.16.1
+## 0.17.0
+
+On is_web_request_vocabulary ^0.14.0, where a request body is sealed into
+text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
+holds web_request's `GrantedRequest`s, so this changes the public API.
+
+- A granted post's request bodies are `TextRequestBody`s, encoded from the
+  body tree the grant checked. A post never carries a built file: nothing
+  in a grant can name one.
+- **`PostShape.footerJoin`**, a `FooterJoin` (optional; wire `footerJoin`):
+  bytes a shape signs off, such as `"\n\n"`, that join a post's text and
+  footer into one source a text slot is cut from. A platform with one
+  text slot per message, such as WhatsApp, can send a footed post as one
+  message; a run crosses from text to footer only through those bytes.
+  With no `footerJoin`, a slot is cut from the text or the footer, never
+  both, as before. A join is never empty, holds no `\r`, and is text JSON
+  can carry.
+- **`textSlotSources(shape, content)`**: the strings a text slot is cut
+  from, the same ones `GrantToPost.of` checks against, so a drawing
+  program never keeps its own copy of the rule (whatsapp_business_connector
+  asked).
+- **`PostShape.textSlots`** (never published as 0.16.1): see below.
+
+### From the unpublished 0.16.1
 
 - **`PostShape.textSlots`**: every text slot a body of the shape can hold,
   each once, with its escape table, `maxLength` and `nonEmpty`, reached

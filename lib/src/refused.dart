@@ -45,6 +45,9 @@ enum WantedValue {
   oneOrMoreBodies(WantedPhrase('a list of one or more bodies')),
   streamPosition(WantedPhrase('a stream position with a seq of 0 or more')),
   whyNotDrawn(WantedPhrase('a reason a post was not drawn')),
+  footerJoin(
+    WantedPhrase('a footer join: text, never empty, with no carriage return'),
+  ),
   grantToPost(WantedPhrase('a drawn post that fits its shape and content'));
 
   const WantedValue(this.phrase);

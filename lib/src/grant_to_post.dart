@@ -52,7 +52,9 @@ final class GrantToPost {
   /// - each text slot is no longer than its `maxLength` in UTF-16 code
   ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
   ///   table applied to a contiguous run of [content]'s text or of its
-  ///   footer, never straddling the two, after `\r\n` and `\r` become `\n`.
+  ///   footer, never straddling the two, after `\r\n` and `\r` become `\n`;
+  ///   or, when [shape] has a [PostShape.footerJoin], of the text, that join
+  ///   and the footer as one.
   ///
   /// There is no rule about order or fidelity: a drawing may drop, reorder
   /// or repeat text, which the connector's own tests answer for.
@@ -76,22 +78,28 @@ final class GrantToPost {
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
-    final requests = [
-      for (final b in drawn.bodies)
+    final requests = <GrantedRequest>[];
+    for (final b in drawn.bodies) {
+      // Never null: a fitting body holds only the shape's checked literals
+      // and approved text, all interchange text.
+      final text = TextRequestBody.of(jsonEncode(b), postContentType);
+      if (text == null) return null;
+      requests.add(
         GrantedRequest.under(
           ProposedRequest.change(
             address.origin,
             method: ChangingMethod.post,
             path: address.path,
             account: asAccount,
-            body: RequestBody(jsonEncode(b), postContentType),
+            body: text,
             keep: BodyToKeep.text,
           ),
           const FollowsNoRedirect(),
           keeps: shape.response.keeps,
         )!, // FollowsNoRedirect is granted to any request, and a rule's
-      // KeepsJsonFields to any that keeps text, as this one does.
-    ];
+        // KeepsJsonFields to any that keeps text, as this one does.
+      );
+    }
     return GrantToPost._(
       shape,
       to,
@@ -232,6 +240,26 @@ StreamPosition _decodeStreamPosition(JsonValue json) =>
           refused(json.path, WantedValue.streamPosition),
     );
 
+/// The strings a text slot of [shape] is cut from for [content], each read
+/// with `\r\n` and `\r` as `\n`: the text and the footer as two, so no run
+/// straddles them; or, when [shape] has a [PostShape.footerJoin], the text,
+/// the join and the footer as one; or the text alone when there is no
+/// footer. [GrantToPost.of] checks every slot against these, so a drawing
+/// program that cuts from them cuts what the check accepts.
+List<String> textSlotSources(PostShape shape, PostContent content) => switch ((
+  content.footer,
+  shape.footerJoin,
+)) {
+  (final footer?, final join?) => [
+    withLineFeeds(content.text.value) + join.text + withLineFeeds(footer.value),
+  ],
+  (final footer?, null) => [
+    withLineFeeds(content.text.value),
+    withLineFeeds(footer.value),
+  ],
+  (null, _) => [withLineFeeds(content.text.value)],
+};
+
 /// Whether a drawn body fits a shape, for one grant.
 final class _BodyCheck {
   _BodyCheck(
@@ -240,18 +268,14 @@ final class _BodyCheck {
     this._trajectory,
     this._position,
     PostContent content,
-  ) : _sources = [
-        withLineFeeds(content.text.value),
-        if (content.footer case final footer?) withLineFeeds(footer.value),
-      ];
+  ) : _sources = textSlotSources(_shape, content);
 
   final PostShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
   final StreamPosition? _position;
 
-  /// The text and the footer, each a separate source, so no run straddles
-  /// them.
+  /// What each text slot must be a run of: see [textSlotSources].
   final List<String> _sources;
 
   /// Each source escaped by each table, made when a slot first needs it.

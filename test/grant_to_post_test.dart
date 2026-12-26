@@ -41,6 +41,35 @@ GrantToPost? _teams(
   drawn: drawn(bodies, by: drawnBy),
 );
 
+/// The WhatsApp shape, joining a post's text and footer with [join] when
+/// it is given.
+PostShape _whatsAppJoined(String? join) => PostShape.fromJson(
+  JsonValue.parse({...whatsAppShapeJson(), 'footerJoin': ?join}),
+);
+
+/// A grant of one WhatsApp message whose body is [slot].
+GrantToPost? _whatsApp(
+  String slot, {
+  required PostShape shape,
+  String approved = 'done',
+  String? footer = '1.4s',
+}) => GrantToPost.of(
+  shape: shape,
+  to: whatsAppEndpoint,
+  asAccount: hart,
+  trajectory: trajectory,
+  content: content(approved, footer: footer),
+  drawn: drawn([
+    JsonObject.of({
+      'messaging_product': 'whatsapp',
+      'recipient_type': 'individual',
+      'to': '61400000001',
+      'type': 'text',
+      'text': {'body': slot, 'preview_url': false},
+    }),
+  ]),
+);
+
 /// A Slack grant of [n] bodies, so an outcome can hold one per request.
 GrantToPost _slackOf(int n) =>
     _slack([for (var i = 0; i < n; i++) '$i'], approved: '0123')!;
@@ -78,6 +107,49 @@ void main() {
       expect(_slack(['1.4s'], approved: 'done', footer: '1.4s')!, isNotNull);
       expect(_slack(['done1.4s'], approved: 'done', footer: '1.4s'), isNull);
       expect(_slack(['done\n1.4s'], approved: 'done', footer: '1.4s'), isNull);
+    });
+
+    test('a shape\'s footerJoin lets a run cross from text to footer only '
+        'through its bytes', () {
+      final joined = _whatsAppJoined('\n\n');
+      expect(_whatsApp('done\n\n1.4s', shape: joined), isNotNull);
+      expect(_whatsApp('ne\n\n1.', shape: joined), isNotNull);
+      expect(_whatsApp('done', shape: joined), isNotNull);
+      expect(_whatsApp('1.4s', shape: joined), isNotNull);
+      expect(
+        _whatsApp('done\n1.4s', shape: joined),
+        isNull,
+        reason: 'the join is two line feeds, not one',
+      );
+      expect(_whatsApp('done1.4s', shape: joined), isNull);
+      expect(textSlotSources(joined, content('done\r\n', footer: '1.4s')), [
+        'done\n\n\n1.4s',
+      ]);
+      expect(
+        textSlotSources(_whatsAppJoined(null), content('done', footer: '1.4s')),
+        ['done', '1.4s'],
+      );
+      expect(textSlotSources(joined, content('done')), ['done']);
+      expect(
+        _whatsApp('done\n\n1.4s', shape: _whatsAppJoined(null)),
+        isNull,
+        reason: 'no join: text and footer never share a slot',
+      );
+      expect(
+        _whatsApp('done\n\n', shape: joined, footer: null),
+        isNull,
+        reason: 'with no footer there is nothing to join',
+      );
+      expect(
+        _whatsApp('a\n\n1.4s', shape: joined, approved: 'a\r\n'),
+        isNull,
+        reason: 'the text\'s own line end is not the join',
+      );
+      expect(
+        _whatsApp('a\n\n\n1.4s', shape: joined, approved: 'a\r\n'),
+        isNotNull,
+        reason: 'the text\'s \\r\\n reads as \\n, then the join',
+      );
     });
 
     test('\\r\\n and \\r are read as \\n', () {
@@ -392,7 +464,7 @@ void main() {
       );
       expect(request.account, hart);
       expect(granted.requests.single.redirects, isA<FollowsNoRedirect>());
-      final body = request.body!;
+      final body = request.body! as TextRequestBody;
       expect(body.contentType, postContentType);
       expect(
         body.text,
@@ -420,8 +492,14 @@ void main() {
         );
         expect(back.toJson(), json);
         expect(
-          [for (final r in back.requests) r.proposed.body!.text],
-          [for (final r in granted.requests) r.proposed.body!.text],
+          [
+            for (final r in back.requests)
+              (r.proposed.body! as TextRequestBody).text,
+          ],
+          [
+            for (final r in granted.requests)
+              (r.proposed.body! as TextRequestBody).text,
+          ],
         );
         expect(
           json.keys,
