@@ -265,6 +265,21 @@ void main() {
     }
   });
 
+  test('a key path nested too deep is refused by position, in checked_json\'s '
+      'words', () {
+    expect(
+      () => decodePostEndpoint(JsonValue.parse(_tooDeep())),
+      throwsA(
+        isA<JsonFieldException>().having(
+          (e) => e.message,
+          'message',
+          '`${'{0}' * jsonObjectNestingLimit}` is not within '
+              '$jsonObjectNestingLimit levels of objects and lists',
+        ),
+      ),
+    );
+  });
+
   test('in lib, only refused.dart builds a refusal and hands checked_json a '
       "phrase, always a WantedValue's, and every other string checked_json "
       'is handed is a literal', () async {
