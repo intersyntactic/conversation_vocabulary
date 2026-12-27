@@ -52,6 +52,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   when the content has no such text. `drawFromShape` draws no card.
 - Every shape's JSON changes: `driver` is required, `address` and
   `response` move under `webRequests`, and each text node needs `source`.
+- **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the
+  library that reaches no decoder, from a file of its own, so the flight
+  director's trusted reader can match a tick's message id to the card it
+  posted.
 - **`PostShape.textSlots`** (never published as 0.16.1): see below. Each
   slot now also carries its `source`.
 

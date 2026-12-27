@@ -8,6 +8,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show WebPath;
 
 import 'post_endpoint.dart';
+import 'server_assigned_message_id.dart';
 import 'refused.dart';
 
 /// A message the agent posted to [to], which the service named [id], such
@@ -81,35 +82,6 @@ bool _someSegmentDecodesToStructure(String path) {
 final _structure = RegExp(r'[/\\?#]|^\.{1,2}$');
 
 final _editableId = RegExp(r'^[A-Za-z0-9_-]{1,256}$');
-
-/// The id a server gave a message posted to it, such as the `id` in Teams'
-/// Bot Connector's `{"id": "..."}` response. Its form is not documented as
-/// a fixed pattern, so any printable ASCII with no space, 1 to 256
-/// characters, is one: no control character or text direction override
-/// can reach a log line that prints it, and none is stored at any length.
-final class ServerAssignedMessageId {
-  const ServerAssignedMessageId._(this.value);
-
-  /// The id, as the server wrote it.
-  final String value;
-
-  /// [s] as a message id; null unless it is 1 to 256 characters from `!`
-  /// to `~`.
-  static ServerAssignedMessageId? parse(String s) =>
-      _id.hasMatch(s) ? ServerAssignedMessageId._(s) : null;
-
-  static final _id = RegExp(r'^[\x21-\x7e]{1,256}$');
-
-  @override
-  bool operator ==(Object other) =>
-      other is ServerAssignedMessageId && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
-
-  @override
-  String toString() => value;
-}
 
 /// [message] as JSON: `{"to": <post endpoint>, "id": <id>}`.
 JsonObject encodePostedMessage(PostedMessage message) => JsonObject.of({

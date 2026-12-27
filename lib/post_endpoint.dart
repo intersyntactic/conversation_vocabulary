@@ -10,4 +10,5 @@ library;
 export 'src/address_in_external_system.dart';
 export 'src/platform_name.dart';
 export 'src/post_endpoint.dart';
+export 'src/server_assigned_message_id.dart';
 export 'src/shape_names.dart';
