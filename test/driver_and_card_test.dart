@@ -350,6 +350,51 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
+    test('whether a card shape shows its texts does not depend on what its '
+        'fields are named', () {
+      Map<String, Object?> shape(String first, String second) => {
+        ...cardShapeJson(),
+        'templates': {
+          'card': object({
+            'channel': {'pinned': 'channel'},
+            'thread_ts': {'pinned': 'thread_ts'},
+            first: {
+              'list': {
+                'of': ['x', 'y'],
+                'min': 1,
+                'max': 1,
+              },
+            },
+            second: {'template': 't'},
+          }),
+          'x': object({
+            't': {'template': 't'},
+            'w': text('slack', source: 'whatItDoes'),
+            'c': text('slack', source: 'change'),
+          }),
+          'y': literal(null),
+          't': {
+            'list': {
+              'of': ['l', 'x'],
+              'min': 1,
+              'max': 1,
+            },
+          },
+          'l': object({
+            'w': text('slack', source: 'whatItDoes'),
+            'c': text('slack', source: 'change'),
+          }),
+        },
+      };
+      for (final (first, second) in [('a', 'b'), ('b', 'a')]) {
+        expect(
+          PostShape.fromJson(JsonValue.parse(shape(first, second))),
+          isA<PostShape>(),
+          reason: 'every value of t shows both, named $first then $second',
+        );
+      }
+    });
+
     test('needs a card\'s texts, and a post needs a post\'s', () {
       expect(
         _card(_cardBody(), approved: content('so I can answer the customer')),
