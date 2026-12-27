@@ -21,7 +21,49 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   from, the same ones `GrantToPost.of` checks against, so a drawing
   program never keeps its own copy of the rule (whatsapp_business_connector
   asked).
-- **`PostShape.textSlots`** (never published as 0.16.1): see below.
+- **A shape names its driver** (Nick, 27 Dec 17:11): `PostShape.driver`, a
+  `DriverName` from is_logbook_vocabulary, signed off with the shape, so
+  the flight director addresses each grant to the driver the shape names.
+- **Two ways a shape's bodies leave**, `PostShape.delivery`, sealed:
+  `PostAsWebRequests` (the address and response rule, as before, now on
+  the wire under `webRequests`) or `BodiesToPinnedConversation` (wire
+  `toConversation: {pinned: <pin>}`): the driver hands each checked body to
+  the conversation that pin names, with no web request, as xflow's driver
+  does. `GrantToPost.sending` is sealed to match: `PostSentAsWebRequests`
+  (`requests`, `readingRule`, `outcomeOf`, which leave `GrantToPost`) or
+  `PostBodiesToConversation` (`conversation`, a `PinnedConversation`
+  only the grant makes; `bodies`; and `postedAs(allow)`, the
+  `PostedMessage` named by the allowing entry's id, as xflow's driver
+  names the message, null unless the post is one body).
+- **Text slots name their source** (Nick, 27 Dec 17:11), for approval
+  cards: every `TextNode` has a `source`, a `TextSource` (`post`, `why`,
+  `whatItDoes`, `change`; wire `"source"`), and a shape uses `post` or the
+  card's three, never both. `GrantToPost.of` takes `ApprovedText`, sealed:
+  `PostContent`, or `ApprovalCardContent {why, whatItDoes, change}`. A slot
+  must hold the text its source names, so the agent's `why` can't fill the
+  slot meant for the flight director's `whatItDoes`. A card slot holds its
+  text WHOLE, never a run of it, since part of the account could say the
+  opposite of it; and a card shape is refused unless every body it allows
+  shows a non-empty `whatItDoes` and `change` (through objects, lists in order and
+  templates, and through a list only when it needs an item and every item
+  template shows them). A card is one message, since a tick names one: a
+  card shape's `maxRequestsPerPost` is exactly 1. A card's content is
+  granted only under a card shape.
+  `textSlotSources(shape, content, source)` takes the source and is null
+  when the content has no such text. `drawFromShape` draws no card.
+- **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a list
+  of exactly that length, each place fitting its own template in order.
+  A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
+  it: a `ListNode` lets items repeat or go missing, so it can't promise
+  that a text is shown (teams_connector asked). `drawFromShape` draws it.
+- Every shape's JSON changes: `driver` is required, `address` and
+  `response` move under `webRequests`, and each text node needs `source`.
+- **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the
+  library that reaches no decoder, from a file of its own, so the flight
+  director's trusted reader can match a tick's message id to the card it
+  posted.
+- **`PostShape.textSlots`** (never published as 0.16.1): see below. Each
+  slot now also carries its `source`.
 
 ### From the unpublished 0.16.1
 

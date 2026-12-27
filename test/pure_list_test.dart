@@ -21,6 +21,7 @@ const _purePackages = {
   'checked_json',
   'is_tools_api',
   'is_content_id',
+  'is_logbook_vocabulary',
   'is_node_vocabulary',
   'is_web_address_vocabulary',
   'is_web_request_vocabulary',

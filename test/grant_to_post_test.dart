@@ -14,6 +14,11 @@ import 'package:test/test.dart';
 import 'read_under.dart';
 import 'shapes.dart';
 
+extension on GrantToPost {
+  /// The grant's web requests, for a shape that posts by web request.
+  PostSentAsWebRequests get web => sending as PostSentAsWebRequests;
+}
+
 GrantToPost? _slack(
   List<String> slots, {
   String approved = 'a & b <c>',
@@ -122,14 +127,25 @@ void main() {
         reason: 'the join is two line feeds, not one',
       );
       expect(_whatsApp('done1.4s', shape: joined), isNull);
-      expect(textSlotSources(joined, content('done\r\n', footer: '1.4s')), [
-        'done\n\n\n1.4s',
-      ]);
       expect(
-        textSlotSources(_whatsAppJoined(null), content('done', footer: '1.4s')),
+        textSlotSources(
+          joined,
+          content('done\r\n', footer: '1.4s'),
+          TextSource.post,
+        ),
+        ['done\n\n\n1.4s'],
+      );
+      expect(
+        textSlotSources(
+          _whatsAppJoined(null),
+          content('done', footer: '1.4s'),
+          TextSource.post,
+        ),
         ['done', '1.4s'],
       );
-      expect(textSlotSources(joined, content('done')), ['done']);
+      expect(textSlotSources(joined, content('done'), TextSource.post), [
+        'done',
+      ]);
       expect(
         _whatsApp('done\n\n1.4s', shape: _whatsAppJoined(null)),
         isNull,
@@ -204,7 +220,12 @@ void main() {
               'channel': {'pinned': 'channel'},
               'thread_ts': {'pinned': 'thread_ts'},
               'text': {
-                'text': {'escape': 'slack', 'maxLength': 10, 'nonEmpty': false},
+                'text': {
+                  'escape': 'slack',
+                  'maxLength': 10,
+                  'nonEmpty': false,
+                  'source': 'post',
+                },
               },
               'unfurl_links': literal(false),
             }),
@@ -382,7 +403,7 @@ void main() {
         ]),
       )!;
       expect(
-        granted.requests.single.proposed.path.value,
+        granted.web.requests.single.proposed.path.value,
         '/v27.0/106540352242922/messages',
       );
     });
@@ -456,14 +477,14 @@ void main() {
       final granted = _teams([
         teamsBody([('Title', heading: true)], closes: true),
       ])!;
-      final request = granted.requests.single.proposed;
+      final request = granted.web.requests.single.proposed;
       expect('${request.origin}', 'https://smba.trafficmanager.net');
       expect(
         request.path.value,
         '/au/v3/conversations/19%3Aabc%40thread.v2/activities',
       );
       expect(request.account, hart);
-      expect(granted.requests.single.redirects, isA<FollowsNoRedirect>());
+      expect(granted.web.requests.single.redirects, isA<FollowsNoRedirect>());
       final body = request.body! as TextRequestBody;
       expect(body.contentType, postContentType);
       expect(
@@ -493,11 +514,11 @@ void main() {
         expect(back.toJson(), json);
         expect(
           [
-            for (final r in back.requests)
+            for (final r in back.web.requests)
               (r.proposed.body! as TextRequestBody).text,
           ],
           [
-            for (final r in granted.requests)
+            for (final r in granted.web.requests)
               (r.proposed.body! as TextRequestBody).text,
           ],
         );
@@ -526,7 +547,7 @@ void main() {
   group("a post's reading rule", () {
     test('a refusal the rule lists posted nothing', () {
       expect(
-        _slackOf(1)
+        _slackOf(1).web
             .outcomeOf([_ok('{"ok":false,"error":"channel_not_found"}')]),
         isA<NothingRan>(),
       );
@@ -534,7 +555,8 @@ void main() {
 
     test('a posted message is answered at the granted endpoint', () {
       expect(
-        _slackOf(1).outcomeOf([_ok('{"ok":true,"ts":"1712345678.000100"}')]),
+        _slackOf(1).web
+            .outcomeOf([_ok('{"ok":true,"ts":"1712345678.000100"}')]),
         isA<Ran<List<PostedMessage>>>().having((r) => r.output, 'output', [
           PostedMessage.answering(
             slackEndpoint,
@@ -547,7 +569,7 @@ void main() {
     test('an id that is not a message id stops partway naming its length, '
         'never its text', () {
       expect(
-        _slackOf(2).outcomeOf([
+        _slackOf(2).web.outcomeOf([
           _ok('{"ok":true,"ts":"1.1"}'),
           _ok('{"ok":true,"ts":"a\\u202eb"}'),
         ]),
@@ -563,20 +585,20 @@ void main() {
 
     test('fewer outcomes than requests stopped partway', () {
       expect(
-        _slackOf(2).outcomeOf([_ok('{"ok":true,"ts":"1.1"}')]),
+        _slackOf(2).web.outcomeOf([_ok('{"ok":true,"ts":"1.1"}')]),
         isA<StoppedPartway<List<PostedMessage>>>().having(
           (s) => s.why,
           'why',
           'request 2 of 2 has no outcome',
         ),
       );
-      expect(_slackOf(2).outcomeOf([]), isA<NothingRan>());
+      expect(_slackOf(2).web.outcomeOf([]), isA<NothingRan>());
     });
 
     test('more outcomes than requests is a fault in the driver', () {
       final posted = _ok('{"ok":true,"ts":"1.1"}');
       expect(
-        () => _slackOf(1).outcomeOf([posted, posted]),
+        () => _slackOf(1).web.outcomeOf([posted, posted]),
         throwsArgumentError,
       );
     });

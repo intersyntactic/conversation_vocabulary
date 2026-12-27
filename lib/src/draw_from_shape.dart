@@ -18,7 +18,8 @@ import 'stream_position.dart';
 /// trajectory's id, and [streamPosition] where the shape has a slot for it.
 ///
 /// Null when the shape needs a drawing program of its own, since it has a
-/// list, whose items a program must choose; when [to] isn't an endpoint the
+/// list, whose items a program must choose, or slots cut from a card's
+/// texts rather than a post's; when [to] isn't an endpoint the
 /// shape admits; when [text] escaped is longer than a slot's `maxLength`,
 /// or empty for a `nonEmpty` slot; when the shape has a stream position
 /// slot and [streamPosition] is null; when a template holds itself, which
@@ -61,11 +62,22 @@ JsonObject? drawFromShape({
           drawn[key] = field.json;
         }
         return (json: drawn);
+      case ListInOrderNode(:final items):
+        if (level > jsonObjectNestingLimit) return null;
+        final drawn = <Object?>[];
+        for (final name in items) {
+          final item = draw(TemplateNode(name), level + 1);
+          if (item == null) return null;
+          drawn.add(item.json);
+        }
+        return (json: drawn);
       case ListNode():
         return null;
       case PinnedNode(:final name):
         final pinned = to.pinned(name);
         return pinned == null ? null : (json: pinned);
+      case TextNode(source: != TextSource.post):
+        return null;
       case TextNode(:final escape, :final maxLength, :final nonEmpty):
         final slot = escaped.putIfAbsent(
           escape,

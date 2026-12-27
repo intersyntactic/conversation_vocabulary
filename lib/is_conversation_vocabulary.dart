@@ -37,6 +37,7 @@ export 'src/post_shape.dart';
 export 'src/post_text.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
+export 'src/server_assigned_message_id.dart';
 export 'src/received_text.dart' show ReceivedText;
 export 'src/shape_names.dart';
 export 'src/source_message_id.dart';

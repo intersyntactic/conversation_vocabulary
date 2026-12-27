@@ -33,11 +33,14 @@ enum WantedValue {
   pathSegment(WantedPhrase('a path segment, which is never empty')),
   bodyNode(WantedPhrase('a body node: an object with one known field')),
   listNode(WantedPhrase('a list node: one or more templates, 0 <= min <= max')),
+  listInOrderNode(WantedPhrase('a list of one or more template names')),
   textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
   postShape(
     WantedPhrase(
       'a post shape that pins something, whose every name resolves, with '
-      'no loop of bare template names and a maxRequestsPerPost of 1 or more',
+      'no loop of bare template names, a maxRequestsPerPost of 1 or more, '
+      "and slots of a post's text or a card's, a card being one "
+      'body that always shows whatItDoes and change',
     ),
   ),
   trajectoryId(WantedPhrase('a trajectory id')),
@@ -45,6 +48,8 @@ enum WantedValue {
   oneOrMoreBodies(WantedPhrase('a list of one or more bodies')),
   streamPosition(WantedPhrase('a stream position with a seq of 0 or more')),
   whyNotDrawn(WantedPhrase('a reason a post was not drawn')),
+  driverName(WantedPhrase('a driver name')),
+  textSource(WantedPhrase('a text source: post, why, whatItDoes or change')),
   footerJoin(
     WantedPhrase('a footer join: text, never empty, with no carriage return'),
   ),
