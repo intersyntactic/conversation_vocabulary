@@ -57,8 +57,9 @@ final class GrantToPost {
   ///   table applied to a contiguous run of one of the strings
   ///   [textSlotSources] gives for the slot's source: a post's text or
   ///   footer, never straddling the two unless [shape] has a
-  ///   [PostShape.footerJoin]; or the one card text the slot names, so the
-  ///   agent's `why` never fills a slot meant for the flight director's.
+  ///   [PostShape.footerJoin]; or, for a card, the WHOLE of the one card
+  ///   text the slot names, so the agent's `why` never fills a slot meant
+  ///   for the flight director's, and no slot shows part of a text.
   ///
   /// There is no rule about order or fidelity: a drawing may drop, reorder
   /// or repeat text, which the connector's own tests answer for.
@@ -467,7 +468,14 @@ final class _BodyCheck {
           table.escape(source),
       ];
     });
-    return escaped.any((source) => source.holdsRun(slot));
+    return switch (node.source) {
+      TextSource.post => escaped.any((source) => source.holdsRun(slot)),
+      // A card shows each of its texts whole: a run of the flight
+      // director's account could say the opposite of the account.
+      TextSource.why ||
+      TextSource.whatItDoes ||
+      TextSource.change => escaped.any((source) => source.text == slot),
+    };
   }
 }
 

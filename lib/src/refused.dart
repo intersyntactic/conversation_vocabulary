@@ -37,7 +37,9 @@ enum WantedValue {
   postShape(
     WantedPhrase(
       'a post shape that pins something, whose every name resolves, with '
-      'no loop of bare template names and a maxRequestsPerPost of 1 or more',
+      'no loop of bare template names, a maxRequestsPerPost of 1 or more, '
+      "and slots of a post's text or a card's, a card showing whatItDoes "
+      'and change in every body',
     ),
   ),
   trajectoryId(WantedPhrase('a trajectory id')),

@@ -209,6 +209,91 @@ void main() {
       expect(_card(_cardBody(change: 'so I can answer')), isNull);
     });
 
+    test('shows each text whole, never a run of it', () {
+      expect(
+        _card(_cardBody(whatItDoes: 'lets this agency post')),
+        isNull,
+        reason: 'part of the account could say the opposite of it',
+      );
+      expect(_card(_cardBody(change: '{"row":')), isNull);
+      expect(_card(_cardBody(why: 'so I can answer')), isNull);
+    });
+
+    test('a card shape must show a non-empty whatItDoes and change in every '
+        'body', () {
+      PostShape read(Map<String, Object?> templates) => PostShape.fromJson(
+        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
+      );
+      Map<String, Object?> cardWith(Map<String, Object?> fields) => {
+        'card': object({
+          'channel': {'pinned': 'channel'},
+          'thread_ts': {'pinned': 'thread_ts'},
+          ...fields,
+        }),
+      };
+      final why = text('slack', source: 'why');
+      final whatItDoes = text('slack', source: 'whatItDoes');
+      final change = text('slack', source: 'change');
+      Map<String, Object?> optional(String source) => {
+        'text': {
+          'escape': 'slack',
+          'maxLength': 4000,
+          'nonEmpty': false,
+          'source': source,
+        },
+      };
+      expect(
+        () => read(cardWith({'why': why})),
+        throwsA(isA<JsonFieldException>()),
+        reason: 'the agent\'s words alone',
+      );
+      expect(
+        () => read(cardWith({'why': why, 'change': change})),
+        throwsA(isA<JsonFieldException>()),
+      );
+      expect(
+        () => read(
+          cardWith({'whatItDoes': optional('whatItDoes'), 'change': change}),
+        ),
+        throwsA(isA<JsonFieldException>()),
+        reason: 'a slot that may be empty',
+      );
+      expect(
+        () => read({
+          ...cardWith({
+            'change': change,
+            'more': {
+              'list': {
+                'of': ['account'],
+                'min': 0,
+                'max': 1,
+              },
+            },
+          }),
+          'account': object({'whatItDoes': whatItDoes}),
+        }),
+        throwsA(isA<JsonFieldException>()),
+        reason: 'a list that may hold no item',
+      );
+      expect(
+        read({
+          ...cardWith({
+            'change': change,
+            'more': {
+              'list': {
+                'of': ['account'],
+                'min': 1,
+                'max': 1,
+              },
+            },
+          }),
+          'account': object({'whatItDoes': whatItDoes}),
+        }),
+        isA<PostShape>(),
+        reason: 'a list that must hold an item that shows it',
+      );
+    });
+
     test('needs a card\'s texts, and a post needs a post\'s', () {
       expect(
         _card(_cardBody(), approved: content('so I can answer the customer')),
@@ -251,8 +336,9 @@ void main() {
           ),
           refusedAs(
             'the value is not a post shape that pins something, whose every '
-            'name resolves, with no loop of bare template names and a '
-            'maxRequestsPerPost of 1 or more',
+            'name resolves, with no loop of bare template names, a '
+            'maxRequestsPerPost of 1 or more, and slots of a post\'s text or '
+            'a card\'s, a card showing whatItDoes and change in every body',
           ),
         );
         expect(

@@ -40,8 +40,13 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   `whatItDoes`, `change`; wire `"source"`), and a shape uses `post` or the
   card's three, never both. `GrantToPost.of` takes `ApprovedText`, sealed:
   `PostContent`, or `ApprovalCardContent {why, whatItDoes, change}`. A slot
-  must be a run of the text its source names, so the agent's `why` can't
-  fill the slot meant for the flight director's `whatItDoes`.
+  must hold the text its source names, so the agent's `why` can't fill the
+  slot meant for the flight director's `whatItDoes`. A card slot holds its
+  text WHOLE, never a run of it, since part of the account could say the
+  opposite of it; and a card shape is refused unless every body it allows
+  shows a non-empty `whatItDoes` and `change` (through objects and
+  templates, and through a list only when it needs an item and every item
+  template shows them).
   `textSlotSources(shape, content, source)` takes the source and is null
   when the content has no such text. `drawFromShape` draws no card.
 - Every shape's JSON changes: `driver` is required, `address` and

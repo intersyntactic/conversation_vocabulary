@@ -356,8 +356,10 @@ final class PostShape {
   /// named but not given, [body] not among [templates], a template that is
   /// only another template's name round a loop, [maxRequestsPerPost] below
   /// 1, a string JSON can't carry, text slots cut from both a post's text
-  /// and a card's, or nothing pinned, since a shape that pins nothing would
-  /// send every conversation's posts to one place.
+  /// and a card's, a card some body of which could leave out a non-empty
+  /// `whatItDoes` or `change` slot, since a person must see what they
+  /// approve, or nothing pinned, since a shape that pins nothing would send
+  /// every conversation's posts to one place.
   static PostShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -391,6 +393,13 @@ final class PostShape {
       for (final node in templates.values) ..._textSourcesIn(node),
     };
     if (sources.contains(TextSource.post) && sources.length > 1) return null;
+    if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
+      final shown = _sourcesEveryBodyShows(TemplateNode(body), templates, {});
+      if (!shown.contains(TextSource.whatItDoes) ||
+          !shown.contains(TextSource.change)) {
+        return null;
+      }
+    }
     for (final start in templates.keys) {
       final seen = {start};
       var node = templates[start];
@@ -685,6 +694,42 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
       break;
   }
 }
+
+/// The sources of the non-empty text slots every value fitting [node] must
+/// hold: through objects and templates, and through a list only when it
+/// needs an item and every template an item may fit holds them. A template
+/// entered again while open holds nothing it can be relied on for.
+Set<TextSource> _sourcesEveryBodyShows(
+  BodyNode node,
+  Map<TemplateName, BodyNode> templates,
+  Set<TemplateName> open,
+) => switch (node) {
+  TextNode(:final nonEmpty, :final source) => nonEmpty ? {source} : {},
+  ObjectNode(:final fields) => {
+    for (final field in fields.values)
+      ..._sourcesEveryBodyShows(field, templates, open),
+  },
+  ListNode(:final items, :final min) when min >= 1 =>
+    items
+        .map(
+          (name) => _sourcesEveryBodyShows(TemplateNode(name), templates, open),
+        )
+        .reduce((a, b) => a.intersection(b)),
+  TemplateNode(:final name) when !open.contains(name) =>
+    switch (templates[name]) {
+      final template? => _sourcesEveryBodyShows(template, templates, {
+        ...open,
+        name,
+      }),
+      null => {},
+    },
+  ListNode() ||
+  TemplateNode() ||
+  LiteralNode() ||
+  PinnedNode() ||
+  TrajectoryNode() ||
+  StreamPositionNode() => {},
+};
 
 /// Every text source [node] uses, not following templates.
 Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {

@@ -165,8 +165,10 @@ post and no new bytes.
   for the slot's source: the content's text, or its footer, never
   straddling the two, after `\r\n` and `\r` become `\n` (unless the
   shape declares a `footerJoin`, when text, join and footer are one run
-  to cut from); or the one card text the slot names, so the agent's `why`
-  never fills the flight director's `whatItDoes`. A run starts and ends on
+  to cut from); or the WHOLE of the one card text the slot names, so the
+  agent's `why` never fills the flight director's `whatItDoes` and no
+  card shows part of a text. A card shape must show a non-empty
+  `whatItDoes` and `change` in every body it allows. A run starts and ends on
   a character, so a slot can't be part of one character's escape. Its
   `driver` is the shape's, and its `sending`, sealed, is
   `PostSentAsWebRequests` (`requests` that POST the canonical bytes of
