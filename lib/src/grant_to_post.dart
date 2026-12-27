@@ -50,7 +50,8 @@ final class GrantToPost {
   /// unless every check holds:
   ///
   /// - [content] is a card only when [shape] is a card shape, and has
-  ///   [cardSecrets] exactly when it is a card;
+  ///   [cardSecrets] exactly when it is a card, each body then holding
+  ///   each button's secret exactly once;
   /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
   ///   the ones [shape] needs, a pinned base within the shape's;
   /// - [drawn] is for [trajectory], and has at most the shape's

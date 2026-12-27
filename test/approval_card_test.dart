@@ -77,7 +77,11 @@ void main() {
         0xAD, 0x200B, 0x200D, 0x202E, 0x2066, 0xFEFF, 0xE0041, // formats
         0x034F, 0x115F, 0x3164, 0xFFA0, 0xFE0F, 0xE01EF, // ignorable
         0x2800, 0xFFFC, 0x13441, 0x16FE4, 0x1D159, // blanks
-        0x2D7F, 0x1107F, 0x11A47, 0x17D2, 0x1BC9D, 0x1DA9B, // joiners
+        // Every one Unicode 17 calls an invisible stacker, then others that
+        // join or change their neighbours.
+        0x1039, 0x17D2, 0x1A60, 0x1BAB, 0xAAF6, 0x10A3F, 0x11133, 0x113D0,
+        0x1193E, 0x11A47, 0x11A99, 0x11D45, 0x11D97, 0x11F42,
+        0x2D7F, 0x1107F, 0x1BC9D, 0x1DA9B, 0x1DAA0,
         0xE000, 0x10FFFD, 0x0378, 0xE0FFF, // private use, unassigned
         0x27E8, // the bracket that opens a mark
       ]) {
@@ -318,6 +322,59 @@ void main() {
       );
       expect(grant([]), isNotNull);
       expect(grant([cardSecret('approve')]), isNull);
+    });
+
+    test('a shape every body of which holds a secret twice is refused when '
+        'read, not when a card is drawn', () {
+      PostShape read(Object? more) => PostShape.fromJson(
+        JsonValue.parse({
+          ...cardShapeJson(),
+          'templates': {
+            'card': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'whatItDoes': text('slack', source: 'whatItDoes'),
+              'change': text('slack', source: 'change'),
+              'more': more,
+            }),
+            'approve': cardSecret('approve'),
+            'refuse': cardSecret('refuse'),
+            'either': object({
+              'a': {'template': 'approve'},
+            }),
+          },
+        }),
+      );
+      Map<String, Object?> inOrder(List<String> names) => {
+        'listInOrder': names,
+      };
+      expect(read(inOrder(['approve', 'refuse'])), isA<PostShape>());
+      for (final (names, why) in [
+        (['approve', 'refuse', 'approve'], 'named twice'),
+        (['approve', 'refuse', 'either'], 'again through another template'),
+      ]) {
+        expect(
+          () => read(inOrder(names)),
+          throwsA(isA<JsonFieldException>()),
+          reason: why,
+        );
+      }
+      expect(
+        () => read(
+          object({
+            'both': inOrder(['approve', 'refuse']),
+            'more': {
+              'list': {
+                'of': ['approve', 'either'],
+                'min': 1,
+                'max': 1,
+              },
+            },
+          }),
+        ),
+        throwsA(isA<JsonFieldException>()),
+        reason: 'whichever item the list holds',
+      );
     });
 
     test('a card needs them, and a post has none', () {

@@ -24,8 +24,10 @@ final _markedAnyway = {
   0x27E8, // the bracket ⟨
   0x2800, // braille blank
   0xFFFC, // object replacement, which some fonts draw with no width
-  0x1039, 0x17D2, 0x1A60, 0x2D7F, 0x10A3F, 0x1107F, 0x11133, 0x113D0, //
-  0x1193E, 0x11A47, 0x11A99, 0x11D45, 0x11D97, 0x11F42, // joiners, stackers
+  // Unicode's invisible stackers, and two joiners like them.
+  0x1039, 0x17D2, 0x1A60, 0x1BAB, 0xAAF6, 0x10A3F, 0x11133, 0x113D0, //
+  0x1193E, 0x11A47, 0x11A99, 0x11D45, 0x11D97, 0x11F42, //
+  0x2D7F, 0x1107F, //
   0x13440, 0x13441, 0x13442, // hieroglyph mirror and blanks
   0x16FE4, // Khitan filler
   0x1BC9D, // shorthand thick letter selector
@@ -66,6 +68,10 @@ final _unassigned = RegExp(
 /// writer's. A character this SDK has yet to learn is taken as it is, and a
 /// mark of any but an ASCII character that shows plainly is taken as a
 /// mark, so the two never disagree about a card.
+///
+/// So this alone doesn't promise that a person sees every character: a few
+/// unassigned ones draw as nothing. [showHiddenCharacters] marks them all,
+/// and only a program that writes a card's JSON without it could leave one.
 bool showsEveryCharacter(String text) => text
     .replaceAllMapped(_markPattern, (match) {
       final mark = match[0]!; // the whole match
@@ -80,5 +86,6 @@ bool showsEveryCharacter(String text) => text
     .every(
       (rune) =>
           _showsPlainly(rune) ||
-          _unassigned.hasMatch(String.fromCharCode(rune)),
+          (!_markedAnyway.contains(rune) &&
+              _unassigned.hasMatch(String.fromCharCode(rune))),
     );

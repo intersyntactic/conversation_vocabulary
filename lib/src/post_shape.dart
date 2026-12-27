@@ -397,7 +397,7 @@ final class PostShape {
   /// and a card's, a card some body of which could leave out a non-empty
   /// `whatItDoes` or `change` slot, since a person must see what they
   /// approve, a card some body of which could leave out either button's
-  /// secret, or could spell a secret's mark in anything but a
+  /// secret, or every body of which holds one twice, or that could spell a secret's mark in anything but a
   /// [CardSecretNode], a secret in anything but a card, a card whose
   /// [maxRequestsPerPost] isn't 1, since a tick names one message, or
   /// nothing pinned, since a shape that pins nothing would send
@@ -441,14 +441,13 @@ final class PostShape {
       // A tick names one message, so a card is one message.
       if (maxRequestsPerPost != 1) return null;
       if (templates.values.any(_spellsCardSecretMark)) return null;
-      final held = _everyBodyHolds(TemplateNode(body), templates);
-      if (!held.containsAll({
-        TextSource.whatItDoes,
-        TextSource.change,
-        ...CardButton.values,
-      })) {
+      final held = _leastInEveryBody(TemplateNode(body), templates);
+      if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
         return null;
       }
+      // Each secret is sent exactly once (GrantToPost.of), so a shape that
+      // may leave one out, or must hold it twice, could never be used.
+      if (CardButton.values.any((button) => held[button] != 1)) return null;
     } else if (templates.values.any(_usesCardSecret)) {
       return null;
     }
@@ -753,47 +752,62 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
   }
 }
 
-/// What every finite value fitting [node] must hold: the [TextSource] of
-/// each non-empty text slot and the [CardButton] of each secret, through objects, lists in order and templates, and
-/// through any other list only when it needs an item and every template an
-/// item may fit holds them. It says a text is in the body, not that a
-/// client displays it: a signer checks that no required text sits in a
-/// field people don't see.
+int _fewer(int a, int b) => a < b ? a : b;
+
+/// How many times, at the least, a finite value fitting [node] holds each
+/// thing: a non-empty text slot of each [TextSource], and the secret of each
+/// [CardButton]. Counted up to two, which stands for two or more: through
+/// objects, lists in order and templates, and through any other list as its
+/// least number of items, each of the template that holds fewest. It says a
+/// text is in the body, not that a client displays it: a signer checks that
+/// no required text sits in a field people don't see.
 ///
-/// Templates may refer to each other round a loop, so each template's set
-/// is worked out together: every one starts holding everything, and each
+/// Templates may refer to each other round a loop, so their counts are
+/// worked out together: every one starts at two of everything, and each
 /// shrinks to what its node holds given the others, until none changes. A
-/// finite value bottoms out in a template with no loop, so what this keeps
-/// every such value holds; and the answer is the same whatever the order of
+/// finite value bottoms out in a template with no loop, so it holds at least
+/// what this keeps; and the answer is the same whatever the order of
 /// templates or fields. Templates are worked out after the ones they use,
 /// so with no loop each is worked out once; one is worked out again only
-/// when one it uses shrinks, which each set does at most once per thing it can hold.
-Set<Enum> _everyBodyHolds(
+/// when one it uses shrinks, which each count does at most twice.
+Map<Enum, int> _leastInEveryBody(
   BodyNode node,
   Map<TemplateName, BodyNode> templates,
 ) {
-  final held = {
-    for (final name in templates.keys)
-      name: <Enum>{...TextSource.values, ...CardButton.values},
+  const things = <Enum>[...TextSource.values, ...CardButton.values];
+  Map<Enum, int> counts(int Function(Enum thing) count) => {
+    for (final thing in things) thing: _fewer(2, count(thing)),
   };
-  Set<Enum> holds(BodyNode node) => switch (node) {
-    TextNode(:final nonEmpty, :final source) => nonEmpty ? {source} : {},
-    CardSecretNode(:final button) => {button},
-    ObjectNode(:final fields) => {
-      for (final field in fields.values) ...holds(field),
-    },
-    ListInOrderNode(:final items) => {for (final name in items) ...?held[name]},
-    ListNode(:final items, :final min) when min >= 1 =>
-      items
-          .map((name) => held[name] ?? <Enum>{})
-          .reduce((a, b) => a.intersection(b)),
-    TemplateNode(:final name) => held[name] ?? {},
-    ListNode() ||
-    LiteralNode() ||
-    PinnedNode() ||
-    TrajectoryNode() ||
-    StreamPositionNode() => {},
-  };
+  final least = {for (final name in templates.keys) name: counts((_) => 2)};
+  Map<Enum, int> holds(BodyNode node) {
+    switch (node) {
+      case TextNode(:final nonEmpty, :final source):
+        return counts((thing) => nonEmpty && thing == source ? 1 : 0);
+      case CardSecretNode(:final button):
+        return counts((thing) => thing == button ? 1 : 0);
+      case ObjectNode(:final fields):
+        final held = [for (final field in fields.values) holds(field)];
+        return counts((thing) => held.fold(0, (sum, h) => sum + h[thing]!));
+      case ListInOrderNode(:final items):
+        return counts(
+          (thing) => items.fold(0, (sum, name) => sum + least[name]![thing]!),
+        );
+      case ListNode(:final items, min: final fewest):
+        return counts(
+          (thing) =>
+              _fewer(2, fewest) *
+              [for (final name in items) least[name]![thing]!].reduce(_fewer),
+        );
+      case TemplateNode(:final name):
+        return least[name]!; // of resolves every name
+      case LiteralNode() ||
+          PinnedNode() ||
+          TrajectoryNode() ||
+          StreamPositionNode():
+        return counts((_) => 0);
+    }
+  }
+
   final uses = {
     for (final MapEntry(:key, :value) in templates.entries)
       key: _templatesUsedBy(value).where(templates.containsKey).toSet(),
@@ -810,8 +824,9 @@ Set<Enum> _everyBodyHolds(
     final name = pending[next];
     queued.remove(name);
     final now = holds(templates[name]!);
-    if (now.length == held[name]!.length) continue;
-    held[name] = now;
+    final before = least[name]!;
+    if (things.every((thing) => now[thing] == before[thing])) continue;
+    least[name] = now;
     for (final user in usedBy[name]!) {
       if (queued.add(user)) pending.add(user);
     }
