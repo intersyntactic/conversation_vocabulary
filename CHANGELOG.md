@@ -2,7 +2,8 @@
 
 ## 0.17.0
 
-On is_web_request_vocabulary ^0.14.0, where a request body is sealed into
+On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0 and
+is_logbook_vocabulary ^0.12.0. A web request's body is now sealed into
 text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
 holds web_request's `GrantedRequest`s, so this changes the public API.
 
