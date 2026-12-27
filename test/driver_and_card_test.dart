@@ -46,7 +46,164 @@ GrantToPost? _card(JsonObject body, {ApprovedText? approved}) => GrantToPost.of(
   drawn: drawn([body]),
 );
 
+/// A card whose texts sit in a JSON list, as a Teams Adaptive Card's body
+/// does: [body] says which templates the list holds.
+Map<String, Object?> _listCardJson(Map<String, Object?> body) => {
+  ...cardShapeJson(),
+  'templates': {
+    'card': object({
+      'channel': {'pinned': 'channel'},
+      'thread_ts': {'pinned': 'thread_ts'},
+      'body': body,
+    }),
+    'what_heading': literal('What it does'),
+    'what': text('slack', source: 'whatItDoes'),
+    'change_heading': literal('The change'),
+    'change': text('slack', source: 'change'),
+    'why': object({'text': text('slack', source: 'why')}),
+  },
+};
+
+const _inOrder = ['what_heading', 'what', 'change_heading', 'change', 'why'];
+
+GrantToPost? _listCard(List<Object?> body) => GrantToPost.of(
+  shape: PostShape.fromJson(
+    JsonValue.parse(_listCardJson({'listInOrder': _inOrder})),
+  ),
+  to: slackEndpoint,
+  asAccount: hart,
+  trajectory: trajectory,
+  content: card(),
+  drawn: drawn([
+    JsonObject.of({
+      'channel': 'C123',
+      'thread_ts': '1700000000.000100',
+      'body': body,
+    }),
+  ]),
+);
+
 void main() {
+  group('a list in order', () {
+    const what = 'lets this agency post to WhatsApp';
+    const change = '{"row": "post-whatsapp"}';
+    const why = {'text': 'so I can answer the customer'};
+
+    test('lets a card keep its texts in a list, each always there', () {
+      final json = _listCardJson({'listInOrder': _inOrder});
+      final shape = PostShape.fromJson(JsonValue.parse(json));
+      final back = PostShape.fromJson(
+        JsonValue.parse(jsonDecode(jsonEncode(shape.toJson()))),
+      );
+      expect(back.toJson(), shape.toJson());
+      expect(back.id, shape.id);
+      expect(
+        [for (final s in shape.textSlots) s.source],
+        [TextSource.whatItDoes, TextSource.change, TextSource.why],
+      );
+      expect(
+        _listCard(['What it does', what, 'The change', change, why]),
+        isNotNull,
+      );
+    });
+
+    test('fits only that many items, each its own template, in order', () {
+      for (final (body, reason) in [
+        ([why, 'What it does', what, 'The change', change], 'why first'),
+        (['What it does', change, 'The change', what, why], 'texts swapped'),
+        (['What it does', what, 'The change', change], 'one short'),
+        (['What it does', what, 'The change', change, why, why], 'one extra'),
+        (<Object?>[], 'none'),
+      ]) {
+        expect(_listCard(body), isNull, reason: reason);
+      }
+    });
+
+    test('is what a card needs: a list that lets items repeat or go missing '
+        'is refused', () {
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse(
+            _listCardJson({
+              'list': {'of': _inOrder, 'min': 5, 'max': 5},
+            }),
+          ),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse(
+            _listCardJson({
+              'listInOrder': ['what_heading', 'what', 'why'],
+            }),
+          ),
+        ),
+        throwsA(isA<JsonFieldException>()),
+        reason: 'the change is not in it',
+      );
+    });
+
+    test('is refused empty or naming a template the shape lacks', () {
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse(_listCardJson({'listInOrder': <Object?>[]})),
+        ),
+        refusedAs(
+          '`templates{0}.object{0}.listInOrder` is not a list of one or more '
+          'template names',
+        ),
+      );
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse(
+            _listCardJson({
+              'listInOrder': [..._inOrder, 'missing'],
+            }),
+          ),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
+    test('is drawn from a post\'s shape alone, and the drawing is granted', () {
+      final shape = PostShape.fromJson(
+        JsonValue.parse({
+          ...conversationShapeJson(),
+          'templates': {
+            'posted': object({
+              'blocks': {
+                'listInOrder': ['heading', 'said'],
+              },
+            }),
+            'heading': literal('Agent'),
+            'said': text('none'),
+          },
+        }),
+      );
+      final body = drawFromShape(
+        shape: shape,
+        to: xflowEndpoint,
+        trajectory: trajectory,
+        text: PostText.parse('all done')!,
+      )!;
+      expect(body.toJson(), {
+        'blocks': ['Agent', 'all done'],
+      });
+      expect(
+        GrantToPost.of(
+          shape: shape,
+          to: xflowEndpoint,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: content('all done'),
+          drawn: drawn([body]),
+        ),
+        isNotNull,
+      );
+    });
+  });
+
   group('a shape names its driver', () {
     test('and reads back with it, for both kinds of delivery', () {
       for (final shape in [slackShape, conversationShape, cardShape]) {

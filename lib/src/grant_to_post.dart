@@ -448,6 +448,18 @@ final class _BodyCheck {
                 ),
           null => false,
         },
+        ListInOrderNode(:final items) => switch (_listOf(value)) {
+          final list? =>
+            list.length == items.length &&
+                list.indexed.every(
+                  (item) => _fits(
+                    _template(items[item.$1]),
+                    item.$2,
+                    '$place[${item.$1}]',
+                  ),
+                ),
+          null => false,
+        },
         PinnedNode(:final name) => _stringOf(value) == _to.pinned(name),
         TextNode() => switch (_stringOf(value)) {
           final slot? => _holdsText(node, slot),

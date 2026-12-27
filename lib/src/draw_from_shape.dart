@@ -62,6 +62,15 @@ JsonObject? drawFromShape({
           drawn[key] = field.json;
         }
         return (json: drawn);
+      case ListInOrderNode(:final items):
+        if (level > jsonObjectNestingLimit) return null;
+        final drawn = <Object?>[];
+        for (final name in items) {
+          final item = draw(TemplateNode(name), level + 1);
+          if (item == null) return null;
+          drawn.add(item.json);
+        }
+        return (json: drawn);
       case ListNode():
         return null;
       case PinnedNode(:final name):

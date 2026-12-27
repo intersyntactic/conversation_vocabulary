@@ -222,6 +222,22 @@ final class ListNode extends BodyNode {
   final int max;
 }
 
+/// A list of exactly [items]' length, each place fitting its own template in
+/// order, such as a Teams approval card's heading, account, heading,
+/// change. Unlike a [ListNode], every item is always there, so what it
+/// shows, and in what order, is signed off.
+final class ListInOrderNode extends BodyNode {
+  ListInOrderNode._(Iterable<TemplateName> items)
+    : items = List.unmodifiable(items);
+
+  /// Null when [items] is empty.
+  static ListInOrderNode? of(List<TemplateName> items) =>
+      items.isEmpty ? null : ListInOrderNode._(items);
+
+  /// The template each place fits, first to last.
+  final List<TemplateName> items;
+}
+
 /// The string the conversation pins at [name].
 final class PinnedNode extends BodyNode {
   const PinnedNode(this.name);
@@ -385,7 +401,8 @@ final class PostShape {
       StreamPositionNode() => true,
       ObjectNode(:final fields) =>
         fields.keys.every(isInterchangeText) && fields.values.every(resolves),
-      ListNode(:final items) => items.every(templates.containsKey),
+      ListNode(:final items) ||
+      ListInOrderNode(:final items) => items.every(templates.containsKey),
       TextNode(:final escape) => escapeTables.containsKey(escape),
       TemplateNode(:final name) => templates.containsKey(name),
     };
@@ -570,6 +587,7 @@ final class PostShape {
   ///     {"literal": <any JSON>}
   ///     {"object": {<key>: <node>, ...}}
   ///     {"list": {"of": [<template name>, ...], "min": <int>, "max": <int>}}
+  ///     {"listInOrder": [<template name>, ...]}
   ///     {"pinned": <name>}
   ///     {"text": {"escape": <table name>, "maxLength": <int>,
   ///               "nonEmpty": <bool>, "source": <text source>}}
@@ -661,7 +679,7 @@ List<TextSlot> _textSlotsFrom(PostShape shape) {
         }
       case ObjectNode(:final fields):
         fields.values.forEach(walk);
-      case ListNode(:final items):
+      case ListNode(:final items) || ListInOrderNode(:final items):
         for (final name in items) {
           walk(TemplateNode(name));
         }
@@ -690,6 +708,7 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
       }
     case LiteralNode() ||
         ListNode() ||
+        ListInOrderNode() ||
         TextNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
@@ -699,8 +718,11 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
 }
 
 /// The sources of the non-empty text slots every finite value fitting
-/// [node] must hold: through objects and templates, and through a list only
-/// when it needs an item and every template an item may fit holds them.
+/// [node] must hold: through objects, lists in order and templates, and
+/// through any other list only when it needs an item and every template an
+/// item may fit holds them. It says a text is in the body, not that a
+/// client displays it: a signer checks that no required text sits in a
+/// field people don't see.
 ///
 /// Templates may refer to each other round a loop, so each template's set
 /// is worked out together: every one starts holding every source, and each
@@ -722,6 +744,7 @@ Set<TextSource> _sourcesEveryBodyShows(
     ObjectNode(:final fields) => {
       for (final field in fields.values) ...holds(field),
     },
+    ListInOrderNode(:final items) => {for (final name in items) ...?held[name]},
     ListNode(:final items, :final min) when min >= 1 =>
       items
           .map((name) => held[name] ?? <TextSource>{})
@@ -763,7 +786,7 @@ Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
   switch (node) {
     case TemplateNode(:final name):
       yield name;
-    case ListNode(:final items):
+    case ListNode(:final items) || ListInOrderNode(:final items):
       yield* items;
     case ObjectNode(:final fields):
       for (final field in fields.values) {
@@ -811,6 +834,7 @@ Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {
       }
     case LiteralNode() ||
         ListNode() ||
+        ListInOrderNode() ||
         PinnedNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
@@ -939,6 +963,18 @@ BodyNode _decodeNode(JsonValue json) {
             refused(list.path, WantedValue.listNode),
       );
     }
+    if (r.has('listInOrder')) {
+      final items = r.value('listInOrder');
+      return ListInOrderNode.of([
+            for (final name in items.asList())
+              parsedOrRefused(
+                name,
+                TemplateName.parse,
+                WantedValue.templateName,
+              ),
+          ]) ??
+          refused(items.path, WantedValue.listInOrderNode);
+    }
     if (r.has('pinned')) {
       return PinnedNode(
         parsedOrRefused(r.value('pinned'), PinName.parse, WantedValue.pinName),
@@ -1002,6 +1038,9 @@ Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
       'min': min,
       'max': max,
     },
+  },
+  ListInOrderNode(:final items) => {
+    'listInOrder': [for (final name in items) name.value],
   },
   PinnedNode(:final name) => {'pinned': name.value},
   TextNode(:final escape, :final maxLength, :final nonEmpty, :final source) => {

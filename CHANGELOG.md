@@ -44,13 +44,18 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   slot meant for the flight director's `whatItDoes`. A card slot holds its
   text WHOLE, never a run of it, since part of the account could say the
   opposite of it; and a card shape is refused unless every body it allows
-  shows a non-empty `whatItDoes` and `change` (through objects and
+  shows a non-empty `whatItDoes` and `change` (through objects, lists in order and
   templates, and through a list only when it needs an item and every item
   template shows them). A card is one message, since a tick names one: a
   card shape's `maxRequestsPerPost` is exactly 1. A card's content is
   granted only under a card shape.
   `textSlotSources(shape, content, source)` takes the source and is null
   when the content has no such text. `drawFromShape` draws no card.
+- **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a list
+  of exactly that length, each place fitting its own template in order.
+  A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
+  it: a `ListNode` lets items repeat or go missing, so it can't promise
+  that a text is shown (teams_connector asked). `drawFromShape` draws it.
 - Every shape's JSON changes: `driver` is required, `address` and
   `response` move under `webRequests`, and each text node needs `source`.
 - **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the

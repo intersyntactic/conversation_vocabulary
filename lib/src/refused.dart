@@ -33,6 +33,7 @@ enum WantedValue {
   pathSegment(WantedPhrase('a path segment, which is never empty')),
   bodyNode(WantedPhrase('a body node: an object with one known field')),
   listNode(WantedPhrase('a list node: one or more templates, 0 <= min <= max')),
+  listInOrderNode(WantedPhrase('a list of one or more template names')),
   textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
   postShape(
     WantedPhrase(

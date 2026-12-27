@@ -114,7 +114,9 @@ post and no new bytes.
     doesn't list stays as it is. JSON's own escaping is the wire's.
   - `templates`, each a `BodyNode`: `LiteralNode` (exactly this JSON,
     booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
-    to `max` items, each fitting one of its templates), `PinnedNode` (the
+    to `max` items, each fitting one of its templates), `ListInOrderNode`
+    (exactly as many items as it names templates, each fitting its own, in
+    order), `PinnedNode` (the
     conversation's value), `TextNode` (an escaped run of the approved text
     its `source` names, a `TextSource`: `post`, or a card's `why`,
     `whatItDoes` or `change`, never both kinds in one shape; at most
@@ -169,7 +171,9 @@ post and no new bytes.
   agent's `why` never fills the flight director's `whatItDoes` and no
   card shows part of a text. A card shape must show a non-empty
   `whatItDoes` and `change` in every body it allows, and allow exactly
-  one body, since a tick names one message. A run starts and ends on
+  one body, since a tick names one message. That proves the text is in the
+  body, not that a client displays it, so a signer checks that neither
+  sits in a field people don't see, such as a notification fallback. A run starts and ends on
   a character, so a slot can't be part of one character's escape. Its
   `driver` is the shape's, and its `sending`, sealed, is
   `PostSentAsWebRequests` (`requests` that POST the canonical bytes of
