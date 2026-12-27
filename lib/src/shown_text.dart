@@ -51,8 +51,11 @@ String _mark(int rune) =>
 /// Nor does it keep words in order on the screen. Hebrew and Arabic words
 /// swap places across the spaces and punctuation between them, so a path of
 /// two Hebrew folders reads the wrong way round. Marking their letters would
-/// make them unreadable, so a card shape's escape table separates them:
-/// U+200E after each space, punctuation character and line feed.
+/// make them unreadable, so it falls to a card shape's escape table to keep
+/// them as stored, and to its connector to test that with Unicode's
+/// bidirectional algorithm. U+200E after each separator isn't enough: digits
+/// need it before them too, and a symbol the table doesn't list, such as an
+/// emoji, still swaps the words on either side of it.
 String showHiddenCharacters(String text) => [
   for (final rune in text.runes)
     _showsPlainly(rune) ? String.fromCharCode(rune) : _mark(rune),
