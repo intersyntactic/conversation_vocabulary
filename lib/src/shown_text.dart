@@ -14,15 +14,23 @@ final _plain = RegExp(
   unicode: true,
 );
 
-/// Characters [_plain] takes that must be marked all the same: letters and
-/// symbols that draw as a blank, and the bracket that opens a mark, so text
-/// that spells out a mark never looks like one.
-const _markedAnyway = {
+/// Characters [_plain] takes that must be marked all the same: ones that
+/// draw as nothing, alone or by joining their neighbours, and the bracket
+/// that opens a mark, so text that spells out a mark never looks like one.
+///
+/// Khmer and Burmese write U+17D2 and U+1039 in ordinary words, which then
+/// read with marks in them.
+final _markedAnyway = {
   0x27E8, // the bracket ⟨
   0x2800, // braille blank
-  0x13441, 0x13442, // hieroglyph blanks
+  0xFFFC, // object replacement, which some fonts draw with no width
+  0x1039, 0x17D2, 0x1A60, 0x2D7F, 0x10A3F, 0x1107F, 0x11133, 0x113D0, //
+  0x1193E, 0x11A47, 0x11A99, 0x11D45, 0x11D97, 0x11F42, // joiners, stackers
+  0x13440, 0x13441, 0x13442, // hieroglyph mirror and blanks
   0x16FE4, // Khitan filler
+  0x1BC9D, // shorthand thick letter selector
   0x1D159, // musical null notehead
+  for (var rune = 0x1DA9B; rune <= 0x1DAAF; rune++) rune, // SignWriting
 };
 
 bool _showsPlainly(int rune) =>
@@ -45,15 +53,32 @@ String showHiddenCharacters(String text) => [
 
 final _markPattern = RegExp('⟨U\\+([0-9A-F]{4,6})⟩');
 
+final _unassigned = RegExp(
+  r'^(?!\p{Default_Ignorable_Code_Point})\p{Cn}$',
+  unicode: true,
+);
+
 /// Whether [text] is one [showHiddenCharacters] gives: every character
-/// shows plainly, and every `⟨` opens the mark of one that doesn't.
+/// shows plainly, and every `⟨` opens a mark.
+///
+/// Which characters are assigned grows with each Unicode version, so a card
+/// may be read by a program whose SDK knows more or fewer of them than its
+/// writer's. A character this SDK has yet to learn is taken as it is, and a
+/// mark of any but an ASCII character that shows plainly is taken as a
+/// mark, so the two never disagree about a card.
 bool showsEveryCharacter(String text) => text
     .replaceAllMapped(_markPattern, (match) {
       final mark = match[0]!; // the whole match
       final rune = int.parse(match[1]!, radix: 16); // hex, from the pattern
-      return rune <= 0x10FFFF && !_showsPlainly(rune) && _mark(rune) == mark
-          ? ''
+      return rune <= 0x10FFFF &&
+              _mark(rune) == mark &&
+              (rune > 0x7F || !_showsPlainly(rune))
+          ? 'x'
           : mark;
     })
     .runes
-    .every(_showsPlainly);
+    .every(
+      (rune) =>
+          _showsPlainly(rune) ||
+          _unassigned.hasMatch(String.fromCharCode(rune)),
+    );

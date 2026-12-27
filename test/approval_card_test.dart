@@ -76,13 +76,16 @@ void main() {
         0xA0, 0x2003, 0x202F, 0x3000, 0x2028, 0x2029, // other spaces
         0xAD, 0x200B, 0x200D, 0x202E, 0x2066, 0xFEFF, 0xE0041, // formats
         0x034F, 0x115F, 0x3164, 0xFFA0, 0xFE0F, 0xE01EF, // ignorable
-        0x2800, 0x13441, 0x16FE4, 0x1D159, // blanks
+        0x2800, 0xFFFC, 0x13441, 0x16FE4, 0x1D159, // blanks
+        0x2D7F, 0x1107F, 0x11A47, 0x17D2, 0x1BC9D, 0x1DA9B, // joiners
         0xE000, 0x10FFFD, 0x0378, 0xE0FFF, // private use, unassigned
         0x27E8, // the bracket that opens a mark
       ]) {
         final hex = rune.toRadixString(16).toUpperCase().padLeft(4, '0');
         expect(showHiddenCharacters('a${_char(rune)}b'), 'a⟨U+$hex⟩b');
-        expect(showsEveryCharacter(_char(rune)), isFalse, reason: hex);
+        if (rune != 0x0378) {
+          expect(showsEveryCharacter(_char(rune)), isFalse, reason: hex);
+        }
       }
       const seen =
           'Post “£5” to José, 東京, Привет, عربي, हिन्दी? 👍 {"a": 1}\n⟩';
@@ -113,6 +116,26 @@ void main() {
       final spelled = showHiddenCharacters('a⟨U+202E⟩');
       expect(real, 'a⟨U+202E⟩');
       expect(spelled, 'a⟨U+27E8⟩U+202E⟩');
+    });
+
+    test('a card reads back whichever of two SDKs knows a character', () {
+      final unassigned = _char(0x0378);
+      expect(
+        showsEveryCharacter('a$unassigned'),
+        isTrue,
+        reason: 'plain to a writer whose SDK has learned it',
+      );
+      expect(
+        showsEveryCharacter('a⟨U+1F44D⟩'),
+        isTrue,
+        reason: 'marked by a writer whose SDK had not',
+      );
+      expect(
+        showsEveryCharacter(_char(0xE0FFF)),
+        isFalse,
+        reason: 'unassigned, but drawn as nothing',
+      );
+      expect(showsEveryCharacter('\uD83D⟨U+200B⟩\uDE00'), isFalse);
     });
 
     test('a card read back with a text that hides or fakes one is refused', () {
@@ -205,6 +228,96 @@ void main() {
           reason: why,
         );
       }
+    });
+
+    test('only a secret node may spell a mark in a card shape, so no text or '
+        'literal is ever replaced by a secret', () {
+      final fields = <String, Object?>{
+        'channel': {'pinned': 'channel'},
+        'thread_ts': {'pinned': 'thread_ts'},
+        'whatItDoes': text('slack', source: 'whatItDoes'),
+        'change': text('slack', source: 'change'),
+        'approve': cardSecret('approve'),
+        'refuse': cardSecret('refuse'),
+      };
+      for (final (extra, why) in [
+        (literal({'cardSecret': 'approve'}), 'a literal mark'),
+        (
+          literal([
+            {
+              'a': {'cardSecret': 'approve'},
+            },
+          ]),
+          'a mark deep in a literal',
+        ),
+        (
+          object({'cardSecret': text('slack', source: 'why')}),
+          "the agent's own words as a mark",
+        ),
+        (
+          object({
+            'a': object({
+              'cardSecret': {'pinned': 'channel'},
+            }),
+          }),
+          'a pin as a mark, nested',
+        ),
+      ]) {
+        expect(
+          () => PostShape.fromJson(
+            JsonValue.parse({
+              ...cardShapeJson(),
+              'templates': {
+                'card': object({...fields, 'x': extra}),
+              },
+            }),
+          ),
+          throwsA(isA<JsonFieldException>()),
+          reason: why,
+        );
+      }
+    });
+
+    test('a body holds each secret exactly once', () {
+      final shape = PostShape.fromJson(
+        JsonValue.parse({
+          ...cardShapeJson(),
+          'templates': {
+            'card': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'whatItDoes': text('slack', source: 'whatItDoes'),
+              'change': text('slack', source: 'change'),
+              'approve': cardSecret('approve'),
+              'refuse': cardSecret('refuse'),
+              'more': {
+                'list': {
+                  'of': ['again'],
+                  'min': 0,
+                  'max': 1,
+                },
+              },
+            }),
+            'again': cardSecret('approve'),
+          },
+        }),
+      );
+      GrantToPost? grant(List<Object?> more) => GrantToPost.of(
+        shape: shape,
+        to: slackEndpoint,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: card(),
+        drawn: drawn([
+          JsonObject.of({
+            ...{..._body(card()).toJson()}..remove('why'),
+            'more': more,
+          }),
+        ]),
+        cardSecrets: cardSecrets,
+      );
+      expect(grant([]), isNotNull);
+      expect(grant([cardSecret('approve')]), isNull);
     });
 
     test('a card needs them, and a post has none', () {

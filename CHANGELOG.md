@@ -64,11 +64,13 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   `GrantToPost.of(cardSecrets:)` takes `ApprovalCardSecrets`, two different
   `ApprovalCardSecret`s of 32 random bytes, for a card and nothing else. A
   shape places them with `CardSecretNode` (wire `{"cardSecret":
-  "approve"}` or `"refuse"`), and a card shape needs both in every body. A
-  drawing never sees one: it puts the node's `mark` there, the same JSON,
-  and the grant sends the secret, a string, in its place. The grant's JSON
-  holds them, so it must never reach the model. A relay records
-  `ApprovalCardSecretSha256` instead, which `post_endpoint.dart` exports.
+  "approve"}` or `"refuse"`), and a card shape needs both in every body.
+  Each is in a body exactly once, and nothing else in a card shape may use
+  the key `cardSecret`. A drawing never sees one: it puts the node's `mark`
+  there, the same JSON, and the grant sends the secret, a string, in its
+  place. The grant's JSON holds them, so it must never reach the model. A
+  relay records `ApprovalCardSecretSha256` instead, which
+  `post_endpoint.dart` exports.
 - **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a list
   of exactly that length, each place fitting its own template in order.
   A card whose texts sit in a JSON list, as Teams' and Slack's do, needs

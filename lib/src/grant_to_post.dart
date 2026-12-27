@@ -94,9 +94,12 @@ final class GrantToPost {
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
-    final bodies = cardSecrets == null
-        ? drawn.bodies
-        : [for (final b in drawn.bodies) _withSecrets(b, cardSecrets)];
+    final bodies = <JsonObject>[];
+    for (final b in drawn.bodies) {
+      final sent = cardSecrets == null ? b : _withSecrets(b, cardSecrets);
+      if (sent == null) return null;
+      bodies.add(sent);
+    }
     final PostSending sending;
     switch (shape.delivery) {
       case PostAsWebRequests(:final address, :final response):
@@ -213,8 +216,8 @@ final class GrantToPost {
   ///      "drawn": <drawn post>, "streamPosition": <position>?,
   ///      "cardSecrets": {"approve": <hex>, "refuse": <hex>}?}
   ///
-  /// A card's JSON holds its secrets, so whoever may read it may approve in
-  /// a forger's hands: it must never reach the model.
+  /// A card's JSON holds its secrets, so it must never reach the model or a
+  /// log: see [ApprovalCardSecret].
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
@@ -403,16 +406,24 @@ List<String>? textSlotSources(
 };
 
 /// [body], which fits a card shape, with each mark a [CardSecretNode] left
-/// replaced by its button's secret. Only an object can be a mark, and a
-/// drawing's own values are strings, so nothing drawn can ask for one.
-JsonObject _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
+/// replaced by its button's secret; null unless each button's is there
+/// exactly once. [PostShape.of] lets nothing but that node spell a mark in a
+/// card, so no text or literal is ever replaced.
+JsonObject? _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
   final marks = {
     for (final button in CardButton.values)
       CardSecretNode(button).mark: secrets[button].hex,
   };
+  final placed = <String>[];
+  String? secretFor(JsonObject object) {
+    final secret = marks[object];
+    if (secret != null) placed.add(secret);
+    return secret;
+  }
+
   Object? filled(JsonValue json) => switch (json) {
     final JsonObject object =>
-      marks[object] ??
+      secretFor(object) ??
           {
             for (final (:key, :value, where: _) in object.decodedFields(filled))
               key: value,
@@ -423,10 +434,13 @@ JsonObject _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
     JsonBoolean() ||
     JsonNull() => json.toJson(),
   };
-  return JsonObject.of({
+  final sent = JsonObject.of({
     for (final (:key, :value, where: _) in body.decodedFields(filled))
       key: value,
   });
+  return placed.length == marks.length && placed.toSet().length == marks.length
+      ? sent
+      : null;
 }
 
 /// Whether a drawn body fits a shape, for one grant.

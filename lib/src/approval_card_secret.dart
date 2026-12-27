@@ -33,8 +33,13 @@ enum CardButton {
 ///
 /// It stops someone who holds a stolen platform token but hasn't seen the
 /// card from forging a press. It doesn't stop someone who holds a token and
-/// can see the card. [toString] never prints it, and the model must never
-/// be shown it: record [sha256] instead.
+/// can see the card, and alone it approves nothing: a press must still
+/// arrive as a listed person's, on that card's message.
+///
+/// The model must never be shown it. [toString] doesn't print it, and a
+/// relay records [sha256] instead. A platform's own history may return a
+/// message with its buttons' data, so an agent must get no tool or rule
+/// that returns raw messages from a conversation where cards are posted.
 final class ApprovalCardSecret {
   const ApprovalCardSecret._(this.hex);
 

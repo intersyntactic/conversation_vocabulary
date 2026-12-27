@@ -312,6 +312,11 @@ final class StreamPositionNode extends BodyNode {
 /// The secret an approval card's [button] carries. A drawing never sees it:
 /// it puts [mark] here, and nothing else fits, and the grant sends the
 /// secret in its place, a string.
+///
+/// A body holds each button's secret exactly once. This package can't tell
+/// what a button is, so whoever signs a shape checks that each secret sits
+/// in its own button's data and nowhere else: in data both buttons send, or
+/// anywhere a person sees, a refusal would carry the secret that approves.
 final class CardSecretNode extends BodyNode {
   const CardSecretNode(this.button);
 
@@ -392,7 +397,8 @@ final class PostShape {
   /// and a card's, a card some body of which could leave out a non-empty
   /// `whatItDoes` or `change` slot, since a person must see what they
   /// approve, a card some body of which could leave out either button's
-  /// secret, or a secret in anything but a card, a card whose
+  /// secret, or could spell a secret's mark in anything but a
+  /// [CardSecretNode], a secret in anything but a card, a card whose
   /// [maxRequestsPerPost] isn't 1, since a tick names one message, or
   /// nothing pinned, since a shape that pins nothing would send
   /// every conversation's posts to one place.
@@ -434,6 +440,7 @@ final class PostShape {
     if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
       // A tick names one message, so a card is one message.
       if (maxRequestsPerPost != 1) return null;
+      if (templates.values.any(_spellsCardSecretMark)) return null;
       final held = _everyBodyHolds(TemplateNode(body), templates);
       if (!held.containsAll({
         TextSource.whatItDoes,
@@ -810,6 +817,33 @@ Set<Enum> _everyBodyHolds(
     }
   }
   return holds(node);
+}
+
+/// Whether [node] could put an object with a mark's key in a body without
+/// being a [CardSecretNode], not following templates: the grant fills in a
+/// secret wherever it finds a mark, so only that node may leave one.
+bool _spellsCardSecretMark(BodyNode node) {
+  bool inLiteral(JsonValue json) => switch (json) {
+    final JsonObject object =>
+      object.has('cardSecret') ||
+          object.decodedFields(inLiteral).any((field) => field.value),
+    final JsonList list => list.any(inLiteral),
+    JsonString() || JsonNumber() || JsonBoolean() || JsonNull() => false,
+  };
+  return switch (node) {
+    LiteralNode(:final value) => inLiteral(value),
+    ObjectNode(:final fields) =>
+      fields.containsKey('cardSecret') ||
+          fields.values.any(_spellsCardSecretMark),
+    CardSecretNode() ||
+    ListNode() ||
+    ListInOrderNode() ||
+    PinnedNode() ||
+    TextNode() ||
+    TrajectoryNode() ||
+    StreamPositionNode() ||
+    TemplateNode() => false,
+  };
 }
 
 /// Whether [node] holds a card secret, not following templates.

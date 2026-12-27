@@ -56,7 +56,8 @@ final class ApprovalCardContent extends ApprovedText {
 
   /// A card of these texts, as written, with their hidden characters shown.
   /// A mark is longer than what it stands for, so whether a text fits its
-  /// slot is asked of the card, never of the text given here.
+  /// slot is asked of the card's text, escaped by the slot's table, never
+  /// of the text given here.
   factory ApprovalCardContent.showing({
     required PostText why,
     required PostText whatItDoes,
