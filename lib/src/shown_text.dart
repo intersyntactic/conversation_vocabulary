@@ -71,7 +71,9 @@ final _unassigned = RegExp(
 ///
 /// So this alone doesn't promise that a person sees every character: a few
 /// unassigned ones draw as nothing. [showHiddenCharacters] marks them all,
-/// and only a program that writes a card's JSON without it could leave one.
+/// so only a program that writes a card's JSON without it could leave one,
+/// or an SDK that has since learned a new character that draws as nothing.
+/// A test fails when an SDK learns new characters, so they are looked at.
 bool showsEveryCharacter(String text) => text
     .replaceAllMapped(_markPattern, (match) {
       final mark = match[0]!; // the whole match

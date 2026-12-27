@@ -651,7 +651,7 @@ void main() {
             'name resolves, with no loop of bare template names, a '
             'maxRequestsPerPost of 1 or more, and slots of a post\'s text or '
             'a card\'s, a card being one body that always shows whatItDoes and '
-            'change and carries both buttons\' values',
+            'change and carries each button\'s value exactly once',
           ),
         );
         expect(

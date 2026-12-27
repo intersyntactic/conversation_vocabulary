@@ -397,11 +397,11 @@ final class PostShape {
   /// and a card's, a card some body of which could leave out a non-empty
   /// `whatItDoes` or `change` slot, since a person must see what they
   /// approve, a card some body of which could leave out either button's
-  /// secret, or every body of which holds one twice, or that could spell a secret's mark in anything but a
-  /// [CardSecretNode], a secret in anything but a card, a card whose
-  /// [maxRequestsPerPost] isn't 1, since a tick names one message, or
-  /// nothing pinned, since a shape that pins nothing would send
-  /// every conversation's posts to one place.
+  /// secret, or every body of which holds one twice, or that could spell a
+  /// secret's mark in anything but a [CardSecretNode], a secret in anything
+  /// but a card, a card whose [maxRequestsPerPost] isn't 1, since a tick
+  /// names one message, or nothing pinned, since a shape that pins nothing
+  /// would send every conversation's posts to one place.
   static PostShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -445,8 +445,9 @@ final class PostShape {
       if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
         return null;
       }
-      // Each secret is sent exactly once (GrantToPost.of), so a shape that
-      // may leave one out, or must hold it twice, could never be used.
+      // A body without a button's secret has a button nobody can press, and
+      // GrantToPost.of sends each exactly once, so a shape that must hold
+      // one twice could never be used.
       if (CardButton.values.any((button) => held[button] != 1)) return null;
     } else if (templates.values.any(_usesCardSecret)) {
       return null;

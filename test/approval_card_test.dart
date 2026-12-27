@@ -115,6 +115,23 @@ void main() {
       expect(missed, isEmpty);
     });
 
+    test(
+      'the characters that show plainly are the ones that were looked at',
+      () {
+        final plain = [
+          for (var rune = 0; rune <= 0x10FFFF; rune++)
+            if ((rune < 0xD800 || rune > 0xDFFF) &&
+                showHiddenCharacters(_char(rune)) == _char(rune))
+              rune,
+        ];
+        // Drawn one by one in two browsers, and none of them was blank in most
+        // fonts. A different count means this SDK knows other characters: add
+        // each new one that draws as nothing to `_markedAnyway`, starting with
+        // Unicode's Invisible_Stacker class, before changing the number.
+        expect(plain, hasLength(159302));
+      },
+    );
+
     test('text that spells out a mark never looks like one', () {
       final real = showHiddenCharacters('a${_char(0x202E)}');
       final spelled = showHiddenCharacters('a⟨U+202E⟩');
