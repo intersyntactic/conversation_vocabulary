@@ -34,7 +34,8 @@ JsonObject _cardBody({
   'why': why,
   'whatItDoes': whatItDoes,
   'change': change.replaceAll('<', '&lt;'),
-  'buttons': ['approve', 'refuse'],
+  'approve': cardSecret('approve'),
+  'refuse': cardSecret('refuse'),
 });
 
 GrantToPost? _card(JsonObject body, {ApprovedText? approved}) => GrantToPost.of(
@@ -44,6 +45,7 @@ GrantToPost? _card(JsonObject body, {ApprovedText? approved}) => GrantToPost.of(
   trajectory: trajectory,
   content: approved ?? card(),
   drawn: drawn([body]),
+  cardSecrets: approved is PostContent ? null : cardSecrets,
 );
 
 /// A card whose texts sit in a JSON list, as a Teams Adaptive Card's body
@@ -55,7 +57,12 @@ Map<String, Object?> _listCardJson(Map<String, Object?> body) => {
       'channel': {'pinned': 'channel'},
       'thread_ts': {'pinned': 'thread_ts'},
       'body': body,
+      'buttons': {
+        'listInOrder': ['approve', 'refuse'],
+      },
     }),
+    'approve': cardSecret('approve'),
+    'refuse': cardSecret('refuse'),
     'what_heading': literal('What it does'),
     'what': text('slack', source: 'whatItDoes'),
     'change_heading': literal('The change'),
@@ -79,8 +86,10 @@ GrantToPost? _listCard(List<Object?> body) => GrantToPost.of(
       'channel': 'C123',
       'thread_ts': '1700000000.000100',
       'body': body,
+      'buttons': [cardSecret('approve'), cardSecret('refuse')],
     }),
   ]),
+  cardSecrets: cardSecrets,
 );
 
 void main() {
@@ -150,7 +159,7 @@ void main() {
           JsonValue.parse(_listCardJson({'listInOrder': <Object?>[]})),
         ),
         refusedAs(
-          '`templates{0}.object{0}.listInOrder` is not a list of one or more '
+          '`templates{1}.object{0}.listInOrder` is not a list of one or more '
           'template names',
         ),
       );
@@ -385,6 +394,8 @@ void main() {
         'card': object({
           'channel': {'pinned': 'channel'},
           'thread_ts': {'pinned': 'thread_ts'},
+          'approve': cardSecret('approve'),
+          'refuse': cardSecret('refuse'),
           ...fields,
         }),
       };
@@ -481,6 +492,7 @@ void main() {
           asAccount: hart,
           trajectory: trajectory,
           content: card(),
+          cardSecrets: cardSecrets,
           drawn: drawn([
             JsonObject.of({
               'channel': 'C123',
@@ -499,6 +511,8 @@ void main() {
         'card': object({
           'channel': {'pinned': 'channel'},
           'thread_ts': {'pinned': 'thread_ts'},
+          'approve': cardSecret('approve'),
+          'refuse': cardSecret('refuse'),
           'whatItDoes': text('slack', source: 'whatItDoes'),
           'change': text('slack', source: 'change'),
           'more': {'template': 't0'},
@@ -523,6 +537,8 @@ void main() {
         'card': object({
           'channel': {'pinned': 'channel'},
           'thread_ts': {'pinned': 'thread_ts'},
+          'approve': cardSecret('approve'),
+          'refuse': cardSecret('refuse'),
           'whatItDoes': text('slack', source: 'whatItDoes'),
           'change': text('slack', source: 'change'),
           'more': {'template': 't0'},
@@ -548,6 +564,8 @@ void main() {
           'card': object({
             'channel': {'pinned': 'channel'},
             'thread_ts': {'pinned': 'thread_ts'},
+            'approve': cardSecret('approve'),
+            'refuse': cardSecret('refuse'),
             first: {
               'list': {
                 'of': ['x', 'y'],
@@ -597,6 +615,7 @@ void main() {
           asAccount: hart,
           trajectory: trajectory,
           content: card(),
+          cardSecrets: cardSecrets,
           drawn: drawn([slackBody('so I can answer the customer')]),
         ),
         isNull,
@@ -619,6 +638,8 @@ void main() {
                 'card': object({
                   'channel': {'pinned': 'channel'},
                   'thread_ts': {'pinned': 'thread_ts'},
+                  'approve': cardSecret('approve'),
+                  'refuse': cardSecret('refuse'),
                   'why': text('slack', source: 'why'),
                   'text': text('slack'),
                 }),
@@ -630,7 +651,7 @@ void main() {
             'name resolves, with no loop of bare template names, a '
             'maxRequestsPerPost of 1 or more, and slots of a post\'s text or '
             'a card\'s, a card being one body that always shows whatItDoes and '
-            'change',
+            'change and carries both buttons\' values',
           ),
         );
         expect(
@@ -641,13 +662,15 @@ void main() {
                 'card': object({
                   'channel': {'pinned': 'channel'},
                   'thread_ts': {'pinned': 'thread_ts'},
+                  'approve': cardSecret('approve'),
+                  'refuse': cardSecret('refuse'),
                   'why': text('slack', source: 'reason'),
                 }),
               },
             }),
           ),
           refusedAs(
-            '`templates{0}.object{2}.text.source` is not a text source: post, '
+            '`templates{0}.object{4}.text.source` is not a text source: post, '
             'why, whatItDoes or change',
           ),
         );

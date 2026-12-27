@@ -6,6 +6,8 @@ import 'package:checked_json/checked_json.dart'
     show JsonFieldException, JsonObject, JsonValue, RecordingJsonReader;
 
 import 'post_text.dart';
+import 'refused.dart';
+import 'shown_text.dart';
 
 /// The approved texts a post's text slots are cut from: a [PostContent],
 /// or an [ApprovalCardContent]. Which slot may be cut from which text is
@@ -41,13 +43,29 @@ final class PostContent extends ApprovedText {
 /// - [why]: the agent's own words for why it asks, shown as the agent's;
 /// - [whatItDoes]: the flight director's account of the action, made from
 ///   the action itself, never the agent's words;
-/// - [change]: the action exactly as it will be granted.
+/// - [change]: the action exactly as it will be granted, but with its
+///   hidden characters shown. An approval binds to the action itself, never
+///   to this text.
+///
+/// Every text has each character that draws as nothing, or changes how the
+/// text around it reads, shown as a mark such as `⟨U+202E⟩`, so nobody
+/// approves something they can't see. Made only by [showing], which marks
+/// them, or by [decodeApprovedText], which refuses a text it didn't.
 final class ApprovalCardContent extends ApprovedText {
-  const ApprovalCardContent({
-    required this.why,
-    required this.whatItDoes,
-    required this.change,
-  });
+  const ApprovalCardContent._(this.why, this.whatItDoes, this.change);
+
+  /// A card of these texts, as written, with their hidden characters shown.
+  /// A mark is longer than what it stands for, so whether a text fits its
+  /// slot is asked of the card, never of the text given here.
+  factory ApprovalCardContent.showing({
+    required PostText why,
+    required PostText whatItDoes,
+    required PostText change,
+  }) => ApprovalCardContent._(_shown(why), _shown(whatItDoes), _shown(change));
+
+  static PostText _shown(PostText text) =>
+      // Not blank, since text wasn't and a mark isn't, and interchange text.
+      PostText.parse(showHiddenCharacters(text.value))!;
 
   final PostText why;
   final PostText whatItDoes;
@@ -103,10 +121,19 @@ JsonObject encodeApprovedText(ApprovedText text) => switch (text) {
 /// path to the fault for anything it doesn't write.
 ApprovedText decodeApprovedText(JsonValue json) => json.asObject().strictly(
   (r) => r.has('why')
-      ? ApprovalCardContent(
-          why: decodePostText(r.value('why')),
-          whatItDoes: decodePostText(r.value('whatItDoes')),
-          change: decodePostText(r.value('change')),
+      ? ApprovalCardContent._(
+          _decodeShown(r.value('why')),
+          _decodeShown(r.value('whatItDoes')),
+          _decodeShown(r.value('change')),
         )
       : _readPostContent(r),
 );
+
+/// [json] as a card's text, refused when a hidden character in it isn't
+/// shown.
+PostText _decodeShown(JsonValue json) {
+  final text = decodePostText(json);
+  return showsEveryCharacter(text.value)
+      ? text
+      : refused(json.path, WantedValue.shownText);
+}

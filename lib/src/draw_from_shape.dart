@@ -71,7 +71,7 @@ JsonObject? drawFromShape({
           drawn.add(item.json);
         }
         return (json: drawn);
-      case ListNode():
+      case ListNode() || CardSecretNode():
         return null;
       case PinnedNode(:final name):
         final pinned = to.pinned(name);

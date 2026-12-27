@@ -1,0 +1,327 @@
+// What a person approves is what they can see, and a press counts only from
+// someone who was sent the card: hidden characters are shown, and each
+// button carries a secret the drawing never sees.
+import 'dart:convert';
+
+import 'package:checked_json/checked_json.dart';
+import 'package:is_content_id/is_content_id.dart' as content_id;
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:is_conversation_vocabulary/post_endpoint.dart' as narrow;
+import 'package:is_conversation_vocabulary/src/shown_text.dart';
+import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
+    show BuiltFile, TextRequestBody;
+import 'package:test/test.dart';
+
+import 'read_under.dart';
+import 'shapes.dart';
+
+String _char(int rune) => String.fromCharCode(rune);
+
+JsonObject _body(ApprovalCardContent texts, {Object? approve, Object? refuse}) {
+  String escaped(PostText text) => text.value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+  return JsonObject.of({
+    'channel': 'C123',
+    'thread_ts': '1700000000.000100',
+    'why': escaped(texts.why),
+    'whatItDoes': escaped(texts.whatItDoes),
+    'change': escaped(texts.change),
+    'approve': approve ?? cardSecret('approve'),
+    'refuse': refuse ?? cardSecret('refuse'),
+  });
+}
+
+GrantToPost? _grant(
+  ApprovalCardContent texts, {
+  JsonObject? body,
+  ApprovalCardSecrets? secrets,
+}) => GrantToPost.of(
+  shape: cardShape,
+  to: slackEndpoint,
+  asAccount: hart,
+  trajectory: trajectory,
+  content: texts,
+  drawn: drawn([body ?? _body(texts)]),
+  cardSecrets: secrets ?? cardSecrets,
+);
+
+/// The body sent, as the platform reads it.
+Object? _sent(GrantToPost granted) => switch (granted.sending) {
+  PostSentAsWebRequests(:final requests) =>
+    switch (requests.single.proposed.body) {
+      TextRequestBody(:final text) => jsonDecode(text),
+      BuiltFile() || null => null,
+    },
+  PostBodiesToConversation(:final bodies) => bodies.single.toJson(),
+};
+
+void main() {
+  group('hidden characters', () {
+    test('a payload spelled in variation selectors is shown, not approved '
+        'unseen', () {
+      final hidden = [
+        for (final byte in utf8.encode('key'))
+          _char(byte < 16 ? 0xFE00 + byte : 0xE0100 + byte - 16),
+      ].join();
+      final shown = card(change: 'Hello$hidden').change.value;
+      expect(shown, 'Hello⟨U+E015B⟩⟨U+E0155⟩⟨U+E0169⟩');
+      expect(showsEveryCharacter(shown), isTrue);
+    });
+
+    test('each kind is marked, and what a reader can see is left alone', () {
+      for (final rune in [
+        0x00, 0x09, 0x0D, 0x1B, 0x7F, 0x85, // controls, tab and return too
+        0xA0, 0x2003, 0x202F, 0x3000, 0x2028, 0x2029, // other spaces
+        0xAD, 0x200B, 0x200D, 0x202E, 0x2066, 0xFEFF, 0xE0041, // formats
+        0x034F, 0x115F, 0x3164, 0xFFA0, 0xFE0F, 0xE01EF, // ignorable
+        0x2800, 0x13441, 0x16FE4, 0x1D159, // blanks
+        0xE000, 0x10FFFD, 0x0378, 0xE0FFF, // private use, unassigned
+        0x27E8, // the bracket that opens a mark
+      ]) {
+        final hex = rune.toRadixString(16).toUpperCase().padLeft(4, '0');
+        expect(showHiddenCharacters('a${_char(rune)}b'), 'a⟨U+$hex⟩b');
+        expect(showsEveryCharacter(_char(rune)), isFalse, reason: hex);
+      }
+      const seen =
+          'Post “£5” to José, 東京, Привет, عربي, हिन्दी? 👍 {"a": 1}\n⟩';
+      expect(showHiddenCharacters(seen), seen);
+      expect(showsEveryCharacter(seen), isTrue);
+    });
+
+    test('nothing Unicode calls a control, format, separator or ignorable '
+        'shows plainly, except a space and a line feed', () {
+      final hidden = RegExp(
+        r'[\p{Default_Ignorable_Code_Point}\p{C}\p{Z}]',
+        unicode: true,
+      );
+      final missed = [
+        for (var rune = 0; rune <= 0x10FFFF; rune++)
+          if ((rune < 0xD800 || rune > 0xDFFF) &&
+              rune != 0x20 &&
+              rune != 0x0A &&
+              hidden.hasMatch(_char(rune)) &&
+              showHiddenCharacters(_char(rune)) == _char(rune))
+            rune.toRadixString(16),
+      ];
+      expect(missed, isEmpty);
+    });
+
+    test('text that spells out a mark never looks like one', () {
+      final real = showHiddenCharacters('a${_char(0x202E)}');
+      final spelled = showHiddenCharacters('a⟨U+202E⟩');
+      expect(real, 'a⟨U+202E⟩');
+      expect(spelled, 'a⟨U+27E8⟩U+202E⟩');
+    });
+
+    test('a card read back with a text that hides or fakes one is refused', () {
+      final json = _grant(card())!.toJson();
+      for (final (bad, why) in [
+        ('Hello${_char(0xFE0F)}', 'hidden'),
+        ('a\tb', 'a tab'),
+        ('a⟨b', 'a bracket that opens no mark'),
+        ('a⟨U+0061⟩', 'the mark of a letter that shows plainly'),
+        ('a⟨U+0202E⟩', 'a mark not written as one is'),
+        ('a⟨U+202e⟩', 'lower case'),
+        ('a⟨U+FFFFFF⟩', 'no character'),
+      ]) {
+        expect(
+          () => GrantToPost.fromJson(
+            readUnder(
+              ConsumerField.granted,
+              JsonObject.of({
+                ...json,
+                'content': {'why': 'w', 'whatItDoes': 'd', 'change': bad},
+              }),
+            ),
+          ),
+          refusedAs(
+            '`granted.content.change` is not a card text with every hidden '
+            'character shown as a mark',
+          ),
+          reason: why,
+        );
+      }
+    });
+
+    test('a card whose texts needed marking is drawn and granted', () {
+      final texts = card(why: 'a & b${_char(0x200B)}', change: 'x\r\ny');
+      expect(texts.change.value, 'x⟨U+000D⟩\ny');
+      final granted = _grant(texts)!;
+      expect(
+        GrantToPost.fromJson(readUnder(ConsumerField.granted, granted.toJson()))
+            .toJson(),
+        granted.toJson(),
+      );
+    });
+  });
+
+  group('button secrets', () {
+    test('are filled in by the grant where the drawing left a mark', () {
+      final granted = _grant(card())!;
+      expect(granted.drawn.bodies.single.toJson(), {
+        ..._body(card()).toJson(),
+        'approve': {'cardSecret': 'approve'},
+        'refuse': {'cardSecret': 'refuse'},
+      });
+      expect(_sent(granted), {
+        ..._body(card()).toJson(),
+        'approve': approveSecret.hex,
+        'refuse': refuseSecret.hex,
+      });
+    });
+
+    test('go only where the shape puts them, whatever a text says', () {
+      const spelled = '{"cardSecret":"approve"}';
+      final texts = card(why: spelled, change: spelled);
+      final sent = jsonEncode(_sent(_grant(texts)!));
+      expect(approveSecret.hex.allMatches(sent), hasLength(1));
+      expect(refuseSecret.hex.allMatches(sent), hasLength(1));
+      expect(
+        _grant(
+          card(),
+          body: JsonObject.of({..._body(card()), 'why': cardSecret('approve')}),
+        ),
+        isNull,
+        reason: 'a mark where a text belongs',
+      );
+    });
+
+    test('a drawing can put nothing but the right mark there', () {
+      for (final (approve, refuse, why) in [
+        (approveSecret.hex, null, 'a value of its own, even the right one'),
+        (cardSecret('refuse'), null, "the other button's mark"),
+        (null, cardSecret('approve'), "the other button's mark"),
+        ({'cardSecret': 'other'}, null, 'no button'),
+        ({'cardSecret': 'approve', 'x': 1}, null, 'more than the mark'),
+      ]) {
+        expect(
+          _grant(
+            card(),
+            body: _body(card(), approve: approve, refuse: refuse),
+          ),
+          isNull,
+          reason: why,
+        );
+      }
+    });
+
+    test('a card needs them, and a post has none', () {
+      expect(
+        GrantToPost.of(
+          shape: cardShape,
+          to: slackEndpoint,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: card(),
+          drawn: drawn([_body(card())]),
+        ),
+        isNull,
+      );
+      GrantToPost? post(ApprovalCardSecrets? secrets) => GrantToPost.of(
+        shape: slackShape,
+        to: slackEndpoint,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: content('done'),
+        drawn: drawn([slackBody('done')]),
+        cardSecrets: secrets,
+      );
+      expect(post(null), isNotNull);
+      expect(post(cardSecrets), isNull);
+    });
+
+    test('a card shape carries both in every body, and only a card shape '
+        'carries any', () {
+      Map<String, Object?> fields() => {
+        'channel': {'pinned': 'channel'},
+        'thread_ts': {'pinned': 'thread_ts'},
+        'whatItDoes': text('slack', source: 'whatItDoes'),
+        'change': text('slack', source: 'change'),
+      };
+      PostShape read(Map<String, Object?> card) => PostShape.fromJson(
+        JsonValue.parse({
+          ...cardShapeJson(),
+          'templates': {'card': object(card)},
+        }),
+      );
+      final both = {
+        'approve': cardSecret('approve'),
+        'refuse': cardSecret('refuse'),
+      };
+      expect(read({...fields(), ...both}), isA<PostShape>());
+      for (final button in both.keys) {
+        expect(
+          () => read({
+            ...fields(),
+            ...{...both}..remove(button),
+          }),
+          throwsA(isA<JsonFieldException>()),
+          reason: 'no $button',
+        );
+      }
+      expect(
+        () => read({
+          'channel': {'pinned': 'channel'},
+          'thread_ts': {'pinned': 'thread_ts'},
+          'text': text('slack'),
+          ...both,
+        }),
+        throwsA(isA<JsonFieldException>()),
+        reason: "a post's shape",
+      );
+      expect(
+        () => read({...fields(), ...both, 'x': cardSecret('later')}),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
+    test('are 32 bytes, differ, and are never printed or repeated', () {
+      expect(ApprovalCardSecret.ofBytes(List.filled(32, 255))!.hex, 'f' * 64);
+      expect(ApprovalCardSecret.ofBytes(List.filled(31, 1)), isNull);
+      expect(ApprovalCardSecret.ofBytes([...List.filled(31, 1), 256]), isNull);
+      expect(ApprovalCardSecret.parse('F' * 64), isNull);
+      expect(
+        ApprovalCardSecrets.of(approve: approveSecret, refuse: approveSecret),
+        isNull,
+      );
+      expect(approveSecret, ApprovalCardSecret.parse('1' * 64));
+      expect('$approveSecret $cardSecrets', isNot(contains('11')));
+      for (final bad in [
+        {'approve': 'planted', 'refuse': '2' * 64},
+        {'approve': '7' * 64, 'refuse': '7' * 64},
+      ]) {
+        expect(
+          () => ApprovalCardSecrets.fromJson(JsonValue.parse(bad)),
+          throwsA(
+            isA<JsonFieldException>().having(
+              (e) => '$e',
+              'text',
+              allOf(isNot(contains('planted')), isNot(contains('777'))),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('are recorded as the sha256 of their bytes, which the narrow library '
+        'can compare', () {
+      final bytes = List.generate(32, (i) => i);
+      final secret = ApprovalCardSecret.ofBytes(bytes)!;
+      expect(
+        secret.sha256.bytes,
+        content_id.sha256(content_id.Sha256Name.digestOfHex(secret.hex)!),
+      );
+      // Computed with `shasum -a 256` over the bytes 00 to 1f.
+      expect(
+        secret.sha256.hex,
+        '630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd',
+      );
+      expect(
+        narrow.ApprovalCardSecretSha256.parse(secret.sha256.hex),
+        secret.sha256,
+      );
+    });
+  });
+}

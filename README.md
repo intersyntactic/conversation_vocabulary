@@ -116,7 +116,8 @@ post and no new bytes.
     booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
     to `max` items, each fitting one of its templates), `ListInOrderNode`
     (exactly as many items as it names templates, each fitting its own, in
-    order), `PinnedNode` (the
+    order), `CardSecretNode` (an approval card button's secret, which the
+    grant fills in where a drawing left the node's mark), `PinnedNode` (the
     conversation's value), `TextNode` (an escaped run of the approved text
     its `source` names, a `TextSource`: `post`, or a card's `why`,
     `whatItDoes` or `change`, never both kinds in one shape; at most
@@ -191,7 +192,15 @@ post and no new bytes.
   turn's usage, its JSON `{"text": …, "footer": …?}`; or
   `ApprovalCardContent`, a card's `why` (the agent's words), `whatItDoes`
   (the flight director's account) and `change` (the action as it will be
-  granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`.
+  granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`. A card is
+  made only by `showing`, which shows each hidden character as a mark such
+  as `⟨U+202E⟩`, so nobody approves text they can't see; look-alike letters
+  are not marked.
+- `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
+  carries, a different `ApprovalCardSecret` for approve and refuse, so a
+  stolen platform token alone can't forge a press and a refusal seen going
+  by can't be sent back as an approval. Never printed, and never to be
+  shown to the model. A relay records its `ApprovalCardSecretSha256`.
 - `PostedMessage`: a message the agent posted, the `PostEndpoint` it was
   granted to and the `ServerAssignedMessageId` the service gave it, made
   only by `answering` or `decodePostedMessage`.
