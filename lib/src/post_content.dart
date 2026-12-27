@@ -47,8 +47,8 @@ final class PostContent extends ApprovedText {
 ///   hidden characters shown. An approval binds to the action itself, never
 ///   to this text.
 ///
-/// Each line of [whatItDoes] and [change] starts with text written left to
-/// right, such as a field's label: a shape's escape table keeps
+/// Each line of [whatItDoes] and [change] starts with a letter written left
+/// to right, such as a field's label; a symbol has no direction of its own: a shape's escape table keeps
 /// right-to-left words in order only after a character it lists, so it can't
 /// for the first ones on a line (see `showHiddenCharacters`).
 ///

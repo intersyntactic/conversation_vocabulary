@@ -198,7 +198,7 @@ post and no new bytes.
   are not marked. Hebrew and Arabic words can swap places on the screen, so
   a card shape's escape table puts U+200E after each space, punctuation
   character and line feed, and each line of `whatItDoes` and `change` starts
-  with text written left to right.
+  with a letter written left to right.
 - `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
   carries, a different `ApprovalCardSecret` for approve and refuse, so a
   stolen platform token alone can't forge a press and a refusal seen going
