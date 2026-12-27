@@ -46,8 +46,13 @@ String _mark(int rune) =>
 /// marks, so whoever builds a card runs it once: `ApprovalCardContent`.
 ///
 /// It doesn't show look-alikes, such as a Cyrillic `а` for a Latin `a`,
-/// letters written right to left reordering the digits beside them, stacked
-/// combining marks, or a long run of ordinary spaces or line feeds.
+/// stacked combining marks, or a long run of ordinary spaces or line feeds.
+///
+/// Nor does it keep words in order on the screen. Hebrew and Arabic words
+/// swap places across the spaces and punctuation between them, so a path of
+/// two Hebrew folders reads the wrong way round. Marking their letters would
+/// make them unreadable, so a card shape's escape table separates them:
+/// U+200E after each space, punctuation character and line feed.
 String showHiddenCharacters(String text) => [
   for (final rune in text.runes)
     _showsPlainly(rune) ? String.fromCharCode(rune) : _mark(rune),

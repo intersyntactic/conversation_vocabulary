@@ -47,6 +47,11 @@ final class PostContent extends ApprovedText {
 ///   hidden characters shown. An approval binds to the action itself, never
 ///   to this text.
 ///
+/// Each line of [whatItDoes] and [change] starts with text written left to
+/// right, such as a field's label: a shape's escape table keeps
+/// right-to-left words in order only after a character it lists, so it can't
+/// for the first ones on a line (see `showHiddenCharacters`).
+///
 /// Every text has each character that draws as nothing, or changes how the
 /// text around it reads, shown as a mark such as `⟨U+202E⟩`, so nobody
 /// approves something they can't see. Made only by [showing], which marks

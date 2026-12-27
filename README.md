@@ -195,7 +195,10 @@ post and no new bytes.
   granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`. A card is
   made only by `showing`, which shows each hidden character as a mark such
   as `⟨U+202E⟩`, so nobody approves text they can't see; look-alike letters
-  are not marked.
+  are not marked. Hebrew and Arabic words can swap places on the screen, so
+  a card shape's escape table puts U+200E after each space, punctuation
+  character and line feed, and each line of `whatItDoes` and `change` starts
+  with text written left to right.
 - `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
   carries, a different `ApprovalCardSecret` for approve and refuse, so a
   stolen platform token alone can't forge a press and a refusal seen going
