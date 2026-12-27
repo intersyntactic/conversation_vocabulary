@@ -31,7 +31,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   the conversation that pin names, with no web request, as xflow's driver
   does. `GrantToPost.sending` is sealed to match: `PostSentAsWebRequests`
   (`requests`, `readingRule`, `outcomeOf`, which leave `GrantToPost`) or
-  `PostBodiesToConversation` (`conversation`, `bodies`).
+  `PostBodiesToConversation` (`conversation`, a `PinnedConversation`
+  only the grant makes; `bodies`; and `postedAs(allow)`, the
+  `PostedMessage` named by the allowing entry's id, as xflow's driver
+  names the message, null unless the post is one body).
 - **Text slots name their source** (Nick, 27 Dec 17:11), for approval
   cards: every `TextNode` has a `source`, a `TextSource` (`post`, `why`,
   `whatItDoes`, `change`; wire `"source"`), and a shape uses `post` or the

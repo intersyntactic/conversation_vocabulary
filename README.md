@@ -172,8 +172,10 @@ post and no new bytes.
   `PostSentAsWebRequests` (`requests` that POST the canonical bytes of
   each body it checked, never the drawer's bytes, following no redirect,
   and `outcomeOf(sent)` reading them as `PostedMessage`s) or
-  `PostBodiesToConversation` (the checked `bodies` and the pinned
-  `conversation`). Its JSON holds what `of` was given, and `fromJson`
+  `PostBodiesToConversation` (the checked `bodies`, the pinned
+  `conversation`, a `PinnedConversation`, and `postedAs(allow)`: the
+  `PostedMessage` named by the allowing entry's id, null unless the post
+  is one body). Its JSON holds what `of` was given, and `fromJson`
   checks it again.
 - `PinName`, `TemplateName`, `EscapeTableName`: a letter or `_`, then up to
   63 letters, digits or `_`.

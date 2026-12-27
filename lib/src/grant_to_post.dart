@@ -110,7 +110,8 @@ final class GrantToPost {
         sending = PostSentAsWebRequests._(to, requests, response);
       case BodiesToPinnedConversation(:final conversation):
         sending = PostBodiesToConversation._(
-          to.pinned(conversation)!, // admitsPins checked it is there
+          to,
+          PinnedConversation._(to.pinned(conversation)!), // admitsPins: there
           drawn.bodies,
         );
     }
@@ -269,14 +270,50 @@ final class PostSentAsWebRequests extends PostSending {
 /// The post as [bodies], in order, which its driver hands to the
 /// conversation [conversation] names; no web request is made.
 final class PostBodiesToConversation extends PostSending {
-  PostBodiesToConversation._(this.conversation, Iterable<JsonObject> bodies)
-    : bodies = List.unmodifiable(bodies);
+  PostBodiesToConversation._(
+    this._to,
+    this.conversation,
+    Iterable<JsonObject> bodies,
+  ) : bodies = List.unmodifiable(bodies);
 
-  /// The conversation, as the endpoint pins it.
-  final String conversation;
+  final PostEndpoint _to;
+
+  /// The conversation the endpoint pins, where the driver hands [bodies].
+  final PinnedConversation conversation;
 
   /// The bodies the grant checked, each a JSON object.
   final List<JsonObject> bodies;
+
+  /// The message this post became once its driver delivered it, named by
+  /// [allow], the logbook entry that allowed it, as the driver names the
+  /// message to the conversation; null unless the post is one body, since
+  /// two bodies under one entry would be two messages with one name.
+  PostedMessage? postedAs(EntryId allow) => bodies.length == 1
+      ? PostedMessage.answering(
+          _to,
+          ServerAssignedMessageId.parse(allow.hex)!, // 64 hex characters
+        )
+      : null;
+}
+
+/// A conversation as an endpoint pins it, for a post handed to it with no
+/// web request. Made only by [GrantToPost.of], from the endpoint the relay
+/// vouched for, so it names nothing a drawing chose.
+final class PinnedConversation {
+  const PinnedConversation._(this.value);
+
+  /// The conversation's id, as the endpoint pins it.
+  final String value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PinnedConversation && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => value;
 }
 
 /// [json] read back as [StreamPosition.toJson] wrote it.

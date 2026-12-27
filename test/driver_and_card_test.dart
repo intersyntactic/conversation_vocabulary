@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -122,11 +123,40 @@ void main() {
         granted.sending,
         isA<PostBodiesToConversation>()
             .having(
-              (s) => s.conversation,
+              (s) => s.conversation.value,
               'conversation',
               '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
             )
             .having((s) => s.bodies, 'bodies', [_posted('all done')]),
+      );
+    });
+
+    test('become the message named by the entry that allowed them, when '
+        'the post is one body', () {
+      final allow = EntryId.parse('e' * 64)!;
+      final sending = _toConversation('all done')!.sending;
+      expect(
+        (sending as PostBodiesToConversation).postedAs(allow),
+        PostedMessage.answering(
+          xflowEndpoint,
+          ServerAssignedMessageId.parse('e' * 64)!,
+        ),
+      );
+      final shape = PostShape.fromJson(
+        JsonValue.parse({...conversationShapeJson(), 'maxRequestsPerPost': 2}),
+      );
+      final two = GrantToPost.of(
+        shape: shape,
+        to: xflowEndpoint,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: content('all done'),
+        drawn: drawn([_posted('all'), _posted('done')]),
+      )!;
+      expect(
+        (two.sending as PostBodiesToConversation).postedAs(allow),
+        isNull,
+        reason: 'two messages can not share one name',
       );
     });
 
