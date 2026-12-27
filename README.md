@@ -196,6 +196,9 @@ post and no new bytes.
 - `ServerAssignedMessageId` (1 to 256 printable ASCII characters, no
   space) and `SourceMessageId` (1 to 512 of them) are made only by
   `parse`, which returns null for anything else.
+  A `ServerAssignedMessageId` is unique only within its conversation, so a
+  tick matches its card by the trajectory it was admitted onto and this
+  id, never by the id alone.
 - `editPath(postedTo, id)`: the path that edits a posted message, the
   path the post was sent to plus `/` and its `ServerAssignedMessageId`.
   Null when the id isn't 1 to 256 of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or
@@ -230,7 +233,7 @@ refusing a field that is missing, extra or malformed, and naming a key a
 sender chose only by its position. A shape's node is an object with one
 field naming its kind:
 
-    {"body":"message","driver":"web","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"platform":"slack","templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true,"source":"post"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
+    {"body":"message","driver":"web-driver","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"platform":"slack","templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true,"source":"post"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
     {"body":"posted","driver":"xflow-driver","escapeTables":{"none":{}},"maxRequestsPerPost":1,"platform":"xflow","templates":{"posted":{"object":{"kind":{"literal":"posted"},"text":{"text":{"escape":"none","maxLength":100000,"nonEmpty":true,"source":"post"}}}}},"toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
     {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"post":"<entry id>","trajectory":"<trajectory id>"}

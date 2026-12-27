@@ -57,7 +57,7 @@ Map<String, Object?> text(
 };
 
 /// The web driver, as a shape names the driver that carries its posts.
-const webDriver = 'web';
+const webDriver = 'web-driver';
 
 Map<String, Object?> literal(Object? value) => {'literal': value};
 

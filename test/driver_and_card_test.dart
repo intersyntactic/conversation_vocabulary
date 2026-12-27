@@ -56,7 +56,7 @@ void main() {
         expect(back.toJson(), shape.toJson());
         expect(back.id, shape.id);
       }
-      expect(slackShape.driver.name, 'web');
+      expect(slackShape.driver.name, 'web-driver');
       expect(conversationShape.driver.name, 'xflow-driver');
       expect(
         PostShape.fromJson(
