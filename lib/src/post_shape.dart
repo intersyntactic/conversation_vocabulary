@@ -201,8 +201,10 @@ final class ObjectNode extends BodyNode {
   final Map<String, BodyNode> fields;
 }
 
-/// A list of [min] to [max] items, each fitting one of [items], such as a
-/// Teams card's elements.
+/// A list of [min] to [max] items, each fitting any one of [items], such as
+/// a Teams post's paragraphs and headings. A drawing may repeat them, put
+/// them in any order or leave one out, so this is for a layout that depends
+/// on the text; a [ListInOrderNode] signs off a fixed one.
 final class ListNode extends BodyNode {
   ListNode._(Iterable<TemplateName> items, this.min, this.max)
     : items = List.unmodifiable(items);
