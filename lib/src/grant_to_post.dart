@@ -46,6 +46,7 @@ final class GrantToPost {
   /// [drawn] granted as [asAccount] to post [content] to [to], or null
   /// unless every check holds:
   ///
+  /// - [content] is a card only when [shape] is a card shape;
   /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
   ///   the ones [shape] needs, a pinned base within the shape's;
   /// - [drawn] is for [trajectory], and has at most the shape's
@@ -76,6 +77,12 @@ final class GrantToPost {
         !shape.admitsPins(to.pinMap) ||
         drawn.trajectory != trajectory ||
         drawn.bodies.length > shape.maxRequestsPerPost) {
+      return null;
+    }
+    // A card goes only under a card shape, which PostShape.of makes show
+    // its account and change in every body.
+    if (content is ApprovalCardContent &&
+        !shape.textSlots.any((slot) => slot.source != TextSource.post)) {
       return null;
     }
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);

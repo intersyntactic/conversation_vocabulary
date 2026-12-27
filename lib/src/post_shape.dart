@@ -394,7 +394,7 @@ final class PostShape {
     };
     if (sources.contains(TextSource.post) && sources.length > 1) return null;
     if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
-      final shown = _sourcesEveryBodyShows(TemplateNode(body), templates, {});
+      final shown = _sourcesEveryBodyShows(TemplateNode(body), templates);
       if (!shown.contains(TextSource.whatItDoes) ||
           !shown.contains(TextSource.change)) {
         return null;
@@ -698,38 +698,50 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
 /// The sources of the non-empty text slots every value fitting [node] must
 /// hold: through objects and templates, and through a list only when it
 /// needs an item and every template an item may fit holds them. A template
-/// entered again while open holds nothing it can be relied on for.
+/// entered again while open holds nothing it can be relied on for. Each
+/// template is worked out once, so a template used in many places costs no
+/// more than one used once.
 Set<TextSource> _sourcesEveryBodyShows(
   BodyNode node,
   Map<TemplateName, BodyNode> templates,
-  Set<TemplateName> open,
-) => switch (node) {
-  TextNode(:final nonEmpty, :final source) => nonEmpty ? {source} : {},
-  ObjectNode(:final fields) => {
-    for (final field in fields.values)
-      ..._sourcesEveryBodyShows(field, templates, open),
-  },
-  ListNode(:final items, :final min) when min >= 1 =>
-    items
-        .map(
-          (name) => _sourcesEveryBodyShows(TemplateNode(name), templates, open),
-        )
-        .reduce((a, b) => a.intersection(b)),
-  TemplateNode(:final name) when !open.contains(name) =>
-    switch (templates[name]) {
-      final template? => _sourcesEveryBodyShows(template, templates, {
-        ...open,
-        name,
-      }),
-      null => {},
+) {
+  final done = <TemplateName, Set<TextSource>>{};
+  final open = <TemplateName>{};
+  Set<TextSource> shows(BodyNode node) => switch (node) {
+    TextNode(:final nonEmpty, :final source) => nonEmpty ? {source} : {},
+    ObjectNode(:final fields) => {
+      for (final field in fields.values) ...shows(field),
     },
-  ListNode() ||
-  TemplateNode() ||
-  LiteralNode() ||
-  PinnedNode() ||
-  TrajectoryNode() ||
-  StreamPositionNode() => {},
-};
+    ListNode(:final items, :final min) when min >= 1 =>
+      items
+          .map((name) => shows(TemplateNode(name)))
+          .reduce((a, b) => a.intersection(b)),
+    TemplateNode(:final name) =>
+      done[name] ?? _shown(name, templates, open, done, shows),
+    ListNode() ||
+    LiteralNode() ||
+    PinnedNode() ||
+    TrajectoryNode() ||
+    StreamPositionNode() => {},
+  };
+  return shows(node);
+}
+
+/// What template [name] shows, worked out once and kept in [done]; nothing
+/// while it is [open], since a body can't be relied on to end there.
+Set<TextSource> _shown(
+  TemplateName name,
+  Map<TemplateName, BodyNode> templates,
+  Set<TemplateName> open,
+  Map<TemplateName, Set<TextSource>> done,
+  Set<TextSource> Function(BodyNode) shows,
+) {
+  final template = templates[name];
+  if (template == null || !open.add(name)) return {};
+  final shown = shows(template);
+  open.remove(name);
+  return done[name] = shown;
+}
 
 /// Every text source [node] uses, not following templates.
 Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {

@@ -294,6 +294,62 @@ void main() {
       );
     });
 
+    test('goes only under a card shape, never one that shows no text', () {
+      final buttonsOnly = PostShape.fromJson(
+        JsonValue.parse({
+          ...cardShapeJson(),
+          'templates': {
+            'card': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'buttons': literal(['approve', 'refuse']),
+            }),
+          },
+        }),
+      );
+      expect(
+        GrantToPost.of(
+          shape: buttonsOnly,
+          to: slackEndpoint,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: card(),
+          drawn: drawn([
+            JsonObject.of({
+              'channel': 'C123',
+              'thread_ts': '1700000000.000100',
+              'buttons': ['approve', 'refuse'],
+            }),
+          ]),
+        ),
+        isNull,
+      );
+    });
+
+    test('a card shape whose templates are used in many places is read '
+        'quickly', () {
+      final templates = <String, Object?>{
+        'card': object({
+          'channel': {'pinned': 'channel'},
+          'thread_ts': {'pinned': 'thread_ts'},
+          'whatItDoes': text('slack', source: 'whatItDoes'),
+          'change': text('slack', source: 'change'),
+          'more': {'template': 't0'},
+        }),
+        for (var i = 0; i < 40; i++)
+          't$i': object({
+            'a': {'template': 't${i + 1}'},
+            'b': {'template': 't${i + 1}'},
+          }),
+        't40': literal(null),
+      };
+      final watch = Stopwatch()..start();
+      PostShape.fromJson(
+        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
     test('needs a card\'s texts, and a post needs a post\'s', () {
       expect(
         _card(_cardBody(), approved: content('so I can answer the customer')),
