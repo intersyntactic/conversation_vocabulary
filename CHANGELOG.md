@@ -21,6 +21,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   from, the same ones `GrantToPost.of` checks against, so a drawing
   program never keeps its own copy of the rule (whatsapp_business_connector
   asked).
+- **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the
+  library that reaches no decoder, from a file of its own, so the flight
+  director's trusted reader can match a tick's message id to the card it
+  posted.
 - **`PostShape.textSlots`** (never published as 0.16.1): see below.
 
 ### From the unpublished 0.16.1

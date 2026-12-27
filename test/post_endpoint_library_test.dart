@@ -59,9 +59,19 @@ void main() {
       'src/platform_name.dart',
       'src/post_endpoint.dart',
       'src/refused.dart',
+      'src/server_assigned_message_id.dart',
       'src/shape_names.dart',
     });
     expect(reached.packages, {'package:checked_json/checked_json.dart'});
+  });
+
+  test('gives a posted message\'s id, so a tick can be matched to the message '
+      'it names without a decoder', () {
+    expect(
+      ServerAssignedMessageId.parse('1700000000.000100'),
+      ServerAssignedMessageId.parse('1700000000.000100'),
+    );
+    expect(ServerAssignedMessageId.parse('has space'), isNull);
   });
 
   test('reaches no web response or outcome decoder, whatever else it '
