@@ -704,9 +704,9 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
 /// shrinks to what its node holds given the others, until none changes. A
 /// finite value bottoms out in a template with no loop, so what this keeps
 /// every such value holds; and the answer is the same whatever the order of
-/// templates or fields. Each set can only shrink, at most once per source,
-/// so the work grows with the shape's size, never with how often a template
-/// is used.
+/// templates or fields. Templates are worked out after the ones they use,
+/// so with no loop each is worked out once; one is worked out again only
+/// when one it uses shrinks, which each set does at most once per source.
 Set<TextSource> _sourcesEveryBodyShows(
   BodyNode node,
   Map<TemplateName, BodyNode> templates,
@@ -730,17 +730,71 @@ Set<TextSource> _sourcesEveryBodyShows(
     TrajectoryNode() ||
     StreamPositionNode() => {},
   };
-  for (var changed = true; changed;) {
-    changed = false;
-    for (final MapEntry(key: name, value: template) in templates.entries) {
-      final now = holds(template);
-      if (now.length != held[name]!.length) {
-        held[name] = now;
-        changed = true;
-      }
+  final uses = {
+    for (final MapEntry(:key, :value) in templates.entries)
+      key: _templatesUsedBy(value).where(templates.containsKey).toSet(),
+  };
+  final usedBy = {for (final name in templates.keys) name: <TemplateName>{}};
+  for (final MapEntry(key: user, value: used) in uses.entries) {
+    for (final name in used) {
+      usedBy[name]!.add(user);
+    }
+  }
+  final pending = _usedFirst(uses);
+  final queued = pending.toSet();
+  for (var next = 0; next < pending.length; next++) {
+    final name = pending[next];
+    queued.remove(name);
+    final now = holds(templates[name]!);
+    if (now.length == held[name]!.length) continue;
+    held[name] = now;
+    for (final user in usedBy[name]!) {
+      if (queued.add(user)) pending.add(user);
     }
   }
   return holds(node);
+}
+
+/// The names of the templates [node] uses directly, through its objects.
+Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
+  switch (node) {
+    case TemplateNode(:final name):
+      yield name;
+    case ListNode(:final items):
+      yield* items;
+    case ObjectNode(:final fields):
+      for (final field in fields.values) {
+        yield* _templatesUsedBy(field);
+      }
+    case LiteralNode() ||
+        PinnedNode() ||
+        TextNode() ||
+        TrajectoryNode() ||
+        StreamPositionNode():
+      break;
+  }
+}
+
+/// Every name in [uses], each after the names it uses unless they loop
+/// back to it, without recursion, so a long chain can't run out of stack.
+List<TemplateName> _usedFirst(Map<TemplateName, Set<TemplateName>> uses) {
+  final order = <TemplateName>[];
+  final seen = <TemplateName>{};
+  for (final start in uses.keys) {
+    if (!seen.add(start)) continue;
+    final stack = [(start, uses[start]!.iterator)];
+    while (stack.isNotEmpty) {
+      final (name, next) = stack.last;
+      if (next.moveNext()) {
+        final used = next.current;
+        if (seen.add(used)) stack.add((used, uses[used]!.iterator));
+      } else {
+        stack.removeLast();
+        order.add(name);
+      }
+    }
+  }
+  return order;
 }
 
 /// Every text source [node] uses, not following templates.

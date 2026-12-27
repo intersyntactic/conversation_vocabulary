@@ -350,6 +350,29 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
+    test('the longest chain of templates JSON holds, declared users first, is read quickly', () {
+      const length = 510; // with `card` and the last, checked_json's 512
+      final templates = <String, Object?>{
+        'card': object({
+          'channel': {'pinned': 'channel'},
+          'thread_ts': {'pinned': 'thread_ts'},
+          'whatItDoes': text('slack', source: 'whatItDoes'),
+          'change': text('slack', source: 'change'),
+          'more': {'template': 't0'},
+        }),
+        for (var i = 0; i < length; i++)
+          't$i': object({
+            'a': {'template': 't${i + 1}'},
+          }),
+        't$length': literal(null),
+      };
+      final watch = Stopwatch()..start();
+      PostShape.fromJson(
+        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+
     test('whether a card shape shows its texts does not depend on what its '
         'fields are named', () {
       Map<String, Object?> shape(String first, String second) => {
