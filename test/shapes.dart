@@ -43,9 +43,21 @@ final teamsReadingRule = CreationReadingRule.of(
   createdAt: pathOf(['id']),
 )!;
 
-Map<String, Object?> text(String table, {int maxLength = 4000}) => {
-  'text': {'escape': table, 'maxLength': maxLength, 'nonEmpty': true},
+Map<String, Object?> text(
+  String table, {
+  int maxLength = 4000,
+  String source = 'post',
+}) => {
+  'text': {
+    'escape': table,
+    'maxLength': maxLength,
+    'nonEmpty': true,
+    'source': source,
+  },
 };
+
+/// The web driver, as a shape names the driver that carries its posts.
+const webDriver = 'web';
 
 Map<String, Object?> literal(Object? value) => {'literal': value};
 
@@ -53,11 +65,15 @@ Map<String, Object?> object(Map<String, Object?> fields) => {'object': fields};
 
 Map<String, Object?> slackShapeJson() => {
   'platform': 'slack',
-  'address': {
-    'base': {'literal': 'https://slack.com/api/'},
-    'segments': [
-      {'literal': 'chat.postMessage'},
-    ],
+  'driver': webDriver,
+  'webRequests': {
+    'address': {
+      'base': {'literal': 'https://slack.com/api/'},
+      'segments': [
+        {'literal': 'chat.postMessage'},
+      ],
+    },
+    'response': slackReadingRule.toJson(),
   },
   'escapeTables': {
     'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
@@ -72,7 +88,6 @@ Map<String, Object?> slackShapeJson() => {
   },
   'body': 'message',
   'maxRequestsPerPost': 3,
-  'response': slackReadingRule.toJson(),
 };
 
 final slackShape = PostShape.fromJson(JsonValue.parse(slackShapeJson()));
@@ -84,13 +99,20 @@ final slackEndpoint = PostEndpoint.of(PlatformName.parse('slack')!, {
 
 Map<String, Object?> whatsAppShapeJson() => {
   'platform': 'whatsapp',
-  'address': {
-    'base': {'literal': 'https://graph.facebook.com/'},
-    'segments': [
-      {'literal': 'v27.0'},
-      {'pinned': 'phone_number_id'},
-      {'literal': 'messages'},
-    ],
+  'driver': webDriver,
+  'webRequests': {
+    'address': {
+      'base': {'literal': 'https://graph.facebook.com/'},
+      'segments': [
+        {'literal': 'v27.0'},
+        {'pinned': 'phone_number_id'},
+        {'literal': 'messages'},
+      ],
+    },
+    'response': CreationReadingRule.of(
+      refusingStatuses: [RefusingStatus.parse(400)!],
+      createdAt: pathOf(['messages', 0, 'id']),
+    )!.toJson(),
   },
   'escapeTables': {'none': <String, Object?>{}},
   'templates': {
@@ -107,10 +129,6 @@ Map<String, Object?> whatsAppShapeJson() => {
   },
   'body': 'message',
   'maxRequestsPerPost': 10,
-  'response': CreationReadingRule.of(
-    refusingStatuses: [RefusingStatus.parse(400)!],
-    createdAt: pathOf(['messages', 0, 'id']),
-  )!.toJson(),
 };
 
 final whatsAppShape = PostShape.fromJson(JsonValue.parse(whatsAppShapeJson()));
@@ -131,17 +149,21 @@ Map<String, Object?> textBlock({Map<String, Object?> also = const {}}) =>
 
 Map<String, Object?> teamsShapeJson() => {
   'platform': 'teams',
-  'address': {
-    'base': {
-      'pinned': 'serviceUrl',
-      'within': ['https://smba.trafficmanager.net/'],
+  'driver': webDriver,
+  'webRequests': {
+    'address': {
+      'base': {
+        'pinned': 'serviceUrl',
+        'within': ['https://smba.trafficmanager.net/'],
+      },
+      'segments': [
+        {'literal': 'v3'},
+        {'literal': 'conversations'},
+        {'pinned': 'conversation'},
+        {'literal': 'activities'},
+      ],
     },
-    'segments': [
-      {'literal': 'v3'},
-      {'literal': 'conversations'},
-      {'pinned': 'conversation'},
-      {'literal': 'activities'},
-    ],
+    'response': teamsReadingRule.toJson(),
   },
   'escapeTables': {'teams': <String, Object?>{}},
   'templates': {
@@ -188,7 +210,6 @@ Map<String, Object?> teamsShapeJson() => {
   },
   'body': 'activity',
   'maxRequestsPerPost': 10,
-  'response': teamsReadingRule.toJson(),
 };
 
 final teamsShape = PostShape.fromJson(JsonValue.parse(teamsShapeJson()));
@@ -257,13 +278,20 @@ PostContent content(String text, {String? footer}) => PostContent(
 /// position, under the conversation.
 Map<String, Object?> pieceShapeJson() => {
   'platform': 'xflow',
-  'address': {
-    'base': {'literal': 'https://xflow.example/'},
-    'segments': [
-      {'literal': 'conversations'},
-      {'pinned': 'conversation'},
-      {'literal': 'pieces'},
-    ],
+  'driver': webDriver,
+  'webRequests': {
+    'address': {
+      'base': {'literal': 'https://xflow.example/'},
+      'segments': [
+        {'literal': 'conversations'},
+        {'pinned': 'conversation'},
+        {'literal': 'pieces'},
+      ],
+    },
+    'response': CreationReadingRule.of(
+      refusingStatuses: [RefusingStatus.parse(400)!],
+      createdAt: pathOf(['id']),
+    )!.toJson(),
   },
   'escapeTables': {'none': <String, Object?>{}},
   'templates': {
@@ -275,10 +303,6 @@ Map<String, Object?> pieceShapeJson() => {
   },
   'body': 'piece',
   'maxRequestsPerPost': 1,
-  'response': CreationReadingRule.of(
-    refusingStatuses: [RefusingStatus.parse(400)!],
-    createdAt: pathOf(['id']),
-  )!.toJson(),
 };
 
 final pieceShape = PostShape.fromJson(JsonValue.parse(pieceShapeJson()));
@@ -286,3 +310,57 @@ final pieceShape = PostShape.fromJson(JsonValue.parse(pieceShapeJson()));
 final xflowEndpoint = PostEndpoint.of(PlatformName.parse('xflow')!, {
   PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
 })!;
+
+/// xflow's post as a body its own driver hands to the pinned conversation,
+/// with no web request.
+Map<String, Object?> conversationShapeJson() => {
+  'platform': 'xflow',
+  'driver': 'xflow-driver',
+  'toConversation': {'pinned': 'conversation'},
+  'escapeTables': {'none': <String, Object?>{}},
+  'templates': {
+    'posted': object({'kind': literal('posted'), 'text': text('none')}),
+  },
+  'body': 'posted',
+  'maxRequestsPerPost': 1,
+};
+
+final conversationShape = PostShape.fromJson(
+  JsonValue.parse(conversationShapeJson()),
+);
+
+/// An approval card: the agent's reason, the flight director's account
+/// and the change, each in its own slot, with Approve and Refuse buttons.
+Map<String, Object?> cardShapeJson() => {
+  'platform': 'slack',
+  'driver': webDriver,
+  'webRequests': slackShapeJson()['webRequests'],
+  'escapeTables': {
+    'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
+  },
+  'templates': {
+    'card': object({
+      'channel': {'pinned': 'channel'},
+      'thread_ts': {'pinned': 'thread_ts'},
+      'why': text('slack', source: 'why'),
+      'whatItDoes': text('slack', source: 'whatItDoes'),
+      'change': text('slack', source: 'change'),
+      'buttons': literal(['approve', 'refuse']),
+    }),
+  },
+  'body': 'card',
+  'maxRequestsPerPost': 1,
+};
+
+final cardShape = PostShape.fromJson(JsonValue.parse(cardShapeJson()));
+
+/// A card's three texts.
+ApprovalCardContent card({
+  String why = 'so I can answer the customer',
+  String whatItDoes = 'lets this agency post to WhatsApp',
+  String change = '{"row": "post-whatsapp"}',
+}) => ApprovalCardContent(
+  why: PostText.parse(why)!,
+  whatItDoes: PostText.parse(whatItDoes)!,
+  change: PostText.parse(change)!,
+);

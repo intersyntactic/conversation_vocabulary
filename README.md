@@ -97,7 +97,13 @@ post and no new bytes.
   carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
   its canonical JSON, by which a rules row names it. It holds:
   - `platform`: the `PlatformName` whose conversations it posts to.
-  - `address`: a `PostAddress`, its `base` either a `LiteralBase` (one
+  - `driver`: the `DriverName` (`is_logbook_vocabulary`) of the driver
+    that carries its posts, signed off with the shape.
+  - `delivery`, sealed: `PostAsWebRequests`, an `address` and the
+    `response` `CreationReadingRule` that reads each answer; or
+    `BodiesToPinnedConversation`, the pin naming the conversation the
+    driver hands each body to, with no web request. An `address` is a
+    `PostAddress`, its `base` either a `LiteralBase` (one
     https `AddressPrefix`) or a `PinnedBase` (a pinned value that must lie
     within one of its https prefixes, compared as parsed addresses with
     `AddressPrefix.covers`, never as text), then `segments`, each a
@@ -109,16 +115,16 @@ post and no new bytes.
   - `templates`, each a `BodyNode`: `LiteralNode` (exactly this JSON,
     booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
     to `max` items, each fitting one of its templates), `PinnedNode` (the
-    conversation's value), `TextNode` (an escaped run of the approved text,
-    at most `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
+    conversation's value), `TextNode` (an escaped run of the approved text
+    its `source` names, a `TextSource`: `post`, or a card's `why`,
+    `whatItDoes` or `change`, never both kinds in one shape; at most
+    `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
     `TrajectoryNode` (the posting trajectory's id in hex),
     `StreamPositionNode` (a streamed piece's position), `TemplateNode`.
-  - `textSlots`: every text slot a body can hold, with its escape table
-    and limits, for a drawing program that cuts text without walking the
-    nodes.
-  - `body`, the template every request body must fit,
-    `maxRequestsPerPost`, and `response`, the `CreationReadingRule` that
-    reads each answer.
+  - `textSlots`: every text slot a body can hold, with its escape table,
+    limits and source, for a drawing program that cuts text without
+    walking the nodes.
+  - `body`, the template every body must fit, and `maxRequestsPerPost`.
   - No headers: the content type is `postContentType`, and the web driver
     adds the account's credential.
 - `PostEndpoint`: where posts into a conversation go, its `platform` (a
@@ -149,24 +155,34 @@ post and no new bytes.
   filled in by the flight director, never a drawing. A receiver orders by
   `seq`, treats a gap as missing preview text, and drops anything for a
   call once it has the call's whole answer or its end.
-- `textSlotSources(shape, content)`: the strings a text slot is cut from,
-  the very ones `GrantToPost.of` checks against, so a drawing program cuts
-  what the check accepts without a copy of the rule.
+- `textSlotSources(shape, content, source)`: the strings a text slot of
+  that source is cut from, the very ones `GrantToPost.of` checks against,
+  so a drawing program cuts what the check accepts without a copy of the
+  rule; null when the content has no such text.
 - `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
   content:, drawn:)`, which is the check. Each text slot must EQUAL its
-  table's escape of a contiguous run of the content's text, or of its
-  footer, never straddling the two, after `\r\n` and `\r` become `\n`
-  (unless the shape declares a `footerJoin`, when text, join and footer
-  are one run to cut from); a
-  run starts and ends on a character, so a slot can't be part of one
-  character's escape. Its `requests` POST the canonical bytes of each body
-  it checked, never the drawer's bytes, following no redirect.
-  `outcomeOf(sent)` reads them as `PostedMessage`s. Its JSON holds what
-  `of` was given, and `fromJson` checks it again.
+  table's escape of a contiguous run of a string `textSlotSources` gives
+  for the slot's source: the content's text, or its footer, never
+  straddling the two, after `\r\n` and `\r` become `\n` (unless the
+  shape declares a `footerJoin`, when text, join and footer are one run
+  to cut from); or the one card text the slot names, so the agent's `why`
+  never fills the flight director's `whatItDoes`. A run starts and ends on
+  a character, so a slot can't be part of one character's escape. Its
+  `driver` is the shape's, and its `sending`, sealed, is
+  `PostSentAsWebRequests` (`requests` that POST the canonical bytes of
+  each body it checked, never the drawer's bytes, following no redirect,
+  and `outcomeOf(sent)` reading them as `PostedMessage`s) or
+  `PostBodiesToConversation` (the checked `bodies` and the pinned
+  `conversation`). Its JSON holds what `of` was given, and `fromJson`
+  checks it again.
 - `PinName`, `TemplateName`, `EscapeTableName`: a letter or `_`, then up to
   63 letters, digits or `_`.
-- `PostContent`: a post's `PostText` and an optional footer, such as
-  a turn's usage. Its JSON is `{"text": …, "footer": …?}`.
+- `ApprovedText`, sealed, what a grant's text slots are cut from:
+  `PostContent`, a post's `PostText` and an optional footer, such as a
+  turn's usage, its JSON `{"text": …, "footer": …?}`; or
+  `ApprovalCardContent`, a card's `why` (the agent's words), `whatItDoes`
+  (the flight director's account) and `change` (the action as it will be
+  granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`.
 - `PostedMessage`: a message the agent posted, the `PostEndpoint` it was
   granted to and the `ServerAssignedMessageId` the service gave it, made
   only by `answering` or `decodePostedMessage`.
@@ -210,7 +226,8 @@ refusing a field that is missing, extra or malformed, and naming a key a
 sender chose only by its position. A shape's node is an object with one
 field naming its kind:
 
-    {"platform":"slack","address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"body":"message","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"response":{…},"templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}}}
+    {"body":"message","driver":"web","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"platform":"slack","templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true,"source":"post"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
+    {"body":"posted","driver":"xflow-driver","escapeTables":{"none":{}},"maxRequestsPerPost":1,"platform":"xflow","templates":{"posted":{"object":{"kind":{"literal":"posted"},"text":{"text":{"escape":"none","maxLength":100000,"nonEmpty":true,"source":"post"}}}}},"toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
     {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"post":"<entry id>","trajectory":"<trajectory id>"}
 

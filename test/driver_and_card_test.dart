@@ -1,0 +1,270 @@
+// A shape names the driver that carries its posts, and either web requests
+// or bodies to a pinned conversation; an approval card's slots are each cut
+// from the one card text they name, never another.
+import 'dart:convert';
+
+import 'package:checked_json/checked_json.dart';
+import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:test/test.dart';
+
+import 'read_under.dart';
+import 'shapes.dart';
+
+JsonObject _posted(String text) =>
+    JsonObject.of({'kind': 'posted', 'text': text});
+
+GrantToPost? _toConversation(String text, {String approved = 'all done'}) =>
+    GrantToPost.of(
+      shape: conversationShape,
+      to: xflowEndpoint,
+      asAccount: hart,
+      trajectory: trajectory,
+      content: content(approved),
+      drawn: drawn([_posted(text)]),
+    );
+
+JsonObject _cardBody({
+  String why = 'so I can answer the customer',
+  String whatItDoes = 'lets this agency post to WhatsApp',
+  String change = '{"row": "post-whatsapp"}',
+}) => JsonObject.of({
+  'channel': 'C123',
+  'thread_ts': '1700000000.000100',
+  'why': why,
+  'whatItDoes': whatItDoes,
+  'change': change.replaceAll('<', '&lt;'),
+  'buttons': ['approve', 'refuse'],
+});
+
+GrantToPost? _card(JsonObject body, {ApprovedText? approved}) => GrantToPost.of(
+  shape: cardShape,
+  to: slackEndpoint,
+  asAccount: hart,
+  trajectory: trajectory,
+  content: approved ?? card(),
+  drawn: drawn([body]),
+);
+
+void main() {
+  group('a shape names its driver', () {
+    test('and reads back with it, for both kinds of delivery', () {
+      for (final shape in [slackShape, conversationShape, cardShape]) {
+        final back = PostShape.fromJson(
+          JsonValue.parse(jsonDecode(jsonEncode(shape.toJson()))),
+        );
+        expect(back.toJson(), shape.toJson());
+        expect(back.id, shape.id);
+      }
+      expect(slackShape.driver.name, 'web');
+      expect(conversationShape.driver.name, 'xflow-driver');
+      expect(
+        PostShape.fromJson(
+          JsonValue.parse({...conversationShapeJson(), 'driver': 'other'}),
+        ).id,
+        isNot(conversationShape.id),
+        reason: 'the driver is signed off with the shape',
+      );
+    });
+
+    test('and is refused without one, or with one that is no name', () {
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse({...slackShapeJson()}..remove('driver')),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse({...slackShapeJson(), 'driver': 'no spaces'}),
+        ),
+        refusedAs('`driver` is not a driver name'),
+      );
+    });
+
+    test('a shape delivers one way: web requests or a pinned conversation, '
+        'never both or neither', () {
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse({
+            ...slackShapeJson(),
+            'toConversation': {'pinned': 'channel'},
+          }),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse({...slackShapeJson()}..remove('webRequests')),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+  });
+
+  group('bodies to a pinned conversation', () {
+    test('the conversation pin is one the shape needs', () {
+      expect(conversationShape.pinNames, {PinName.parse('conversation')!});
+      expect(
+        conversationShape.delivery,
+        isA<BodiesToPinnedConversation>().having(
+          (d) => d.conversation,
+          'conversation',
+          PinName.parse('conversation')!,
+        ),
+      );
+    });
+
+    test('are granted as the checked bodies for the pinned conversation, '
+        'with no web request, to the shape\'s driver', () {
+      final granted = _toConversation('all done')!;
+      expect(granted.driver.name, 'xflow-driver');
+      expect(
+        granted.sending,
+        isA<PostBodiesToConversation>()
+            .having(
+              (s) => s.conversation,
+              'conversation',
+              '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
+            )
+            .having((s) => s.bodies, 'bodies', [_posted('all done')]),
+      );
+    });
+
+    test('are checked as any post is', () {
+      expect(_toConversation('not approved'), isNull);
+      expect(
+        GrantToPost.of(
+          shape: conversationShape,
+          to: slackEndpoint,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: content('all done'),
+          drawn: drawn([_posted('all done')]),
+        ),
+        isNull,
+        reason: 'an endpoint of another platform',
+      );
+    });
+
+    test('read back as the grant they were', () {
+      final granted = _toConversation('all done')!;
+      final json = granted.toJson();
+      final back = GrantToPost.fromJson(readUnder(ConsumerField.granted, json));
+      expect(back.toJson(), json);
+      expect(back.sending, isA<PostBodiesToConversation>());
+    });
+  });
+
+  group('an approval card', () {
+    test('is granted when each slot is a run of the text its source names', () {
+      final granted = _card(_cardBody());
+      expect(granted, isNotNull);
+      final json = granted!.toJson();
+      expect(
+        GrantToPost.fromJson(readUnder(ConsumerField.granted, json)).toJson(),
+        json,
+      );
+    });
+
+    test('never lets one card text stand in another\'s slot', () {
+      expect(
+        _card(_cardBody(whatItDoes: 'so I can answer the customer')),
+        isNull,
+        reason: "the agent's `why` in the flight director's slot",
+      );
+      expect(
+        _card(_cardBody(why: 'lets this agency post to WhatsApp')),
+        isNull,
+      );
+      expect(_card(_cardBody(change: 'so I can answer')), isNull);
+    });
+
+    test('needs a card\'s texts, and a post needs a post\'s', () {
+      expect(
+        _card(_cardBody(), approved: content('so I can answer the customer')),
+        isNull,
+      );
+      expect(
+        GrantToPost.of(
+          shape: slackShape,
+          to: slackEndpoint,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: card(),
+          drawn: drawn([slackBody('so I can answer the customer')]),
+        ),
+        isNull,
+      );
+      expect(textSlotSources(cardShape, content('x'), TextSource.why), isNull);
+      expect(textSlotSources(slackShape, card(), TextSource.post), isNull);
+      expect(textSlotSources(cardShape, card(), TextSource.change), [
+        '{"row": "post-whatsapp"}',
+      ]);
+    });
+
+    test(
+      'a shape is refused when its slots mix a post\'s text and a card\'s',
+      () {
+        expect(
+          () => PostShape.fromJson(
+            JsonValue.parse({
+              ...cardShapeJson(),
+              'templates': {
+                'card': object({
+                  'channel': {'pinned': 'channel'},
+                  'thread_ts': {'pinned': 'thread_ts'},
+                  'why': text('slack', source: 'why'),
+                  'text': text('slack'),
+                }),
+              },
+            }),
+          ),
+          refusedAs(
+            'the value is not a post shape that pins something, whose every '
+            'name resolves, with no loop of bare template names and a '
+            'maxRequestsPerPost of 1 or more',
+          ),
+        );
+        expect(
+          () => PostShape.fromJson(
+            JsonValue.parse({
+              ...cardShapeJson(),
+              'templates': {
+                'card': object({
+                  'channel': {'pinned': 'channel'},
+                  'thread_ts': {'pinned': 'thread_ts'},
+                  'why': text('slack', source: 'reason'),
+                }),
+              },
+            }),
+          ),
+          refusedAs(
+            '`templates{0}.object{2}.text.source` is not a text source: post, '
+            'why, whatItDoes or change',
+          ),
+        );
+      },
+    );
+
+    test('lists each slot with its source, and is never drawn from a shape '
+        'alone', () {
+      expect(
+        [for (final s in cardShape.textSlots) s.source],
+        unorderedEquals([
+          TextSource.why,
+          TextSource.whatItDoes,
+          TextSource.change,
+        ]),
+      );
+      expect(
+        drawFromShape(
+          shape: cardShape,
+          to: slackEndpoint,
+          trajectory: trajectory,
+          text: PostText.parse('anything')!,
+        ),
+        isNull,
+      );
+    });
+  });
+}

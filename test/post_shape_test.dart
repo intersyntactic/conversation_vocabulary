@@ -3,6 +3,8 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -170,8 +172,14 @@ void main() {
     test('a string JSON can not carry, built in code', () {
       PostShape? withTable(Map<String, String> table) => PostShape.of(
         platform: PlatformName.parse('slack')!,
-        base: LiteralBase.of(addressPrefixFromText('https://slack.com/api/')!)!,
-        segments: [LiteralSegment.of('chat.postMessage')!],
+        driver: DriverName.parse(webDriver)!,
+        delivery: PostAsWebRequests.of(
+          base: LiteralBase.of(
+            addressPrefixFromText('https://slack.com/api/')!,
+          )!,
+          segments: [LiteralSegment.of('chat.postMessage')!],
+          response: slackReadingRule,
+        )!,
         escapeTables: {EscapeTableName.parse('t')!: EscapeTable.of(table)!},
         templates: {
           TemplateName.parse('m')!: ObjectNode({
@@ -180,17 +188,20 @@ void main() {
         },
         body: TemplateName.parse('m')!,
         maxRequestsPerPost: 1,
-        response: slackReadingRule,
       );
       expect(withTable({'<': '&lt;'}), isNotNull);
       expect(withTable({'<': '\uD800'}), isNull);
       expect(
         PostShape.of(
           platform: PlatformName.parse('slack')!,
-          base: LiteralBase.of(
-            addressPrefixFromText('https://slack.com/api/')!,
+          driver: DriverName.parse(webDriver)!,
+          delivery: PostAsWebRequests.of(
+            base: LiteralBase.of(
+              addressPrefixFromText('https://slack.com/api/')!,
+            )!,
+            segments: [],
+            response: slackReadingRule,
           )!,
-          segments: [],
           escapeTables: {},
           templates: {
             TemplateName.parse('m')!: ObjectNode({
@@ -199,7 +210,6 @@ void main() {
           },
           body: TemplateName.parse('m')!,
           maxRequestsPerPost: 1,
-          response: slackReadingRule,
         ),
         isNull,
       );
@@ -296,23 +306,32 @@ void main() {
       expect(
         () => _read({
           ...slackShapeJson(),
-          'address': {
-            'base': {'literal': 'http://slack.com/api/'},
-            'segments': <Object?>[],
+          'webRequests': {
+            'address': {
+              'base': {'literal': 'http://slack.com/api/'},
+              'segments': <Object?>[],
+            },
+            'response': slackReadingRule.toJson(),
           },
         }),
-        refusedAs('`address.base.literal` is not an https address prefix'),
+        refusedAs(
+          '`webRequests.address.base.literal` is not an https address prefix',
+        ),
       );
       expect(
         () => _read({
           ...teamsShapeJson(),
-          'address': {
-            'base': {'pinned': 'serviceUrl', 'within': <Object?>[]},
-            'segments': <Object?>[],
+          'webRequests': {
+            'address': {
+              'base': {'pinned': 'serviceUrl', 'within': <Object?>[]},
+              'segments': <Object?>[],
+            },
+            'response': teamsReadingRule.toJson(),
           },
         }),
         refusedAs(
-          '`address.base.within` is not one or more https address prefixes',
+          '`webRequests.address.base.within` is not one or more https '
+          'address prefixes',
         ),
       );
     });

@@ -2,6 +2,8 @@ import 'dart:convert' show jsonEncode;
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_account_vocabulary/is_account_vocabulary.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
+    show DriverName;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -22,9 +24,10 @@ import 'stream_position.dart';
 final postContentType = ContentType.parse('application/json; charset=utf-8')!;
 // a well-formed media type
 
-/// A post the flight director granted: [drawn]'s bodies, each sent as one
-/// POST to the address [shape] and [to] fill in, as [asAccount], following
-/// no redirect, and read by the shape's [CreationReadingRule].
+/// A post the flight director granted: [drawn]'s bodies, carried by the
+/// shape's [driver] as [sending] says, as web requests to the address
+/// [shape] and [to] fill in, as [asAccount], or as bodies to the
+/// conversation [to] pins.
 ///
 /// Made only by [of], which is the check, and the logbook keeps only what
 /// [of] was given, so whoever reads it back builds the same requests
@@ -37,8 +40,8 @@ final class GrantToPost {
     this.content,
     this.drawn,
     this.streamPosition,
-    Iterable<GrantedRequest> requests,
-  ) : requests = List.unmodifiable(requests);
+    this.sending,
+  );
 
   /// [drawn] granted as [asAccount] to post [content] to [to], or null
   /// unless every check holds:
@@ -51,10 +54,11 @@ final class GrantToPost {
   ///   equal to [to]'s and every trajectory id equal to [trajectory]'s hex;
   /// - each text slot is no longer than its `maxLength` in UTF-16 code
   ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
-  ///   table applied to a contiguous run of [content]'s text or of its
-  ///   footer, never straddling the two, after `\r\n` and `\r` become `\n`;
-  ///   or, when [shape] has a [PostShape.footerJoin], of the text, that join
-  ///   and the footer as one.
+  ///   table applied to a contiguous run of one of the strings
+  ///   [textSlotSources] gives for the slot's source: a post's text or
+  ///   footer, never straddling the two unless [shape] has a
+  ///   [PostShape.footerJoin]; or the one card text the slot names, so the
+  ///   agent's `why` never fills a slot meant for the flight director's.
   ///
   /// There is no rule about order or fidelity: a drawing may drop, reorder
   /// or repeat text, which the connector's own tests answer for.
@@ -63,7 +67,7 @@ final class GrantToPost {
     required PostEndpoint to,
     required Account asAccount,
     required TrajectoryId trajectory,
-    required PostContent content,
+    required ApprovedText content,
     required DrawnPost drawn,
     StreamPosition? streamPosition,
   }) {
@@ -73,32 +77,42 @@ final class GrantToPost {
         drawn.bodies.length > shape.maxRequestsPerPost) {
       return null;
     }
-    final address = shape.address.filledIn(to.pinned);
-    if (address == null) return null;
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
-    final requests = <GrantedRequest>[];
-    for (final b in drawn.bodies) {
-      // Never null: a fitting body holds only the shape's checked literals
-      // and approved text, all interchange text.
-      final text = TextRequestBody.of(jsonEncode(b), postContentType);
-      if (text == null) return null;
-      requests.add(
-        GrantedRequest.under(
-          ProposedRequest.change(
-            address.origin,
-            method: ChangingMethod.post,
-            path: address.path,
-            account: asAccount,
-            body: text,
-            keep: BodyToKeep.text,
-          ),
-          const FollowsNoRedirect(),
-          keeps: shape.response.keeps,
-        )!, // FollowsNoRedirect is granted to any request, and a rule's
-        // KeepsJsonFields to any that keeps text, as this one does.
-      );
+    final PostSending sending;
+    switch (shape.delivery) {
+      case PostAsWebRequests(:final address, :final response):
+        final filled = address.filledIn(to.pinned);
+        if (filled == null) return null;
+        final requests = <GrantedRequest>[];
+        for (final b in drawn.bodies) {
+          // Never null: a fitting body holds only the shape's checked
+          // literals and approved text, all interchange text.
+          final text = TextRequestBody.of(jsonEncode(b), postContentType);
+          if (text == null) return null;
+          requests.add(
+            GrantedRequest.under(
+              ProposedRequest.change(
+                filled.origin,
+                method: ChangingMethod.post,
+                path: filled.path,
+                account: asAccount,
+                body: text,
+                keep: BodyToKeep.text,
+              ),
+              const FollowsNoRedirect(),
+              keeps: response.keeps,
+            )!, // FollowsNoRedirect is granted to any request, and a rule's
+            // KeepsJsonFields to any that keeps text, as this one does.
+          );
+        }
+        sending = PostSentAsWebRequests._(to, requests, response);
+      case BodiesToPinnedConversation(:final conversation):
+        sending = PostBodiesToConversation._(
+          to.pinned(conversation)!, // admitsPins checked it is there
+          drawn.bodies,
+        );
     }
     return GrantToPost._(
       shape,
@@ -107,7 +121,7 @@ final class GrantToPost {
       content,
       drawn,
       streamPosition,
-      requests,
+      sending,
     );
   }
 
@@ -126,7 +140,7 @@ final class GrantToPost {
             WantedValue.account,
           ),
           trajectory: drawn.trajectory,
-          content: decodePostContent(r.value('content')),
+          content: decodeApprovedText(r.value('content')),
           drawn: drawn,
           streamPosition: r.has('streamPosition')
               ? _decodeStreamPosition(r.value('streamPosition'))
@@ -145,8 +159,9 @@ final class GrantToPost {
   /// The account the rules let a post to [to] go as.
   final Account asAccount;
 
-  /// What was approved: every text slot is a run of it.
-  final PostContent content;
+  /// What was approved: every text slot is a run of the part its source
+  /// names.
+  final ApprovedText content;
 
   /// What the connector drew, as [of] checked it.
   final DrawnPost drawn;
@@ -156,26 +171,52 @@ final class GrantToPost {
   /// such slot.
   final StreamPosition? streamPosition;
 
-  /// What is sent, in order: the only requests a driver may send.
-  final List<GrantedRequest> requests;
+  /// How the post leaves: the only requests, or bodies, its driver may
+  /// send.
+  final PostSending sending;
 
-  /// How each response is read: the shape's rule.
-  CreationReadingRule get readingRule => shape.response;
+  /// The driver the post is addressed to: the shape's.
+  DriverName get driver => shape.driver;
 
   /// This grant as the logbook holds it, never the requests built from it,
   /// which [GrantToPost.fromJson] builds again through [of]:
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
-  ///      "asAccount": <account>, "content": <post content>,
+  ///      "asAccount": <account>, "content": <approved text>,
   ///      "drawn": <drawn post>, "streamPosition": <position>?}
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
     'asAccount': encodeAccount(asAccount),
-    'content': encodePostContent(content),
+    'content': encodeApprovedText(content),
     'drawn': drawn.toJson(),
     'streamPosition': ?streamPosition?.toJson(),
   });
+}
+
+/// How a granted post leaves: as web requests ([PostSentAsWebRequests]), or
+/// as bodies its driver hands to a pinned conversation
+/// ([PostBodiesToConversation]).
+sealed class PostSending {
+  const PostSending();
+}
+
+/// The post as [requests], sent in order, each response read by
+/// [readingRule].
+final class PostSentAsWebRequests extends PostSending {
+  PostSentAsWebRequests._(
+    this._to,
+    Iterable<GrantedRequest> requests,
+    this.readingRule,
+  ) : requests = List.unmodifiable(requests);
+
+  final PostEndpoint _to;
+
+  /// What is sent, in order: the only requests a driver may send.
+  final List<GrantedRequest> requests;
+
+  /// How each response is read: the shape's rule.
+  final CreationReadingRule readingRule;
 
   /// What [sent], the outcome of each of [requests] in order, posted:
   /// [readingRule]'s reading, each id it read a message as. Fewer outcomes
@@ -220,9 +261,22 @@ final class GrantToPost {
   /// The message [id] names, or null when it isn't a message id.
   PostedMessage? _posted(CreatedId id) =>
       switch (ServerAssignedMessageId.parse(id.value)) {
-        final id? => PostedMessage.answering(to, id),
+        final id? => PostedMessage.answering(_to, id),
         null => null,
       };
+}
+
+/// The post as [bodies], in order, which its driver hands to the
+/// conversation [conversation] names; no web request is made.
+final class PostBodiesToConversation extends PostSending {
+  PostBodiesToConversation._(this.conversation, Iterable<JsonObject> bodies)
+    : bodies = List.unmodifiable(bodies);
+
+  /// The conversation, as the endpoint pins it.
+  final String conversation;
+
+  /// The bodies the grant checked, each a JSON object.
+  final List<JsonObject> bodies;
 }
 
 /// [json] read back as [StreamPosition.toJson] wrote it.
@@ -240,24 +294,44 @@ StreamPosition _decodeStreamPosition(JsonValue json) =>
           refused(json.path, WantedValue.streamPosition),
     );
 
-/// The strings a text slot of [shape] is cut from for [content], each read
-/// with `\r\n` and `\r` as `\n`: the text and the footer as two, so no run
-/// straddles them; or, when [shape] has a [PostShape.footerJoin], the text,
-/// the join and the footer as one; or the text alone when there is no
-/// footer. [GrantToPost.of] checks every slot against these, so a drawing
-/// program that cuts from them cuts what the check accepts.
-List<String> textSlotSources(PostShape shape, PostContent content) => switch ((
-  content.footer,
-  shape.footerJoin,
-)) {
-  (final footer?, final join?) => [
-    withLineFeeds(content.text.value) + join.text + withLineFeeds(footer.value),
+/// The strings a text slot of [shape] whose source is [source] is cut from,
+/// for [content], each read with `\r\n` and `\r` as `\n`; null when
+/// [content] has no such text, as a card has no post text.
+///
+/// For a post's [TextSource.post]: the text and the footer as two, so no
+/// run straddles them; or, when [shape] has a [PostShape.footerJoin], the
+/// text, the join and the footer as one; or the text alone when there is
+/// no footer. For a card's: the one text the source names.
+/// [GrantToPost.of] checks every slot against these, so a drawing program
+/// that cuts from them cuts what the check accepts.
+List<String>? textSlotSources(
+  PostShape shape,
+  ApprovedText content,
+  TextSource source,
+) => switch ((source, content)) {
+  (TextSource.post, PostContent(:final text, :final footer)) => switch ((
+    footer,
+    shape.footerJoin,
+  )) {
+    (final footer?, final join?) => [
+      withLineFeeds(text.value) + join.text + withLineFeeds(footer.value),
+    ],
+    (final footer?, null) => [
+      withLineFeeds(text.value),
+      withLineFeeds(footer.value),
+    ],
+    (null, _) => [withLineFeeds(text.value)],
+  },
+  (TextSource.why, ApprovalCardContent(:final why)) => [
+    withLineFeeds(why.value),
   ],
-  (final footer?, null) => [
-    withLineFeeds(content.text.value),
-    withLineFeeds(footer.value),
+  (TextSource.whatItDoes, ApprovalCardContent(:final whatItDoes)) => [
+    withLineFeeds(whatItDoes.value),
   ],
-  (null, _) => [withLineFeeds(content.text.value)],
+  (TextSource.change, ApprovalCardContent(:final change)) => [
+    withLineFeeds(change.value),
+  ],
+  _ => null,
 };
 
 /// Whether a drawn body fits a shape, for one grant.
@@ -267,19 +341,20 @@ final class _BodyCheck {
     this._to,
     this._trajectory,
     this._position,
-    PostContent content,
-  ) : _sources = textSlotSources(_shape, content);
+    this._content,
+  );
 
   final PostShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
   final StreamPosition? _position;
 
-  /// What each text slot must be a run of: see [textSlotSources].
-  final List<String> _sources;
+  /// What every text slot is cut from: see [textSlotSources].
+  final ApprovedText _content;
 
-  /// Each source escaped by each table, made when a slot first needs it.
-  final _escaped = <EscapeTableName, List<EscapedText>>{};
+  /// The strings each source gives, escaped by each table, made when a slot
+  /// first needs them.
+  final _escaped = <(EscapeTableName, TextSource), List<EscapedText>>{};
 
   /// Each node already asked about a place in the body being checked, and
   /// the answer, so every pair is worked out once: a list item tried against
@@ -347,9 +422,13 @@ final class _BodyCheck {
     if (slot.length > node.maxLength || (node.nonEmpty && slot.isEmpty)) {
       return false;
     }
-    final escaped = _escaped.putIfAbsent(node.escape, () {
+    final escaped = _escaped.putIfAbsent((node.escape, node.source), () {
       final table = _shape.escapeTables[node.escape]!; // resolved by of
-      return [for (final source in _sources) table.escape(source)];
+      return [
+        for (final source
+            in textSlotSources(_shape, _content, node.source) ?? <String>[])
+          table.escape(source),
+      ];
     });
     return escaped.any((source) => source.holdsRun(slot));
   }

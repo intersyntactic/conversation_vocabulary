@@ -21,7 +21,30 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   from, the same ones `GrantToPost.of` checks against, so a drawing
   program never keeps its own copy of the rule (whatsapp_business_connector
   asked).
-- **`PostShape.textSlots`** (never published as 0.16.1): see below.
+- **A shape names its driver** (Nick, 27 Dec 17:11): `PostShape.driver`, a
+  `DriverName` from is_logbook_vocabulary, signed off with the shape, so
+  the flight director addresses each grant to the driver the shape names.
+- **Two ways a shape's bodies leave**, `PostShape.delivery`, sealed:
+  `PostAsWebRequests` (the address and response rule, as before, now on
+  the wire under `webRequests`) or `BodiesToPinnedConversation` (wire
+  `toConversation: {pinned: <pin>}`): the driver hands each checked body to
+  the conversation that pin names, with no web request, as xflow's driver
+  does. `GrantToPost.sending` is sealed to match: `PostSentAsWebRequests`
+  (`requests`, `readingRule`, `outcomeOf`, which leave `GrantToPost`) or
+  `PostBodiesToConversation` (`conversation`, `bodies`).
+- **Text slots name their source** (Nick, 27 Dec 17:11), for approval
+  cards: every `TextNode` has a `source`, a `TextSource` (`post`, `why`,
+  `whatItDoes`, `change`; wire `"source"`), and a shape uses `post` or the
+  card's three, never both. `GrantToPost.of` takes `ApprovedText`, sealed:
+  `PostContent`, or `ApprovalCardContent {why, whatItDoes, change}`. A slot
+  must be a run of the text its source names, so the agent's `why` can't
+  fill the slot meant for the flight director's `whatItDoes`.
+  `textSlotSources(shape, content, source)` takes the source and is null
+  when the content has no such text. `drawFromShape` draws no card.
+- Every shape's JSON changes: `driver` is required, `address` and
+  `response` move under `webRequests`, and each text node needs `source`.
+- **`PostShape.textSlots`** (never published as 0.16.1): see below. Each
+  slot now also carries its `source`.
 
 ### From the unpublished 0.16.1
 
