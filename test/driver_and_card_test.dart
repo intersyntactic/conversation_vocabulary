@@ -294,6 +294,16 @@ void main() {
       );
     });
 
+    test('is one message, so a tick names all of it', () {
+      expect(cardShape.maxRequestsPerPost, 1);
+      expect(
+        () => PostShape.fromJson(
+          JsonValue.parse({...cardShapeJson(), 'maxRequestsPerPost': 2}),
+        ),
+        throwsA(isA<JsonFieldException>()),
+      );
+    });
+
     test('goes only under a card shape, never one that shows no text', () {
       final buttonsOnly = PostShape.fromJson(
         JsonValue.parse({
@@ -462,7 +472,8 @@ void main() {
             'the value is not a post shape that pins something, whose every '
             'name resolves, with no loop of bare template names, a '
             'maxRequestsPerPost of 1 or more, and slots of a post\'s text or '
-            'a card\'s, a card showing whatItDoes and change in every body',
+            'a card\'s, a card being one body that always shows whatItDoes and '
+            'change',
           ),
         );
         expect(

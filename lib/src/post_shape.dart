@@ -358,7 +358,8 @@ final class PostShape {
   /// 1, a string JSON can't carry, text slots cut from both a post's text
   /// and a card's, a card some body of which could leave out a non-empty
   /// `whatItDoes` or `change` slot, since a person must see what they
-  /// approve, or nothing pinned, since a shape that pins nothing would send
+  /// approve, a card whose [maxRequestsPerPost] isn't 1, since a tick names
+  /// one message, or nothing pinned, since a shape that pins nothing would send
   /// every conversation's posts to one place.
   static PostShape? of({
     required PlatformName platform,
@@ -394,6 +395,8 @@ final class PostShape {
     };
     if (sources.contains(TextSource.post) && sources.length > 1) return null;
     if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
+      // A tick names one message, so a card is one message.
+      if (maxRequestsPerPost != 1) return null;
       final shown = _sourcesEveryBodyShows(TemplateNode(body), templates);
       if (!shown.contains(TextSource.whatItDoes) ||
           !shown.contains(TextSource.change)) {

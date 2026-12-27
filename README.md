@@ -168,7 +168,8 @@ post and no new bytes.
   to cut from); or the WHOLE of the one card text the slot names, so the
   agent's `why` never fills the flight director's `whatItDoes` and no
   card shows part of a text. A card shape must show a non-empty
-  `whatItDoes` and `change` in every body it allows. A run starts and ends on
+  `whatItDoes` and `change` in every body it allows, and allow exactly
+  one body, since a tick names one message. A run starts and ends on
   a character, so a slot can't be part of one character's escape. Its
   `driver` is the shape's, and its `sending`, sealed, is
   `PostSentAsWebRequests` (`requests` that POST the canonical bytes of

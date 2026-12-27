@@ -46,8 +46,9 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   opposite of it; and a card shape is refused unless every body it allows
   shows a non-empty `whatItDoes` and `change` (through objects and
   templates, and through a list only when it needs an item and every item
-  template shows them). A card's content is granted only under a card
-  shape.
+  template shows them). A card is one message, since a tick names one: a
+  card shape's `maxRequestsPerPost` is exactly 1. A card's content is
+  granted only under a card shape.
   `textSlotSources(shape, content, source)` takes the source and is null
   when the content has no such text. `drawFromShape` draws no card.
 - Every shape's JSON changes: `driver` is required, `address` and
