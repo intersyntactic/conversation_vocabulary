@@ -13,6 +13,7 @@ import 'post_content.dart';
 import 'post_endpoint.dart';
 import 'post_shape.dart';
 import 'posted_message.dart';
+import 'server_assigned_message_id.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 import 'stream_position.dart';
