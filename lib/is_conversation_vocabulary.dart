@@ -44,6 +44,7 @@ export 'src/received_text.dart' show ReceivedText;
 export 'src/shape_names.dart';
 export 'src/source_message_id.dart';
 export 'src/stream_position.dart';
+export 'src/text_in_parts.dart';
 export 'src/user_said.dart';
 export 'src/verdict_on_shown_message.dart';
 export 'src/what_changed.dart';

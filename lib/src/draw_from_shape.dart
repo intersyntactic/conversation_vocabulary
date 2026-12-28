@@ -62,16 +62,17 @@ JsonObject? drawFromShape({
           drawn[key] = field.json;
         }
         return (json: drawn);
-      case ListInOrderNode(:final items):
+      case ListInOrderNode(:final places):
         if (level > jsonObjectNestingLimit) return null;
         final drawn = <Object?>[];
-        for (final name in items) {
-          final item = draw(TemplateNode(name), level + 1);
+        for (final place in places) {
+          if (place is TextInParts) return null;
+          final item = draw(TemplateNode(place.template), level + 1);
           if (item == null) return null;
           drawn.add(item.json);
         }
         return (json: drawn);
-      case ListNode() || CardSecretNode():
+      case ListNode() || CardSecretNode() || TextPartNode():
         return null;
       case PinnedNode(:final name):
         final pinned = to.pinned(name);
