@@ -100,7 +100,9 @@ final class LiveTextOutcome {
     ),
   );
 
-  /// The logbook entry that allowed the driver to show the live text.
+  /// The logbook entry that allowed the driver to show the live text, as the
+  /// driver says it. The logbook doesn't check it: the permission an outcome
+  /// settles is the one whose take it follows.
   final EntryId liveTextPermission;
 
   /// How showing it ended. `StoppedPartway.done` is null when the driver
