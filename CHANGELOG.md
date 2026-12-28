@@ -60,8 +60,7 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   didn't. Letters, marks, digits, punctuation, symbols, a space and a line
   feed show as they are; everything else is marked. Look-alike letters
   aren't. Hebrew and Arabic words, which swap places on a screen, are kept
-  in stored order in `whatItDoes` and `change` by a U+200E after each run
-  of them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
+  in stored order in `whatItDoes` and `change` by U+200E marks around them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
 - **A card's buttons carry secrets** (Nick, 27 Dec, through the
   coordinator), so a stolen platform token alone can't forge a press.
   `GrantToPost.of(cardSecrets:)` takes `ApprovalCardSecrets`, two different

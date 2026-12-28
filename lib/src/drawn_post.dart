@@ -199,7 +199,7 @@ final class DrawnPost extends AnswerToDrawingRequest {
   int get hashCode =>
       Object.hash(trajectory, drawingRequest, Object.hashAll(bodies));
 
-  /// The trajectory, the grant and how many bodies, never a body's text.
+  /// The trajectory, the request and how many bodies, never a body's text.
   @override
   String toString() =>
       'DrawnPost(${trajectory.hex}, ${drawingRequest.hex}, ${bodies.length} bodies)';

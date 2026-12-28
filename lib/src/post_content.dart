@@ -48,13 +48,13 @@ final class PostContent extends ApprovedText {
 ///   hidden characters shown. An approval binds to the action itself, never
 ///   to this text.
 ///
-/// [whatItDoes] and [change] are drawn in the order they are stored, with a
-/// U+200E after each run of right-to-left characters, so no two words swap
-/// places. That needs each of their lines to start with a letter written
-/// left to right, such as a field's label; a symbol has no direction of its
-/// own. An Arabic or Hebrew sentence in them then has its words in stored
-/// order from left to right, not in its reading order. [why] keeps its
-/// natural order: nobody approves it, and it is there to be read.
+/// [whatItDoes] and [change] are drawn in the order they are stored, held
+/// there by U+200E marks around right-to-left characters, so no two words
+/// swap places (`inStoredOrder`). An Arabic or Hebrew sentence in them then
+/// has its words in stored order from left to right, not in its reading
+/// order. [why] keeps its natural order: nobody approves it, and it is there
+/// to be read. A card shape keeps it in an element of its own, since an app
+/// may take an element's direction from its first letter.
 ///
 /// Every text has each character that draws as nothing, or changes how the
 /// text around it reads, shown as a mark such as `⟨U+202E⟩`, so nobody

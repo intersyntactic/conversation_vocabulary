@@ -196,9 +196,9 @@ post and no new bytes.
   made only by `showing`, which shows each hidden character as a mark such
   as `⟨U+202E⟩`, so nobody approves text they can't see; look-alike letters
   are not marked. Hebrew and Arabic words swap places on a screen, so
-  `whatItDoes` and `change` hold a U+200E after each run of them and are
-  drawn as they are stored, as long as each line starts with a letter
-  written left to right.
+  `whatItDoes` and `change` hold U+200E marks around them and are drawn as
+  they are stored. A signer checks that `why` sits in an element of its own:
+  an app may take an element's direction from its first letter.
 - `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
   carries, a different `ApprovalCardSecret` for approve and refuse, so a
   stolen platform token alone can't forge a press and a refusal seen going

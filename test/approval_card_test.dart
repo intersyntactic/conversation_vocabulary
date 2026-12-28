@@ -214,42 +214,74 @@ void main() {
     test('are kept in stored order by a mark after each run', () {
       for (final (text, ordered, why) in [
         ('cp a/b', 'cp a/b', 'none to keep'),
-        ('cp $alef/$gimel x', 'cp $alef$mark/$gimel$mark x', 'a path'),
-        ('a $alef\u2192$gimel', 'a $alef$mark\u2192$gimel$mark', 'an arrow'),
+        ('cp $alef/$gimel x', '${mark}cp $alef$mark/$gimel$mark x', 'a path'),
+        (
+          'a $alef\u2192$gimel',
+          '${mark}a $alef$mark\u2192$gimel$mark',
+          'an arrow',
+        ),
         (
           'a $seen\u{1F600}$kalb',
-          'a $seen$mark\u{1F600}$kalb$mark',
+          '${mark}a $seen$mark\u{1F600}$kalb$mark',
           'an emoji',
         ),
-        ('a ${alef}1', 'a $alef${mark}1', 'a digit after'),
-        ('a 1$alef', 'a 1$alef$mark', 'a digit before'),
-        ('a $alef\u00B2', 'a $alef$mark\u00B2', 'a number that is no digit'),
+        ('a ${alef}1', '${mark}a $alef${mark}1', 'a digit after'),
+        ('a 1$alef', '${mark}a 1$alef$mark', 'a digit before'),
+        (
+          'a $alef\u00B2',
+          '${mark}a $alef$mark\u00B2',
+          'a number that is no digit',
+        ),
         (
           'a $seen$digits $digits',
-          'a $seen$mark$digits$mark $digits$mark',
+          '${mark}a $seen$mark$digits$mark $digits$mark',
           'Arabic-Indic digits are a run of their own',
         ),
         (
           'a $seen\u06F1',
-          'a $seen$mark\u06F1',
-          'extended digits act as 0 to 9',
+          '${mark}a $seen$mark\u06F1$mark',
+          'an extended digit acts as 0 to 9, and is a sign of its block',
         ),
         (
           'a $seen\u061F$kalb',
-          'a $seen\u061F$kalb$mark',
+          '${mark}a $seen\u061F$kalb$mark',
           'punctuation that acts as a letter',
         ),
         (
           'a \u05D0\u05B8\u05D1 x',
-          'a \u05D0\u05B8\u05D1$mark x',
+          '${mark}a \u05D0\u05B8\u05D1$mark x',
           'a vowel point stays with its letter',
         ),
         (
           'a \u05D1\u05B8/$alef',
-          'a \u05D1\u05B8$mark/$alef$mark',
+          '${mark}a \u05D1\u05B8$mark/$alef$mark',
           'the mark comes after a vowel point',
         ),
-        ('a $alef\nb $gimel', 'a $alef$mark\nb $gimel$mark', 'two lines'),
+        (
+          '$alef/$gimel',
+          '$mark$alef$mark/$gimel$mark',
+          'a line that starts right to left',
+        ),
+        (
+          'x\n1 $alef/$gimel\ny',
+          'x\n${mark}1 $alef$mark/$gimel$mark\ny',
+          "only the lines that need it, an agent's own among them",
+        ),
+        (
+          'pay \uFBD1 1\u21922',
+          '${mark}pay \uFBD1$mark 1\u21922',
+          'a sign an older app takes for a letter',
+        ),
+        (
+          'a \u06F1\u06F2',
+          '${mark}a \u06F1$mark\u06F2$mark',
+          'each sign by itself',
+        ),
+        (
+          'a $alef\nb $gimel',
+          '${mark}a $alef$mark\n${mark}b $gimel$mark',
+          'two lines',
+        ),
       ]) {
         expect(inStoredOrder(text), ordered, reason: why);
         expect(isInStoredOrder(ordered), isTrue, reason: why);
@@ -287,8 +319,8 @@ void main() {
         change: 'Path $alef/$gimel',
       );
       expect(texts.why.value, '$alef/$gimel');
-      expect(texts.whatItDoes.value, 'Moves $alef$mark/$gimel$mark');
-      expect(texts.change.value, 'Path $alef$mark/$gimel$mark');
+      expect(texts.whatItDoes.value, '${mark}Moves $alef$mark/$gimel$mark');
+      expect(texts.change.value, '${mark}Path $alef$mark/$gimel$mark');
       final json = _grant(texts)!.toJson();
       expect(
         GrantToPost.fromJson(readUnder(ConsumerField.granted, json)).toJson(),
@@ -296,9 +328,10 @@ void main() {
       );
       for (final (bad, why) in [
         ('Path $alef/$gimel', 'no marks'),
-        ('Path $alef$mark/$gimel$mark$mark', 'one too many'),
+        ('Path $alef$mark/$gimel$mark', 'none at the start of the line'),
+        ('${mark}Path $alef$mark/$gimel$mark$mark', 'one too many'),
         ('Pa${mark}th', 'one where none belongs'),
-        ('Path $alef$mark\uFE0F', 'a hidden character beside one'),
+        ('${mark}Path $alef$mark\uFE0F', 'a hidden character beside one'),
       ]) {
         expect(
           () => GrantToPost.fromJson(
@@ -323,7 +356,7 @@ void main() {
     test("a mark in the agent's own text is shown, never taken for one", () {
       expect(
         card(change: 'Path $alef$mark/$gimel').change.value,
-        'Path $alef$mark⟨U+200E⟩/$gimel$mark',
+        '${mark}Path $alef$mark⟨U+200E⟩/$gimel$mark',
       );
     });
   });
