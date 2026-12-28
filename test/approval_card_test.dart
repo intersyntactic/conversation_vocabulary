@@ -310,7 +310,11 @@ void main() {
               }),
             ),
           ),
-          throwsA(isA<JsonFieldException>()),
+          refusedAs(
+            '`granted.content.change` is not a card text with every hidden '
+            'character shown as a mark and its right-to-left words kept in '
+            'order',
+          ),
           reason: why,
         );
       }
