@@ -73,8 +73,8 @@ checked_json writes every object.
 
 ## A post
 
-A post goes out in three steps. The flight director approves a post's
-`PostContent`. The platform's connector, a program of its own, draws the
+A post goes out in three steps. The flight director asks for a post's
+`ApprovedText` to be drawn, which decides nothing. The platform's connector, a program of its own, draws the
 JSON body of each request and proposes them as a `DrawnPost`. The flight
 director grants them as a `GrantToPost` only when every body fits the
 platform's signed-off `PostShape` and every text slot is exactly an escaped
@@ -139,16 +139,16 @@ post and no new bytes.
   from a drawing. `GrantToPost.of` grants under a shape only to an endpoint
   of the shape's platform whose pins the shape admits (`admitsPins`):
   exactly its `pinNames`, a pinned base within its prefixes.
-- `DrawnPost`: the bodies a connector drew for the post granted at `post`
-  (an `EntryId`), in `trajectory`, as `JsonObject`s, never none. It holds
+- `DrawnPost`: the bodies a connector drew for `drawingRequest` (the
+  `EntryId` of the flight director's request), in `trajectory`, as `JsonObject`s, never none. It holds
   no address, method, account or pin. The flight director checks only the
-  first drawing for a grant, and refuses one whose trajectory isn't the
-  grant's.
-- `AnswerToPostGrant`, sealed, what a connector answers to a granted
-  post: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
+  first drawing for a request, and refuses one whose trajectory isn't the
+  request's.
+- `AnswerToDrawingRequest`, sealed, what a connector answers to a request
+  to draw a post, which itself grants nothing: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
   closed set (`tooLong`, `unknownShape`), which the flight director turns
   into a deny
-  carrying that reason. The first answer to a grant wins, either kind.
+  carrying that reason. The first answer to a request wins, either kind.
 - `drawFromShape(shape:, to:, trajectory:, text:, streamPosition:)`: the
   one body a shape with no list makes of a text, from the shape's data
   alone, or null when it needs a drawing program of its own. What it draws
@@ -195,12 +195,10 @@ post and no new bytes.
   granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`. A card is
   made only by `showing`, which shows each hidden character as a mark such
   as `⟨U+202E⟩`, so nobody approves text they can't see; look-alike letters
-  are not marked. Hebrew and Arabic words can swap places on the screen. A
-  card shape's escape table has to prevent it, and its connector tests that
-  with Unicode's bidirectional algorithm; a symbol the table doesn't list,
-  such as an emoji, still swaps the words beside it, a known limit. Each
-  line of `whatItDoes` and `change` starts with a letter written left to
-  right.
+  are not marked. Hebrew and Arabic words swap places on a screen, so
+  `whatItDoes` and `change` hold a U+200E after each run of them and are
+  drawn as they are stored, as long as each line starts with a letter
+  written left to right.
 - `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
   carries, a different `ApprovalCardSecret` for approve and refuse, so a
   stolen platform token alone can't forge a press and a refusal seen going
@@ -255,7 +253,7 @@ field naming its kind:
     {"body":"message","driver":"web-driver","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"platform":"slack","templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true,"source":"post"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
     {"body":"posted","driver":"xflow-driver","escapeTables":{"none":{}},"maxRequestsPerPost":1,"platform":"xflow","templates":{"posted":{"object":{"kind":{"literal":"posted"},"text":{"text":{"escape":"none","maxLength":100000,"nonEmpty":true,"source":"post"}}}}},"toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
-    {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"post":"<entry id>","trajectory":"<trajectory id>"}
+    {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"drawingRequest":"<entry id>","trajectory":"<trajectory id>"}
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed

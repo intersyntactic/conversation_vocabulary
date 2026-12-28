@@ -43,6 +43,12 @@ enum WantedValue {
   shownText(
     WantedPhrase('a card text with every hidden character shown as a mark'),
   ),
+  shownTextInOrder(
+    WantedPhrase(
+      'a card text with every hidden character shown as a mark and its '
+      'right-to-left words kept in order',
+    ),
+  ),
   listInOrderNode(WantedPhrase('a list of one or more template names')),
   textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
   postShape(

@@ -8,6 +8,7 @@ import 'package:checked_json/checked_json.dart'
 import 'post_text.dart';
 import 'refused.dart';
 import 'shown_text.dart';
+import 'stored_order.dart';
 
 /// The approved texts a post's text slots are cut from: a [PostContent],
 /// or an [ApprovalCardContent]. Which slot may be cut from which text is
@@ -47,10 +48,13 @@ final class PostContent extends ApprovedText {
 ///   hidden characters shown. An approval binds to the action itself, never
 ///   to this text.
 ///
-/// Each line of [whatItDoes] and [change] starts with a letter written left
-/// to right, such as a field's label; a symbol has no direction of its own: a shape's escape table keeps
-/// right-to-left words in order only after a character it lists, so it can't
-/// for the first ones on a line (see `showHiddenCharacters`).
+/// [whatItDoes] and [change] are drawn in the order they are stored, with a
+/// U+200E after each run of right-to-left characters, so no two words swap
+/// places. That needs each of their lines to start with a letter written
+/// left to right, such as a field's label; a symbol has no direction of its
+/// own. An Arabic or Hebrew sentence in them then has its words in stored
+/// order from left to right, not in its reading order. [why] keeps its
+/// natural order: nobody approves it, and it is there to be read.
 ///
 /// Every text has each character that draws as nothing, or changes how the
 /// text around it reads, shown as a mark such as `⟨U+202E⟩`, so nobody
@@ -67,7 +71,14 @@ final class ApprovalCardContent extends ApprovedText {
     required PostText why,
     required PostText whatItDoes,
     required PostText change,
-  }) => ApprovalCardContent._(_shown(why), _shown(whatItDoes), _shown(change));
+  }) => ApprovalCardContent._(
+    _shown(why),
+    _shownInOrder(whatItDoes),
+    _shownInOrder(change),
+  );
+
+  static PostText _shownInOrder(PostText text) =>
+      PostText.parse(inStoredOrder(_shown(text).value))!; // as _shown's
 
   static PostText _shown(PostText text) =>
       // Not blank, since text wasn't and a mark isn't, and interchange text.
@@ -129,8 +140,8 @@ ApprovedText decodeApprovedText(JsonValue json) => json.asObject().strictly(
   (r) => r.has('why')
       ? ApprovalCardContent._(
           _decodeShown(r.value('why')),
-          _decodeShown(r.value('whatItDoes')),
-          _decodeShown(r.value('change')),
+          _decodeShownInOrder(r.value('whatItDoes')),
+          _decodeShownInOrder(r.value('change')),
         )
       : _readPostContent(r),
 );
@@ -142,4 +153,13 @@ PostText _decodeShown(JsonValue json) {
   return showsEveryCharacter(text.value)
       ? text
       : refused(json.path, WantedValue.shownText);
+}
+
+/// As [_decodeShown], and refused unless its words keep their stored order.
+PostText _decodeShownInOrder(JsonValue json) {
+  final text = decodePostText(json);
+  return isInStoredOrder(text.value) &&
+          showsEveryCharacter(withoutOrderMarks(text.value))
+      ? text
+      : refused(json.path, WantedValue.shownTextInOrder);
 }

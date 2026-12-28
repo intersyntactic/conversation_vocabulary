@@ -59,7 +59,9 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   text reads as a mark such as `⟨U+202E⟩`, and decoding refuses a text it
   didn't. Letters, marks, digits, punctuation, symbols, a space and a line
   feed show as they are; everything else is marked. Look-alike letters
-  aren't. A mark is longer than its character, so measure the card's texts.
+  aren't. Hebrew and Arabic words, which swap places on a screen, are kept
+  in stored order in `whatItDoes` and `change` by a U+200E after each run
+  of them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
 - **A card's buttons carry secrets** (Nick, 27 Dec, through the
   coordinator), so a stolen platform token alone can't forge a press.
   `GrantToPost.of(cardSecrets:)` takes `ApprovalCardSecrets`, two different
@@ -77,6 +79,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
   it: a `ListNode` lets items repeat or go missing, so it can't promise
   that a text is shown (teams_connector asked). `drawFromShape` draws it.
+- **`AnswerToPostGrant` is now `AnswerToDrawingRequest`**, and its `post`,
+  and `DrawnPost`'s and `RefusedToDraw`'s, is `drawingRequest` (wire too):
+  the flight director asks for a drawing before it decides, so nothing has
+  been granted when a connector answers.
 - Every shape's JSON changes: `driver` is required, `address` and
   `response` move under `webRequests`, and each text node needs `source`.
 - **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the

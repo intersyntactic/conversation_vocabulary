@@ -8,6 +8,7 @@ import 'package:is_content_id/is_content_id.dart' as content_id;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_conversation_vocabulary/post_endpoint.dart' as narrow;
 import 'package:is_conversation_vocabulary/src/shown_text.dart';
+import 'package:is_conversation_vocabulary/src/stored_order.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show BuiltFile, TextRequestBody;
 import 'package:test/test.dart';
@@ -182,7 +183,8 @@ void main() {
           ),
           refusedAs(
             '`granted.content.change` is not a card text with every hidden '
-            'character shown as a mark',
+            'character shown as a mark and its right-to-left words kept in '
+            'order',
           ),
           reason: why,
         );
@@ -197,6 +199,127 @@ void main() {
         GrantToPost.fromJson(readUnder(ConsumerField.granted, granted.toJson()))
             .toJson(),
         granted.toJson(),
+      );
+    });
+  });
+
+  group('right-to-left words', () {
+    const mark = '\u200E';
+    // Two Hebrew words, two Arabic ones, and Arabic-Indic digits, spelled
+    // out so this file reads the same whatever draws it.
+    const alef = '\u05D0\u05D1', gimel = '\u05D2\u05D3';
+    const seen = '\u0633\u0645', kalb = '\u0643\u0644';
+    const digits = '\u0661\u0662';
+
+    test('are kept in stored order by a mark after each run', () {
+      for (final (text, ordered, why) in [
+        ('cp a/b', 'cp a/b', 'none to keep'),
+        ('cp $alef/$gimel x', 'cp $alef$mark/$gimel$mark x', 'a path'),
+        ('a $alef\u2192$gimel', 'a $alef$mark\u2192$gimel$mark', 'an arrow'),
+        (
+          'a $seen\u{1F600}$kalb',
+          'a $seen$mark\u{1F600}$kalb$mark',
+          'an emoji',
+        ),
+        ('a ${alef}1', 'a $alef${mark}1', 'a digit after'),
+        ('a 1$alef', 'a 1$alef$mark', 'a digit before'),
+        ('a $alef\u00B2', 'a $alef$mark\u00B2', 'a number that is no digit'),
+        (
+          'a $seen$digits $digits',
+          'a $seen$mark$digits$mark $digits$mark',
+          'Arabic-Indic digits are a run of their own',
+        ),
+        (
+          'a $seen\u06F1',
+          'a $seen$mark\u06F1',
+          'extended digits act as 0 to 9',
+        ),
+        (
+          'a $seen\u061F$kalb',
+          'a $seen\u061F$kalb$mark',
+          'punctuation that acts as a letter',
+        ),
+        (
+          'a \u05D0\u05B8\u05D1 x',
+          'a \u05D0\u05B8\u05D1$mark x',
+          'a vowel point stays with its letter',
+        ),
+        (
+          'a \u05D1\u05B8/$alef',
+          'a \u05D1\u05B8$mark/$alef$mark',
+          'the mark comes after a vowel point',
+        ),
+        ('a $alef\nb $gimel', 'a $alef$mark\nb $gimel$mark', 'two lines'),
+      ]) {
+        expect(inStoredOrder(text), ordered, reason: why);
+        expect(isInStoredOrder(ordered), isTrue, reason: why);
+        expect(withoutOrderMarks(ordered), text, reason: why);
+        if (text != ordered) {
+          expect(isInStoredOrder(text), isFalse, reason: why);
+        }
+      }
+    });
+
+    test('every letter of a right-to-left script is one', () {
+      final letters = RegExp(
+        r'[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}'
+        r'\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}'
+        r'\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Mende_Kikakui}'
+        r'\p{Script=Hanifi_Rohingya}]',
+        unicode: true,
+      );
+      final letter = RegExp(r'\p{L}', unicode: true);
+      final missed = [
+        for (var rune = 0x0590; rune <= 0x1EFFF; rune++)
+          if ((rune < 0xD800 || rune > 0xDFFF) &&
+              letters.hasMatch(_char(rune)) &&
+              letter.hasMatch(_char(rune)) &&
+              inStoredOrder(_char(rune)) == _char(rune))
+            rune.toRadixString(16),
+      ];
+      expect(missed, isEmpty);
+    });
+
+    test('in the account and the change of a card, but not in its why', () {
+      final texts = card(
+        why: '$alef/$gimel',
+        whatItDoes: 'Moves $alef/$gimel',
+        change: 'Path $alef/$gimel',
+      );
+      expect(texts.why.value, '$alef/$gimel');
+      expect(texts.whatItDoes.value, 'Moves $alef$mark/$gimel$mark');
+      expect(texts.change.value, 'Path $alef$mark/$gimel$mark');
+      final json = _grant(texts)!.toJson();
+      expect(
+        GrantToPost.fromJson(readUnder(ConsumerField.granted, json)).toJson(),
+        json,
+      );
+      for (final (bad, why) in [
+        ('Path $alef/$gimel', 'no marks'),
+        ('Path $alef$mark/$gimel$mark$mark', 'one too many'),
+        ('Pa${mark}th', 'one where none belongs'),
+        ('Path $alef$mark\uFE0F', 'a hidden character beside one'),
+      ]) {
+        expect(
+          () => GrantToPost.fromJson(
+            readUnder(
+              ConsumerField.granted,
+              JsonObject.of({
+                ...json,
+                'content': {'why': 'w', 'whatItDoes': 'd', 'change': bad},
+              }),
+            ),
+          ),
+          throwsA(isA<JsonFieldException>()),
+          reason: why,
+        );
+      }
+    });
+
+    test("a mark in the agent's own text is shown, never taken for one", () {
+      expect(
+        card(change: 'Path $alef$mark/$gimel').change.value,
+        'Path $alef$mark⟨U+200E⟩/$gimel$mark',
       );
     });
   });

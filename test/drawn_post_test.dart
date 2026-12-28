@@ -17,14 +17,18 @@ void main() {
 
   test('no bodies is no drawing', () {
     expect(
-      DrawnPost.of(trajectory: trajectory, post: grantEntry, bodies: []),
+      DrawnPost.of(
+        trajectory: trajectory,
+        drawingRequest: drawingRequest,
+        bodies: [],
+      ),
       isNull,
     );
     expect(
       () => DrawnPost.fromJson(
         readUnder(ConsumerField.granted, {
           'trajectory': trajectory.hex,
-          'post': grantEntry.hex,
+          'drawingRequest': drawingRequest.hex,
           'bodies': <Object?>[],
         }),
       ),
@@ -45,24 +49,24 @@ void main() {
   test('prints how many bodies, never their text', () {
     expect(
       '${drawn([slackBody('secret')])}',
-      'DrawnPost(${trajectory.hex}, ${grantEntry.hex}, 1 bodies)',
+      'DrawnPost(${trajectory.hex}, ${drawingRequest.hex}, 1 bodies)',
     );
   });
 
   group('an answer to a post grant', () {
     final refusal = RefusedToDraw(
       trajectory: trajectory,
-      post: grantEntry,
+      drawingRequest: drawingRequest,
       why: WhyNotDrawn.tooLong,
     );
 
     test('is a drawing or a refusal, each read back as it was written', () {
-      for (final AnswerToPostGrant answer in [
+      for (final AnswerToDrawingRequest answer in [
         drawn([slackBody('a')]),
         refusal,
       ]) {
         expect(
-          AnswerToPostGrant.fromJson(
+          AnswerToDrawingRequest.fromJson(
             readUnder(ConsumerField.granted, answer.toJson()),
           ),
           answer,
@@ -71,14 +75,14 @@ void main() {
       expect(WhyNotDrawn.parse('unknown-shape'), WhyNotDrawn.unknownShape);
       expect(refusal.toJson().toJson(), {
         'trajectory': trajectory.hex,
-        'post': grantEntry.hex,
+        'drawingRequest': drawingRequest.hex,
         'refused': 'too-long',
       });
     });
 
     test('a reason outside the closed set is refused', () {
       expect(
-        () => AnswerToPostGrant.fromJson(
+        () => AnswerToDrawingRequest.fromJson(
           readUnder(ConsumerField.granted, {
             ...refusal.toJson(),
             'refused': 'the agent should try again with this text',
@@ -90,7 +94,7 @@ void main() {
 
     test('an answer that is both a drawing and a refusal is refused', () {
       expect(
-        () => AnswerToPostGrant.fromJson(
+        () => AnswerToDrawingRequest.fromJson(
           readUnder(ConsumerField.granted, {
             ...refusal.toJson(),
             'bodies': [slackBody('a')],

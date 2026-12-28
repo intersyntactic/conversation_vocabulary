@@ -10,7 +10,7 @@ import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 final hart = Account.parse('hart-bot')!;
 final trajectory = TrajectoryId.parse('a' * 64)!;
 final otherTrajectory = TrajectoryId.parse('c' * 64)!;
-final grantEntry = EntryId.parse('b' * 64)!;
+final drawingRequest = EntryId.parse('b' * 64)!;
 
 JsonPath pathOf(List<Object> steps) => JsonPath([
   for (final step in steps)
@@ -265,7 +265,7 @@ JsonObject teamsBody(
 
 DrawnPost drawn(List<JsonObject> bodies, {TrajectoryId? by}) => DrawnPost.of(
   trajectory: by ?? trajectory,
-  post: grantEntry,
+  drawingRequest: drawingRequest,
   bodies: bodies,
 )!;
 
