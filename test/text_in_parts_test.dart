@@ -134,6 +134,48 @@ void main() {
       ]);
     });
 
+    test('never between a character and what belongs to it', () {
+      final fill = 'a' * 23;
+      for (final (whole, why) in [
+        ('e\u0301', 'an accent'),
+        ('\u05D1\u05B8\u200E', 'a vowel point and a direction mark'),
+        ('\u{1F44D}\u{1F3FD}', 'a skin tone'),
+        ('\u{1F1E6}\u{1F1FA}', 'a flag'),
+        ('b\n', 'its line end'),
+        ('b\n\n', 'the blank lines after it'),
+      ]) {
+        expect(
+          textInParts(
+            '$fill${whole}rest',
+            EscapeTable.none,
+            fill.length + whole.length - 1, // one short of the whole
+          )!.first,
+          fill,
+          reason: why,
+        );
+      }
+      expect(textInParts('$fill\u05D0\u200E', EscapeTable.none, 24), [
+        fill,
+        '⟨line continues⟩\u05D0\u200E',
+      ]);
+      expect(textInParts('${fill}a\n', EscapeTable.none, 24), [
+        fill,
+        '⟨line continues⟩a\n',
+      ]);
+    });
+
+    test('so that every part shows something', () {
+      expect(textInParts('\n${'x' * 30}', EscapeTable.none, 24), [
+        '\n${'x' * 23}',
+        '⟨line continues⟩${'x' * 7}',
+      ]);
+      expect(textInParts('${'a' * 23}\n  ', EscapeTable.none, 24), [
+        'a' * 22,
+        '⟨line continues⟩a\n  ',
+      ]);
+      expect(textInParts('a${'\n' * 200}b', EscapeTable.none, 50), isNull);
+    });
+
     test('into nothing when a part has no room for a character', () {
       expect(textInParts('a' * 40, EscapeTable.none, 16), isNull);
       expect(textInParts('a' * 40, EscapeTable.none, 17), hasLength(24));
@@ -160,12 +202,20 @@ void main() {
       final seen = <String, String>{};
       for (var run = 0; run < 20000; run++) {
         final text = [
-          for (var i = random.nextInt(60) + 1; i > 0; i--)
+          for (var i = random.nextInt(150) + 1; i > 0; i--)
             pieces[random.nextInt(pieces.length)],
         ].join();
-        final max = 24 + random.nextInt(20);
-        final parts = textInParts(text, _slack, max)!;
-        expect(parts.every((p) => p.isNotEmpty && p.length <= max), isTrue);
+        final max = 60 + random.nextInt(20);
+        // Null only for a text of nothing but blank lines and spaces.
+        final parts = textInParts(text, _slack, max);
+        if (parts == null) {
+          expect(text.replaceAll('\n', '').trim(), isEmpty);
+          continue;
+        }
+        expect(
+          parts.every((p) => p.trim().isNotEmpty && p.length <= max),
+          isTrue,
+        );
         final joined = [
           for (final (i, part) in parts.indexed)
             if (part.startsWith(lineContinues)) ...[
@@ -348,6 +398,33 @@ void main() {
     expect(cardTextsFitSlots(shape, card(why: '&' * 801)), isFalse);
     expect(cardTextsFitSlots(shape, card(whatItDoes: 'x' * 4001)), isFalse);
     expect(cardTextsFitSlots(slackShape, card()), isFalse);
+
+    PostShape also(Map<String, Object?> node) => _shape(
+      _json(
+        blocks: ['what', _partsOf('change'), 'approve', 'refuse', 'more'],
+        also: {
+          'more': node,
+          'short': text('slack', maxLength: 50, source: 'why'),
+        },
+      ),
+    );
+    final lines = card(change: 'line\n' * 20);
+    expect(cardTextsFitSlots(shape, lines), isTrue);
+    expect(
+      cardTextsFitSlots(
+        also(text('slack', maxLength: 50, source: 'change')),
+        lines,
+      ),
+      isFalse,
+      reason: 'a second slot every body has is too short',
+    );
+    Map<String, Object?> list(int min, List<String> of) => {
+      'list': {'of': of, 'min': min, 'max': 1},
+    };
+    final longWhy = card(why: 'x' * 51);
+    expect(cardTextsFitSlots(also(list(0, ['short'])), longWhy), isTrue);
+    expect(cardTextsFitSlots(also(list(1, ['short'])), longWhy), isFalse);
+    expect(cardTextsFitSlots(also(list(1, ['short', 'why'])), longWhy), isTrue);
   });
 
   test('a list of either text in parts holds the one that was drawn', () {

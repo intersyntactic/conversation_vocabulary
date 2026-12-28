@@ -410,34 +410,41 @@ List<String>? textSlotSources(
   _ => null,
 };
 
-/// Whether each text of [card] that [shape] has slots for fits at least one
-/// of them whole, escaped, in one slot or in parts. When false, no drawing
-/// can show the card, so the agent can be told before one is asked for.
-/// When true, a drawing may still be refused as too long: a platform may
-/// limit a whole message, which its connector measures and a shape doesn't
-/// say.
-bool cardTextsFitSlots(PostShape shape, ApprovalCardContent card) {
-  final fits = <TextSource, bool>{};
-  for (final slot in shape.textSlots) {
-    final texts = textSlotSources(shape, card, slot.source);
-    if (texts == null) return false; // a post's slot shows no card
-    fits[slot.source] =
-        (fits[slot.source] ?? false) ||
-        texts.every(
-          (text) => switch (slot.maxParts) {
-            null => slot.escape.escape(text).text.length <= slot.maxLength,
-            final most => switch (textInParts(
-              text,
-              slot.escape,
-              slot.maxLength,
-            )) {
-              final parts? => parts.length <= most,
-              null => false,
-            },
-          },
-        );
-  }
-  return fits.isNotEmpty && !fits.containsValue(false);
+/// Whether some body of [shape] has room for [card]'s texts, each whole in
+/// every slot that body has for it, in one slot or in parts. When false, no
+/// drawing can show the card, so the agent can be told before one is asked
+/// for. When true, a drawing may still be refused as too long: a platform
+/// may limit a whole message, which its connector measures and a shape
+/// doesn't say. A shape that may leave out `why` has room for any `why`.
+bool cardTextsFitSlots(PostShape shape, ApprovalCardContent card) =>
+    shape.someBodyFits(
+      text: (slot) => switch (textSlotSources(shape, card, slot.source)) {
+        final texts? => texts.every(
+          (text) =>
+              shape.escapeTables[slot.escape]!.escape(text).text.length <=
+              slot.maxLength, // PostShape.of resolves every table
+        ),
+        null => false, // a post's slot shows no card
+      },
+      parts: (place) => _partsFor(shape, card, place) != null,
+    );
+
+/// The parts of [content]'s text that [place], one of [shape]'s, holds; null
+/// when the text doesn't fit there.
+List<String>? _partsFor(
+  PostShape shape,
+  ApprovedText content,
+  TextInParts place,
+) {
+  final text = textSlotSources(shape, content, place.source);
+  if (text == null) return null;
+  final slot = shape.partSlot(place);
+  final parts = textInParts(
+    text.single, // a card's source is one text
+    shape.escapeTables[slot.escape]!, // PostShape.of resolves every table
+    slot.maxLength,
+  );
+  return parts == null || parts.length > place.max ? null : parts;
 }
 
 /// [body], which fits a card shape, with each mark a [CardSecretNode] left
@@ -594,7 +601,10 @@ final class _BodyCheck {
         case OneItem(:final template):
           items.add((template: template, part: null));
         case TextInParts(:final template):
-          final parts = _parts.putIfAbsent(place, () => _partsFor(place));
+          final parts = _parts.putIfAbsent(
+            place,
+            () => _partsFor(_shape, _content, place),
+          );
           if (parts == null) return null;
           items.addAll([
             for (final part in parts) (template: template, part: part),
@@ -602,18 +612,6 @@ final class _BodyCheck {
       }
     }
     return items;
-  }
-
-  List<String>? _partsFor(TextInParts place) {
-    final text = textSlotSources(_shape, _content, place.source);
-    if (text == null) return null;
-    final slot = _shape.partSlot(place);
-    final parts = textInParts(
-      text.single, // a card's source is one text
-      _shape.escapeTables[slot.escape]!, // resolved by of
-      slot.maxLength,
-    );
-    return parts == null || parts.length > place.max ? null : parts;
   }
 
   BodyNode _template(TemplateName name) =>

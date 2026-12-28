@@ -631,6 +631,52 @@ final class PostShape {
     templates,
   ).single; // of lets no other number through
 
+  /// Whether some body of this shape has only text slots that [text] says yes
+  /// to and texts in parts that [parts] says yes to: every slot of an object
+  /// or a list in order, and of any other list one template's, or none when
+  /// it may be empty.
+  bool someBodyFits({
+    required bool Function(TextNode slot) text,
+    required bool Function(TextInParts place) parts,
+  }) {
+    // Templates known to have such a body. One that only loops never joins.
+    final fitting = <TemplateName>{};
+    bool fits(BodyNode node) => switch (node) {
+      TextNode() => text(node),
+      ObjectNode(:final fields) => fields.values.every(fits),
+      ListNode(:final items, :final min) =>
+        min == 0 || items.any(fitting.contains),
+      ListInOrderNode(:final places) => places.every(
+        (place) => switch (place) {
+          OneItem(:final template) => fitting.contains(template),
+          TextInParts() => parts(place),
+        },
+      ),
+      TemplateNode(:final name) => fitting.contains(name),
+      LiteralNode() ||
+      PinnedNode() ||
+      TextPartNode() ||
+      TrajectoryNode() ||
+      StreamPositionNode() ||
+      CardSecretNode() => true,
+    };
+    // Used ones first, so without a loop one pass finds them all.
+    final waiting = _usedFirst({
+      for (final MapEntry(:key, :value) in templates.entries)
+        key: _templatesUsedBy(value).toSet(),
+    });
+    int before;
+    do {
+      before = waiting.length;
+      waiting.removeWhere((name) {
+        final joins = fits(templates[name]!); // one of this shape's
+        if (joins) fitting.add(name);
+        return joins;
+      });
+    } while (waiting.length < before);
+    return fitting.contains(body);
+  }
+
   /// Every name a conversation must pin for a post of this shape.
   late final Set<PinName> pinNames = Set.unmodifiable({
     ...switch (delivery) {
