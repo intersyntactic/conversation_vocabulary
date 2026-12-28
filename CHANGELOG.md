@@ -78,6 +78,16 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
   it: a `ListNode` lets items repeat or go missing, so it can't promise
   that a text is shown (teams_connector asked). `drawFromShape` draws it.
+- **`drawLiveTextFromShape`**: `drawFromShape` for a reply still being
+  written, taking is_logbook_vocabulary's `LiveText`, which may be empty or
+  blank, so a driver can show it and take it back. A `nonEmpty` slot still
+  refuses empty text, and a noncharacter draws nothing, as `PostText.parse`
+  refuses it. `PostText` is unchanged, so no finished post can be blank.
+- **`LiveTextOutcome`** and its output, **`ReplacedLiveTexts`**: what a
+  driver records for a live permission (Nick, 28 Dec): only the texts it
+  showed and then replaced by one they aren't the start of, never an empty
+  one, at most 128 KiB as a JSON list. `readOutcomeOfProposedAction` reads
+  it as null.
 - **`AnswerToPostGrant` is now `AnswerToDrawingRequest`**, and its `post`,
   and `DrawnPost`'s and `RefusedToDraw`'s, is `drawingRequest` (wire too):
   the flight director asks for a drawing before it decides, so nothing has

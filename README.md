@@ -82,13 +82,20 @@ run of the approved text; the web driver sends what was granted. No core
 program links a connector's code, and the connector sends nothing and holds
 no credentials.
 
-Every byte that leaves is a part of a signed-off shape, approved text, a
+Every byte of a granted post is a part of a signed-off shape, approved text, a
 pinned value the relay vouched for, or a value the flight director fills in
 from its own records: the trajectory's id and a streamed piece's position. Faithful rendering is not promised: a drawing may drop, reorder or
 repeat text, which the connector's own tests answer for. A known limit,
 accepted: which templates a drawing uses, and in what order, is a covert
 channel only a tampered drawing program could use; it carries a few bits a
 post and no new bytes.
+
+Live text, a reply shown while the model is still writing it, is not a post
+and has no `GrantToPost`: nobody approves its words, and this package checks
+only that they fit. What bounds it is the shape and the pinned values
+`drawLiveTextFromShape` is given, and the live permission the flight
+director writes, which names the driver, the place and the shape. A driver
+that draws live text must hold one.
 
 - `PostShape`: how one platform's posts look, as data, made by `of` or
   read by `fromJson`, refused when a template or escape table it names
@@ -153,6 +160,17 @@ post and no new bytes.
   one body a shape with no list makes of a text, from the shape's data
   alone, or null when it needs a drawing program of its own. What it draws
   is granted; the flight director uses it to draw a streamed piece.
+- `drawLiveTextFromShape(shape:, to:, trajectory:, live:,
+  streamPosition:)`: the same body for a reply still being written, from
+  is_logbook_vocabulary's `LiveText`, which may be empty (take back what was
+  shown) or blank. Null too for a text holding a noncharacter, which
+  `PostText.parse` refuses. It is no post: no grant can hold a blank text.
+- `LiveTextOutcome`: the outcome a driver writes for a live permission it
+  took, `{"liveTextPermission": …, "result": …}`. The result's output is
+  `ReplacedLiveTexts`, each text shown and then replaced by one it isn't
+  the start of: `{"replaced": […]}`, or `{}` for none. At most 128 KiB as a
+  JSON list, so a longer record can't be built; a driver that can't fit
+  them all answers `StoppedPartway` and says so.
 - `StreamPosition`: a streamed piece's place, the proposal id of its model
   call and its `seq` from 0, which a `StreamPositionNode` slot holds,
   filled in by the flight director, never a drawing. A receiver orders by

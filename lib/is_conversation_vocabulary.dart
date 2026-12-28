@@ -32,6 +32,7 @@ export 'src/drawn_post.dart';
 export 'src/escape_table.dart';
 export 'src/grant_to_post.dart';
 export 'src/input_field_id.dart';
+export 'src/live_text_outcome.dart';
 export 'src/platform_name.dart';
 export 'src/post_content.dart';
 export 'src/post_endpoint.dart';

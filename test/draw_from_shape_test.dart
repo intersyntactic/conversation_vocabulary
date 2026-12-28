@@ -2,6 +2,7 @@
 // granted; a shape that needs a drawing program of its own draws nothing.
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:test/test.dart';
 
@@ -39,7 +40,95 @@ GrantToPost? _grant(
   streamPosition: at,
 );
 
+JsonObject? _drawLive(
+  PostShape shape,
+  PostEndpoint to,
+  String live, {
+  StreamPosition? at,
+}) => drawLiveTextFromShape(
+  shape: shape,
+  to: to,
+  trajectory: trajectory,
+  live: LiveText.of(live)!,
+  streamPosition: at,
+);
+
+/// [conversationShape] with its one text slot taking empty text.
+final _emptyAllowedShape = PostShape.fromJson(
+  JsonValue.parse({
+    ...conversationShapeJson(),
+    'templates': {
+      'posted': object({
+        'kind': literal('posted'),
+        'text': text('none', nonEmpty: false),
+      }),
+    },
+  }),
+);
+
 void main() {
+  group('live text', () {
+    test('draws the body a post of the same text would', () {
+      for (final (shape, to, at) in [
+        (slackShape, slackEndpoint, null),
+        (whatsAppShape, whatsAppEndpoint, null),
+        (conversationShape, xflowEndpoint, null),
+        (pieceShape, xflowEndpoint, StreamPosition.of(_call, 3)),
+      ]) {
+        const said = 'a & <b>\r\nc\rd';
+        final live = _drawLive(shape, to, said, at: at);
+        expect(live, isNotNull);
+        expect(live!.toJson(), _draw(shape, to, said, at: at)!.toJson());
+      }
+    });
+
+    test('may be empty or blank, which no post can be', () {
+      for (final blank in ['', ' ', '\n\n', '\u200B']) {
+        expect(PostText.parse(blank), isNull);
+        expect(_drawLive(_emptyAllowedShape, xflowEndpoint, blank)!.toJson(), {
+          'kind': 'posted',
+          'text': blank,
+        });
+      }
+    });
+
+    test('that is empty draws nothing in a nonEmpty slot; blank does', () {
+      expect(_drawLive(conversationShape, xflowEndpoint, ''), isNull);
+      expect(_drawLive(conversationShape, xflowEndpoint, ' '), isNotNull);
+    });
+
+    test('holding a noncharacter draws nothing, as a post of it is refused, '
+        'until the caller replaces it', () {
+      for (final bad in ['a\uFFFEb', 'a\uFDD0b', 'a\u{1FFFF}b']) {
+        expect(PostText.parse(bad), isNull);
+        expect(_drawLive(conversationShape, xflowEndpoint, bad), isNull);
+        expect(
+          _drawLive(
+            conversationShape,
+            xflowEndpoint,
+            replaceNonInterchangeCharacters(bad),
+          )!.toJson()['text'],
+          'a\uFFFDb',
+        );
+      }
+    });
+
+    test('draws nothing wherever a post would not', () {
+      expect(_drawLive(teamsShape, teamsEndpoint, 'hi'), isNull);
+      expect(_drawLive(slackShape, whatsAppEndpoint, 'hi'), isNull);
+      expect(_drawLive(pieceShape, xflowEndpoint, 'hi'), isNull);
+      expect(
+        _drawLive(
+          pieceShape,
+          xflowEndpoint,
+          'x' * 21,
+          at: StreamPosition.of(_call, 0),
+        ),
+        isNull,
+      );
+    });
+  });
+
   test('fills literals, pins and an escaped text slot, and is granted', () {
     final body = _draw(slackShape, slackEndpoint, 'a & <b>')!;
     expect(body.toJson(), {

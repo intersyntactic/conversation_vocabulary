@@ -47,11 +47,12 @@ Map<String, Object?> text(
   String table, {
   int maxLength = 4000,
   String source = 'post',
+  bool nonEmpty = true,
 }) => {
   'text': {
     'escape': table,
     'maxLength': maxLength,
-    'nonEmpty': true,
+    'nonEmpty': nonEmpty,
     'source': source,
   },
 };
