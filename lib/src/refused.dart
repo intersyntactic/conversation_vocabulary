@@ -70,6 +70,12 @@ enum WantedValue {
   footerJoin(
     WantedPhrase('a footer join: text, never empty, with no carriage return'),
   ),
+  liveText(WantedPhrase('a live text: at most 65536 bytes, no lone surrogate')),
+  replacedLiveTexts(
+    WantedPhrase(
+      'one or more replaced live texts, none empty, at most 128 KiB together',
+    ),
+  ),
   grantToPost(WantedPhrase('a drawn post that fits its shape and content'));
 
   const WantedValue(this.phrase);

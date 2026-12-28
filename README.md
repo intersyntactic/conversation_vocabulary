@@ -153,6 +153,17 @@ post and no new bytes.
   one body a shape with no list makes of a text, from the shape's data
   alone, or null when it needs a drawing program of its own. What it draws
   is granted; the flight director uses it to draw a streamed piece.
+- `drawLiveTextFromShape(shape:, to:, trajectory:, live:,
+  streamPosition:)`: the same body for a reply still being written, from
+  is_logbook_vocabulary's `LiveText`, which may be empty (take back what was
+  shown) or blank. Null too for a text holding a noncharacter, which
+  `PostText.parse` refuses. It is no post: no grant can hold a blank text.
+- `LiveTextOutcome`: the outcome a driver writes for a live permission it
+  took, `{"liveTextPermission": …, "result": …}`. The result's output is
+  `ReplacedLiveTexts`, each text shown and then replaced by one it isn't
+  the start of: `{"replaced": […]}`, or `{}` for none. At most 128 KiB as a
+  JSON list, so a longer record can't be built; a driver that can't fit
+  them all answers `StoppedPartway` and says so.
 - `StreamPosition`: a streamed piece's place, the proposal id of its model
   call and its `seq` from 0, which a `StreamPositionNode` slot holds,
   filled in by the flight director, never a drawing. A receiver orders by

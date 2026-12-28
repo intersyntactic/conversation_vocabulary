@@ -3,6 +3,7 @@
 library;
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 import 'escape_table.dart';
@@ -35,11 +36,53 @@ JsonObject? drawFromShape({
   required TrajectoryId trajectory,
   required PostText text,
   StreamPosition? streamPosition,
+}) => _drawFromShape(
+  shape: shape,
+  to: to,
+  trajectory: trajectory,
+  text: text.value,
+  streamPosition: streamPosition,
+);
+
+/// The one request body [shape] makes of [live], the reply so far, for
+/// [to]: as [drawFromShape] draws a post, except that [live] may be empty or
+/// blank. An empty [live] draws a body with empty text slots, which takes
+/// back what was shown.
+///
+/// Null wherever [drawFromShape] is null, so an empty [live] draws nothing
+/// in a `nonEmpty` slot, though a blank one does. Null too when a text slot
+/// would hold a noncharacter, which JSON can't carry and [PostText.parse]
+/// refuses: a caller that would rather show the rest calls checked_json's
+/// `replaceNonInterchangeCharacters` first, which never makes a text longer
+/// in UTF-8.
+///
+/// What it draws is shown while a reply is being written and is not a post:
+/// no `GrantToPost` can hold a blank text.
+JsonObject? drawLiveTextFromShape({
+  required PostShape shape,
+  required PostEndpoint to,
+  required TrajectoryId trajectory,
+  required LiveText live,
+  StreamPosition? streamPosition,
+}) => _drawFromShape(
+  shape: shape,
+  to: to,
+  trajectory: trajectory,
+  text: live.text,
+  streamPosition: streamPosition,
+);
+
+JsonObject? _drawFromShape({
+  required PostShape shape,
+  required PostEndpoint to,
+  required TrajectoryId trajectory,
+  required String text,
+  required StreamPosition? streamPosition,
 }) {
   if (to.platform != shape.platform || !shape.admitsPins(to.pinMap)) {
     return null;
   }
-  final lines = withLineFeeds(text.value);
+  final lines = withLineFeeds(text);
   final escaped = <EscapeTableName, String>{};
   final open = <TemplateName>{};
   var values = 0;
@@ -104,7 +147,8 @@ JsonObject? drawFromShape({
   try {
     return JsonObject.parse(drawn.json);
   } on JsonFieldException {
-    // The counts above stop a body with no end early; a literal stands for
+    // A live text can hold a noncharacter, which checked_json refuses. And
+    // the counts above stop a body with no end early; a literal stands for
     // more values and levels than they count, so checked_json, which
     // measures exactly, has the last word on the limits.
     return null;

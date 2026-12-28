@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:is_conversation_vocabulary/src/refused.dart' show WantedValue;
+import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
+import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart' show Ran;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
 import 'package:is_account_vocabulary/is_account_vocabulary.dart' show Account;
 import 'package:test/test.dart';
@@ -59,6 +61,13 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
       why: WhyNotDrawn.tooLong,
     ).toJson(),
     AnswerToDrawingRequest.fromJson,
+  ),
+  'a live text outcome': (
+    LiveTextOutcome(
+      liveTextPermission: drawingRequest,
+      result: Ran(ReplacedLiveTexts.of([LiveText.of('hi')!])!),
+    ).toJson(),
+    LiveTextOutcome.fromJson,
   ),
   'post content': (
     encodePostContent(PostContent(text: PostText.parse('hi')!)),
