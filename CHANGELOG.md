@@ -78,6 +78,15 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
   it: a `ListNode` lets items repeat or go missing, so it can't promise
   that a text is shown (teams_connector asked). `drawFromShape` draws it.
+- **A card shows a text longer than a block over several** (`TextInParts`,
+  wire `{"partsOf": "change", "of": <template>, "max": <int>}` as a place in
+  `listInOrder`; each item holds one `TextPartNode`, wire `{"textPart":
+  {"escape", "maxLength"}}`), for `whatItDoes` and `change`. `textInParts`
+  makes the parts, and the grant takes no others. A line that had to be cut
+  carries on after `⟨line continues⟩`, so a cut never looks like a line end.
+  `ListInOrderNode.of` takes `PlaceInOrder`s, `OneItem` or `TextInParts`;
+  `TextSlot` has `maxParts`; `cardTextsFitSlots(shape, card)` says whether a
+  card's texts fit before a drawing is asked for.
 - **`AnswerToPostGrant` is now `AnswerToDrawingRequest`**, and its `post`,
   and `DrawnPost`'s and `RefusedToDraw`'s, is `drawingRequest` (wire too):
   the flight director asks for a drawing before it decides, so nothing has

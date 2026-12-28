@@ -115,8 +115,9 @@ post and no new bytes.
   - `templates`, each a `BodyNode`: `LiteralNode` (exactly this JSON,
     booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
     to `max` items, each fitting one of its templates), `ListInOrderNode`
-    (exactly as many items as it names templates, each fitting its own, in
-    order), `CardSecretNode` (an approval card button's secret, which the
+    (what each of its places says, in order: `OneItem`, or `TextInParts`, a
+    card's whole `whatItDoes` or `change` over up to `max` items, each
+    holding one part in a `TextPartNode`), `CardSecretNode` (an approval card button's secret, which the
     grant fills in where a drawing left the node's mark), `PinnedNode` (the
     conversation's value), `TextNode` (an escaped run of the approved text
     its `source` names, a `TextSource`: `post`, or a card's `why`,
@@ -127,6 +128,13 @@ post and no new bytes.
   - `textSlots`: every text slot a body can hold, with its escape table,
     limits and source, for a drawing program that cuts text without
     walking the nodes.
+  - `textInParts(text, table, maxLength)` cuts a card's text for a
+    `TextInParts`: after the last line end that fits, else before a space,
+    else between two characters, the next part then starting with
+    `⟨line continues⟩`. The grant takes these parts and no others, so a
+    drawing never chooses where a text is cut. `cardTextsFitSlots(shape,
+    card)` says whether each text fits before a drawing is asked for; a
+    platform's limit on a whole message is its connector's to measure.
   - `body`, the template every body must fit, and `maxRequestsPerPost`.
   - No headers: the content type is `postContentType`, and the web driver
     adds the account's credential.

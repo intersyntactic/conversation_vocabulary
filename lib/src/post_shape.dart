@@ -225,20 +225,78 @@ final class ListNode extends BodyNode {
   final int max;
 }
 
-/// A list of exactly [items]' length, each place fitting its own template in
-/// order, such as a Teams approval card's heading, account, heading,
-/// change. Unlike a [ListNode], every item is always there, so what it
-/// shows, and in what order, is signed off.
+/// A list of exactly what [places] say, in order, such as a Teams approval
+/// card's heading, account, heading, change. Unlike a [ListNode], nothing
+/// can be left out or repeated, so what it shows, and in what order, is
+/// signed off.
 final class ListInOrderNode extends BodyNode {
-  ListInOrderNode._(Iterable<TemplateName> items)
-    : items = List.unmodifiable(items);
+  ListInOrderNode._(Iterable<PlaceInOrder> places)
+    : places = List.unmodifiable(places);
 
-  /// Null when [items] is empty.
-  static ListInOrderNode? of(List<TemplateName> items) =>
-      items.isEmpty ? null : ListInOrderNode._(items);
+  /// Null when [places] is empty.
+  static ListInOrderNode? of(List<PlaceInOrder> places) =>
+      places.isEmpty ? null : ListInOrderNode._(places);
 
-  /// The template each place fits, first to last.
-  final List<TemplateName> items;
+  /// What the list holds, first to last.
+  final List<PlaceInOrder> places;
+}
+
+/// What stands at one place of a [ListInOrderNode].
+sealed class PlaceInOrder {
+  const PlaceInOrder();
+
+  /// The template each item here fits.
+  TemplateName get template;
+}
+
+/// One item, fitting [template].
+final class OneItem extends PlaceInOrder {
+  const OneItem(this.template);
+
+  @override
+  final TemplateName template;
+}
+
+/// The whole of the card text [source] names, over as many items as it
+/// takes, up to [max], for a platform whose blocks are shorter than the
+/// text. Each item fits [template] and holds one part in its
+/// [TextPartNode]; `textInParts` makes the parts.
+final class TextInParts extends PlaceInOrder {
+  const TextInParts._(this.source, this.template, this.max);
+
+  /// Null when [max] is below 1, or [source] isn't a card's `whatItDoes` or
+  /// `change`: a card's `why` keeps its natural order, which a cut line
+  /// would lose, and a post is cut by its drawing program.
+  static TextInParts? of(
+    TextSource source,
+    TemplateName template, {
+    required int max,
+  }) => switch (source) {
+    TextSource.whatItDoes ||
+    TextSource.change => max < 1 ? null : TextInParts._(source, template, max),
+    TextSource.post || TextSource.why => null,
+  };
+
+  final TextSource source;
+
+  @override
+  final TemplateName template;
+
+  /// The most items the text may take; a longer text doesn't fit.
+  final int max;
+}
+
+/// The part of a card's text one item of a [TextInParts] holds, escaped by
+/// [escape], at most [maxLength] UTF-16 code units.
+final class TextPartNode extends BodyNode {
+  const TextPartNode._(this.escape, this.maxLength);
+
+  /// Null when [maxLength] is below 1.
+  static TextPartNode? of(EscapeTableName escape, {required int maxLength}) =>
+      maxLength < 1 ? null : TextPartNode._(escape, maxLength);
+
+  final EscapeTableName escape;
+  final int maxLength;
 }
 
 /// The string the conversation pins at [name].
@@ -400,7 +458,9 @@ final class PostShape {
   /// secret, or every body of which holds one twice, or that could spell a
   /// secret's mark in anything but a [CardSecretNode], a secret in anything
   /// but a card, a card whose [maxRequestsPerPost] isn't 1, since a tick
-  /// names one message, or nothing pinned, since a shape that pins nothing
+  /// names one message, a [TextInParts] whose items don't each hold exactly
+  /// one [TextPartNode], or could hold a choice of items, another text or a
+  /// secret, a [TextPartNode] anywhere else, or nothing pinned, since a shape that pins nothing
   /// would send every conversation's posts to one place.
   static PostShape? of({
     required PlatformName platform,
@@ -427,12 +487,16 @@ final class PostShape {
       CardSecretNode() => true,
       ObjectNode(:final fields) =>
         fields.keys.every(isInterchangeText) && fields.values.every(resolves),
-      ListNode(:final items) ||
-      ListInOrderNode(:final items) => items.every(templates.containsKey),
-      TextNode(:final escape) => escapeTables.containsKey(escape),
+      ListNode(:final items) => items.every(templates.containsKey),
+      ListInOrderNode(:final places) => places.every(
+        (place) => templates.containsKey(place.template),
+      ),
+      TextNode(:final escape) ||
+      TextPartNode(:final escape) => escapeTables.containsKey(escape),
       TemplateNode(:final name) => templates.containsKey(name),
     };
     if (!templates.values.every(resolves)) return null;
+    if (!_partsFitTheirPlaces(body, templates)) return null;
     final sources = {
       for (final node in templates.values) ..._textSourcesIn(node),
     };
@@ -554,11 +618,64 @@ final class PostShape {
 
   /// Every text slot a body of this shape can hold, each once, with its
   /// escape table, its `maxLength` in UTF-16 code units, whether it must
-  /// be non-empty, and the approved text it is cut from, in the order a
+  /// be non-empty, the approved text it is cut from, and, for a text shown
+  /// in parts, the most parts it may take, in the order a
   /// walk from [body] first reaches them, through objects, lists and
   /// templates. A drawing program cuts its text to fit these, knowing
   /// nothing of the node kinds.
   late final List<TextSlot> textSlots = List.unmodifiable(_textSlotsFrom(this));
+
+  /// The slot each item of [place], one of this shape's, holds a part in.
+  TextPartNode partSlot(TextInParts place) => _partSlotsFrom(
+    place.template,
+    templates,
+  ).single; // of lets no other number through
+
+  /// Whether some body of this shape has only text slots that [text] says yes
+  /// to and texts in parts that [parts] says yes to: every slot of an object
+  /// or a list in order, and of any other list one template's, or none when
+  /// it may be empty.
+  bool someBodyFits({
+    required bool Function(TextNode slot) text,
+    required bool Function(TextInParts place) parts,
+  }) {
+    // Templates known to have such a body. One that only loops never joins.
+    final fitting = <TemplateName>{};
+    bool fits(BodyNode node) => switch (node) {
+      TextNode() => text(node),
+      ObjectNode(:final fields) => fields.values.every(fits),
+      ListNode(:final items, :final min) =>
+        min == 0 || items.any(fitting.contains),
+      ListInOrderNode(:final places) => places.every(
+        (place) => switch (place) {
+          OneItem(:final template) => fitting.contains(template),
+          TextInParts() => parts(place),
+        },
+      ),
+      TemplateNode(:final name) => fitting.contains(name),
+      LiteralNode() ||
+      PinnedNode() ||
+      TextPartNode() ||
+      TrajectoryNode() ||
+      StreamPositionNode() ||
+      CardSecretNode() => true,
+    };
+    // Used ones first, so without a loop one pass finds them all.
+    final waiting = _usedFirst({
+      for (final MapEntry(:key, :value) in templates.entries)
+        key: _templatesUsedBy(value).toSet(),
+    });
+    int before;
+    do {
+      before = waiting.length;
+      waiting.removeWhere((name) {
+        final joins = fits(templates[name]!); // one of this shape's
+        if (joins) fitting.add(name);
+        return joins;
+      });
+    } while (waiting.length < before);
+    return fitting.contains(body);
+  }
 
   /// Every name a conversation must pin for a post of this shape.
   late final Set<PinName> pinNames = Set.unmodifiable({
@@ -619,7 +736,10 @@ final class PostShape {
   ///     {"literal": <any JSON>}
   ///     {"object": {<key>: <node>, ...}}
   ///     {"list": {"of": [<template name>, ...], "min": <int>, "max": <int>}}
-  ///     {"listInOrder": [<template name>, ...]}
+  ///     {"listInOrder": [<place>, ...]}, a `<place>` being
+  ///       <template name>, or
+  ///       {"partsOf": <text source>, "of": <template name>, "max": <int>}
+  ///     {"textPart": {"escape": <table name>, "maxLength": <int>}}
   ///     {"pinned": <name>}
   ///     {"text": {"escape": <table name>, "maxLength": <int>,
   ///               "nonEmpty": <bool>, "source": <text source>}}
@@ -681,18 +801,22 @@ final class PostShape {
   String toString() => 'PostShape(${id.hex})';
 }
 
-/// [shape]'s text slots, each node once, walking from its body template.
-/// A text slot as [PostShape.textSlots] lists it.
+/// A text slot as [PostShape.textSlots] lists it. `maxParts` is null for a
+/// slot that stands alone; otherwise the text is cut by `textInParts` into
+/// at most that many, each in a slot like this one.
 typedef TextSlot = ({
   EscapeTable escape,
   int maxLength,
   bool nonEmpty,
   TextSource source,
+  int? maxParts,
 });
 
+/// [shape]'s text slots, each node once, walking from its body template.
 List<TextSlot> _textSlotsFrom(PostShape shape) {
   final slots = <TextSlot>[];
   final seenSlots = Set<TextNode>.identity();
+  final seenParts = Set<TextInParts>.identity();
   final seenTemplates = <TemplateName>{};
   void walk(BodyNode node) {
     switch (node) {
@@ -708,13 +832,31 @@ List<TextSlot> _textSlotsFrom(PostShape shape) {
             maxLength: maxLength,
             nonEmpty: nonEmpty,
             source: source,
+            maxParts: null,
           ));
         }
       case ObjectNode(:final fields):
         fields.values.forEach(walk);
-      case ListNode(:final items) || ListInOrderNode(:final items):
+      case ListNode(:final items):
         for (final name in items) {
           walk(TemplateNode(name));
+        }
+      case ListInOrderNode(:final places):
+        for (final place in places) {
+          switch (place) {
+            case OneItem(:final template):
+              walk(TemplateNode(template));
+            case TextInParts(:final source, :final max):
+              if (!seenParts.add(place)) break;
+              final slot = shape.partSlot(place);
+              slots.add((
+                escape: shape.escapeTables[slot.escape]!, // resolved by of
+                maxLength: slot.maxLength,
+                nonEmpty: true,
+                source: source,
+                maxParts: max,
+              ));
+          }
         }
       case TemplateNode(:final name):
         if (seenTemplates.add(name)) walk(shape.templates[name]!);
@@ -723,7 +865,7 @@ List<TextSlot> _textSlotsFrom(PostShape shape) {
           TrajectoryNode() ||
           StreamPositionNode() ||
           CardSecretNode() ||
-          CardSecretNode():
+          TextPartNode():
         break;
     }
   }
@@ -745,6 +887,7 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
         ListNode() ||
         ListInOrderNode() ||
         TextNode() ||
+        TextPartNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
         CardSecretNode() ||
@@ -753,11 +896,14 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
   }
 }
 
+/// A thing [_leastInEveryBody] counts beside texts and secrets.
+enum _Counted { textPart }
+
 int _fewer(int a, int b) => a < b ? a : b;
 
 /// How many times, at the least, a finite value fitting [node] holds each
-/// thing: a non-empty text slot of each [TextSource], and the secret of each
-/// [CardButton]. Counted up to two, which stands for two or more: through
+/// thing: a non-empty text slot of each [TextSource], a whole text in parts
+/// being one, the secret of each [CardButton], and a [TextPartNode]. Counted up to two, which stands for two or more: through
 /// objects, lists in order and templates, and through any other list as its
 /// least number of items, each of the template that holds fewest. It says a
 /// text is in the body, not that a client displays it: a signer checks that
@@ -775,7 +921,11 @@ Map<Enum, int> _leastInEveryBody(
   BodyNode node,
   Map<TemplateName, BodyNode> templates,
 ) {
-  const things = <Enum>[...TextSource.values, ...CardButton.values];
+  const things = <Enum>[
+    ...TextSource.values,
+    ...CardButton.values,
+    _Counted.textPart,
+  ];
   Map<Enum, int> counts(int Function(Enum thing) count) => {
     for (final thing in things) thing: _fewer(2, count(thing)),
   };
@@ -789,9 +939,21 @@ Map<Enum, int> _leastInEveryBody(
       case ObjectNode(:final fields):
         final held = [for (final field in fields.values) holds(field)];
         return counts((thing) => held.fold(0, (sum, h) => sum + h[thing]!));
-      case ListInOrderNode(:final items):
+      case TextPartNode():
+        return counts((thing) => thing == _Counted.textPart ? 1 : 0);
+      case ListInOrderNode(:final places):
         return counts(
-          (thing) => items.fold(0, (sum, name) => sum + least[name]![thing]!),
+          (thing) => places.fold(
+            0,
+            (sum, place) =>
+                sum +
+                switch (place) {
+                  OneItem(:final template) => least[template]![thing]!,
+                  // Its items hold nothing else counted here:
+                  // _partsFitTheirPlaces.
+                  TextInParts(:final source) => thing == source ? 1 : 0,
+                },
+          ),
         );
       case ListNode(:final items, min: final fewest):
         return counts(
@@ -835,6 +997,107 @@ Map<Enum, int> _leastInEveryBody(
   return holds(node);
 }
 
+/// Whether each [TextInParts] in [templates] has items that hold exactly one
+/// [TextPartNode] and nothing that could vary, show another text or carry a
+/// secret, and no body starting at [body] holds a [TextPartNode] outside
+/// one.
+bool _partsFitTheirPlaces(
+  TemplateName body,
+  Map<TemplateName, BodyNode> templates,
+) {
+  final starts = {
+    for (final node in templates.values)
+      for (final place in _placesIn(node))
+        if (place is TextInParts) place.template,
+  };
+  for (final start in starts) {
+    final reached = _reachedFrom(start, templates, intoParts: true);
+    if (reached.any((name) => !_sameInEveryPart(templates[name]!))) {
+      return false;
+    }
+    // With no choice of items, the least is exactly how many there are.
+    final held = _leastInEveryBody(TemplateNode(start), {
+      for (final name in reached) name: templates[name]!,
+    });
+    if (held[_Counted.textPart] != 1) return false;
+  }
+  return _reachedFrom(
+    body,
+    templates,
+    intoParts: false,
+  ).every((name) => _partSlotsIn(templates[name]!).isEmpty);
+}
+
+/// Whether [node] is one an item of a [TextInParts] may hold, not following
+/// templates.
+bool _sameInEveryPart(BodyNode node) => switch (node) {
+  ObjectNode(:final fields) => fields.values.every(_sameInEveryPart),
+  ListInOrderNode(:final places) => places.every((place) => place is OneItem),
+  LiteralNode() || PinnedNode() || TextPartNode() || TemplateNode() => true,
+  ListNode() ||
+  TextNode() ||
+  TrajectoryNode() ||
+  StreamPositionNode() ||
+  CardSecretNode() => false,
+};
+
+/// Every template a value fitting [start] may use, itself included; those of
+/// a [TextInParts] only when [intoParts].
+Set<TemplateName> _reachedFrom(
+  TemplateName start,
+  Map<TemplateName, BodyNode> templates, {
+  required bool intoParts,
+}) {
+  final reached = {start};
+  final pending = [start];
+  while (pending.isNotEmpty) {
+    final node = templates[pending.removeLast()]!; // of resolves every name
+    for (final name in _templatesUsedBy(node, intoParts: intoParts)) {
+      if (reached.add(name)) pending.add(name);
+    }
+  }
+  return reached;
+}
+
+/// The part slots a value fitting [start] may hold.
+Iterable<TextPartNode> _partSlotsFrom(
+  TemplateName start,
+  Map<TemplateName, BodyNode> templates,
+) => [
+  for (final name in _reachedFrom(start, templates, intoParts: true))
+    ..._partSlotsIn(templates[name]!), // reached only by resolved names
+];
+
+/// The part slots in [node], not following templates.
+Iterable<TextPartNode> _partSlotsIn(BodyNode node) => switch (node) {
+  TextPartNode() => [node],
+  ObjectNode(:final fields) => fields.values.expand(_partSlotsIn),
+  LiteralNode() ||
+  ListNode() ||
+  ListInOrderNode() ||
+  PinnedNode() ||
+  TextNode() ||
+  TrajectoryNode() ||
+  StreamPositionNode() ||
+  CardSecretNode() ||
+  TemplateNode() => const [],
+};
+
+/// The places of every list in order in [node], not following templates.
+Iterable<PlaceInOrder> _placesIn(BodyNode node) => switch (node) {
+  ListInOrderNode(:final places) => places,
+  ObjectNode(:final fields) => fields.values.expand(_placesIn),
+  LiteralNode() ||
+  ListNode() ||
+  PinnedNode() ||
+  TextNode() ||
+  TextPartNode() ||
+  TrajectoryNode() ||
+  StreamPositionNode() ||
+  CardSecretNode() ||
+  TemplateNode() => const [],
+};
+
 /// Whether [node] could put an object with a mark's key in a body without
 /// being a [CardSecretNode], not following templates: the grant fills in a
 /// secret wherever it finds a mark, so only that node may leave one.
@@ -856,6 +1119,7 @@ bool _spellsCardSecretMark(BodyNode node) {
     ListInOrderNode() ||
     PinnedNode() ||
     TextNode() ||
+    TextPartNode() ||
     TrajectoryNode() ||
     StreamPositionNode() ||
     TemplateNode() => false,
@@ -871,25 +1135,35 @@ bool _usesCardSecret(BodyNode node) => switch (node) {
   ListInOrderNode() ||
   PinnedNode() ||
   TextNode() ||
+  TextPartNode() ||
   TrajectoryNode() ||
   StreamPositionNode() ||
   TemplateNode() => false,
 };
 
-/// The names of the templates [node] uses directly, through its objects.
-Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
+/// The names of the templates [node] uses directly, through its objects;
+/// those of a [TextInParts] only when [intoParts].
+Iterable<TemplateName> _templatesUsedBy(
+  BodyNode node, {
+  bool intoParts = true,
+}) sync* {
   switch (node) {
     case TemplateNode(:final name):
       yield name;
-    case ListNode(:final items) || ListInOrderNode(:final items):
+    case ListNode(:final items):
       yield* items;
+    case ListInOrderNode(:final places):
+      for (final place in places) {
+        if (intoParts || place is OneItem) yield place.template;
+      }
     case ObjectNode(:final fields):
       for (final field in fields.values) {
-        yield* _templatesUsedBy(field);
+        yield* _templatesUsedBy(field, intoParts: intoParts);
       }
     case LiteralNode() ||
         PinnedNode() ||
         TextNode() ||
+        TextPartNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
         CardSecretNode():
@@ -928,10 +1202,14 @@ Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {
       for (final field in fields.values) {
         yield* _textSourcesIn(field);
       }
+    case ListInOrderNode(:final places):
+      for (final place in places) {
+        if (place case TextInParts(:final source)) yield source;
+      }
     case LiteralNode() ||
         ListNode() ||
-        ListInOrderNode() ||
         PinnedNode() ||
+        TextPartNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
         CardSecretNode() ||
@@ -1063,12 +1341,7 @@ BodyNode _decodeNode(JsonValue json) {
     if (r.has('listInOrder')) {
       final items = r.value('listInOrder');
       return ListInOrderNode.of([
-            for (final name in items.asList())
-              parsedOrRefused(
-                name,
-                TemplateName.parse,
-                WantedValue.templateName,
-              ),
+            for (final place in items.asList()) _decodePlace(place),
           ]) ??
           refused(items.path, WantedValue.listInOrderNode);
     }
@@ -1096,6 +1369,21 @@ BodyNode _decodeNode(JsonValue json) {
               ),
             ) ??
             refused(text.path, WantedValue.textNode),
+      );
+    }
+    if (r.has('textPart')) {
+      final part = r.value('textPart');
+      return part.asObject().strictly(
+        (p) =>
+            TextPartNode.of(
+              parsedOrRefused(
+                p.value('escape'),
+                EscapeTableName.parse,
+                WantedValue.escapeTableName,
+              ),
+              maxLength: p.integer('maxLength'),
+            ) ??
+            refused(part.path, WantedValue.textNode),
       );
     }
     if (r.has('trajectory')) {
@@ -1130,6 +1418,42 @@ BodyNode _decodeNode(JsonValue json) {
   });
 }
 
+PlaceInOrder _decodePlace(JsonValue json) => switch (json) {
+  final JsonObject place => place.strictly(
+    (r) =>
+        TextInParts.of(
+          parsedOrRefused(
+            r.value('partsOf'),
+            TextSource.parse,
+            WantedValue.textSource,
+          ),
+          parsedOrRefused(
+            r.value('of'),
+            TemplateName.parse,
+            WantedValue.templateName,
+          ),
+          max: r.integer('max'),
+        ) ??
+        refused(json.path, WantedValue.textInParts),
+  ),
+  JsonString() ||
+  JsonNumber() ||
+  JsonBoolean() ||
+  JsonNull() ||
+  JsonList() => OneItem(
+    parsedOrRefused(json, TemplateName.parse, WantedValue.templateName),
+  ),
+};
+
+Object _encodePlace(PlaceInOrder place) => switch (place) {
+  OneItem(:final template) => template.value,
+  TextInParts(:final source, :final template, :final max) => {
+    'partsOf': source.wire,
+    'of': template.value,
+    'max': max,
+  },
+};
+
 Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
   LiteralNode(:final value) => {'literal': value.toJson()},
   ObjectNode(:final fields) => {
@@ -1145,8 +1469,11 @@ Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
       'max': max,
     },
   },
-  ListInOrderNode(:final items) => {
-    'listInOrder': [for (final name in items) name.value],
+  ListInOrderNode(:final places) => {
+    'listInOrder': [for (final place in places) _encodePlace(place)],
+  },
+  TextPartNode(:final escape, :final maxLength) => {
+    'textPart': {'escape': escape.value, 'maxLength': maxLength},
   },
   PinnedNode(:final name) => {'pinned': name.value},
   TextNode(:final escape, :final maxLength, :final nonEmpty, :final source) => {

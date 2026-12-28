@@ -20,6 +20,7 @@ import 'server_assigned_message_id.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 import 'stream_position.dart';
+import 'text_in_parts.dart';
 
 /// The content type of every post request: JSON with its charset. One
 /// value, so whoever builds a post from its grant sends the same bytes.
@@ -65,7 +66,10 @@ final class GrantToPost {
   ///   footer, never straddling the two unless [shape] has a
   ///   [PostShape.footerJoin]; or, for a card, the WHOLE of the one card
   ///   text the slot names, so the agent's `why` never fills a slot meant
-  ///   for the flight director's, and no slot shows part of a text.
+  ///   for the flight director's;
+  /// - a card text the shape shows in parts is there whole: exactly the
+  ///   parts `textInParts` makes, in order, and no more than its place's
+  ///   `max`, so a drawing never chooses where a text is cut.
   ///
   /// There is no rule about order or fidelity: a drawing may drop, reorder
   /// or repeat text, which the connector's own tests answer for.
@@ -406,6 +410,43 @@ List<String>? textSlotSources(
   _ => null,
 };
 
+/// Whether some body of [shape] has room for [card]'s texts, each whole in
+/// every slot that body has for it, in one slot or in parts. When false, no
+/// drawing can show the card, so the agent can be told before one is asked
+/// for. When true, a drawing may still be refused as too long: a platform
+/// may limit a whole message, which its connector measures and a shape
+/// doesn't say. A shape that may leave out `why` has room for any `why`.
+bool cardTextsFitSlots(PostShape shape, ApprovalCardContent card) =>
+    shape.someBodyFits(
+      text: (slot) => switch (textSlotSources(shape, card, slot.source)) {
+        final texts? => texts.every(
+          (text) =>
+              shape.escapeTables[slot.escape]!.escape(text).text.length <=
+              slot.maxLength, // PostShape.of resolves every table
+        ),
+        null => false, // a post's slot shows no card
+      },
+      parts: (place) => _partsFor(shape, card, place) != null,
+    );
+
+/// The parts of [content]'s text that [place], one of [shape]'s, holds; null
+/// when the text doesn't fit there.
+List<String>? _partsFor(
+  PostShape shape,
+  ApprovedText content,
+  TextInParts place,
+) {
+  final text = textSlotSources(shape, content, place.source);
+  if (text == null) return null;
+  final slot = shape.partSlot(place);
+  final parts = textInParts(
+    text.single, // a card's source is one text
+    shape.escapeTables[slot.escape]!, // PostShape.of resolves every table
+    slot.maxLength,
+  );
+  return parts == null || parts.length > place.max ? null : parts;
+}
+
 /// [body], which fits a card shape, with each mark a [CardSecretNode] left
 /// replaced by its button's secret; null unless each button's is there
 /// exactly once. [PostShape.of] lets nothing but that node spell a mark in a
@@ -470,7 +511,11 @@ final class _BodyCheck {
   /// the answer, so every pair is worked out once: a list item tried against
   /// every template, nested, would otherwise cost time exponential in its
   /// depth.
-  final _answered = <(BodyNode, String), bool>{};
+  final _answered = <(BodyNode, String, String?), bool>{};
+
+  /// The parts of each text shown in parts, made when first needed; null
+  /// when the text doesn't fit its place.
+  final _parts = <TextInParts, List<String>?>{};
 
   /// Whether [value], one whole request body, fits [node].
   bool fitsBody(BodyNode node, JsonValue value) {
@@ -480,9 +525,10 @@ final class _BodyCheck {
 
   /// Whether [value], at [place] in the body, fits [node]. [place] names
   /// the value's position from the body's top, a key by its length and
-  /// text so no two places share a name.
-  bool _fits(BodyNode node, JsonValue value, String place) =>
-      _answered[(node, place)] ??= switch (node) {
+  /// text so no two places share a name. [part] is what a [TextPartNode]
+  /// must hold: the part of a card's text whose item this is in.
+  bool _fits(BodyNode node, JsonValue value, String place, [String? part]) =>
+      _answered[(node, place, part)] ??= switch (node) {
         LiteralNode(value: final literal) => value == literal,
         ObjectNode(:final fields) => switch (_objectOf(value)) {
           final object? =>
@@ -494,6 +540,7 @@ final class _BodyCheck {
                         field.value,
                         found,
                         '$place/${field.key.length}:${field.key}',
+                        part,
                       );
                 }),
           null => false,
@@ -512,18 +559,23 @@ final class _BodyCheck {
                 ),
           null => false,
         },
-        ListInOrderNode(:final items) => switch (_listOf(value)) {
-          final list? =>
+        ListInOrderNode(:final places) => switch ((
+          _listOf(value),
+          _itemsOf(places),
+        )) {
+          (final list?, final items?) =>
             list.length == items.length &&
                 list.indexed.every(
                   (item) => _fits(
-                    _template(items[item.$1]),
+                    _template(items[item.$1].template),
                     item.$2,
                     '$place[${item.$1}]',
+                    items[item.$1].part ?? part,
                   ),
                 ),
-          null => false,
+          _ => false,
         },
+        TextPartNode() => part != null && _stringOf(value) == part,
         PinnedNode(:final name) => _stringOf(value) == _to.pinned(name),
         TextNode() => switch (_stringOf(value)) {
           final slot? => _holdsText(node, slot),
@@ -535,8 +587,32 @@ final class _BodyCheck {
           (final position?, final object?) => object == position.toJson(),
           _ => false,
         },
-        TemplateNode(:final name) => _fits(_template(name), value, place),
+        TemplateNode(:final name) => _fits(_template(name), value, place, part),
       };
+
+  /// What each item of a list holding [places] must fit, and the part of a
+  /// text it holds; null when a text doesn't fit its place.
+  List<({TemplateName template, String? part})>? _itemsOf(
+    List<PlaceInOrder> places,
+  ) {
+    final items = <({TemplateName template, String? part})>[];
+    for (final place in places) {
+      switch (place) {
+        case OneItem(:final template):
+          items.add((template: template, part: null));
+        case TextInParts(:final template):
+          final parts = _parts.putIfAbsent(
+            place,
+            () => _partsFor(_shape, _content, place),
+          );
+          if (parts == null) return null;
+          items.addAll([
+            for (final part in parts) (template: template, part: part),
+          ]);
+      }
+    }
+    return items;
+  }
 
   BodyNode _template(TemplateName name) =>
       _shape.templates[name]!; // PostShape.of resolves every name
