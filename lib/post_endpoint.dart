@@ -8,6 +8,7 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/approval_card_secret_sha256.dart';
 export 'src/platform_name.dart';
 export 'src/post_endpoint.dart';
 export 'src/server_assigned_message_id.dart';

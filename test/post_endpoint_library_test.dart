@@ -56,13 +56,18 @@ void main() {
     expect(reached.files, {
       'post_endpoint.dart',
       'src/address_in_external_system.dart',
+      'src/approval_card_secret_sha256.dart',
       'src/platform_name.dart',
       'src/post_endpoint.dart',
       'src/refused.dart',
       'src/server_assigned_message_id.dart',
       'src/shape_names.dart',
     });
-    expect(reached.packages, {'package:checked_json/checked_json.dart'});
+    // is_content_id is a leaf: sha256 names, and no reader of anything.
+    expect(reached.packages, {
+      'package:checked_json/checked_json.dart',
+      'package:is_content_id/is_content_id.dart',
+    });
   });
 
   test('gives a posted message\'s id, so a tick can be matched to the message '

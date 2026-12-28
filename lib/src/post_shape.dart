@@ -30,6 +30,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show CreationReadingRule;
 
+import 'approval_card_secret.dart';
 import 'platform_name.dart';
 import 'escape_table.dart';
 import 'refused.dart';
@@ -308,6 +309,25 @@ final class StreamPositionNode extends BodyNode {
   const StreamPositionNode();
 }
 
+/// The secret an approval card's [button] carries. A drawing never sees it:
+/// it puts [mark] here, and nothing else fits, and the grant sends the
+/// secret in its place, a string.
+///
+/// A body holds each button's secret exactly once. This package can't tell
+/// what a button is, so whoever signs a shape checks that each secret sits
+/// in its own button's data and nowhere else: in data both buttons send, or
+/// anywhere a person sees, a refusal would carry the secret that approves.
+final class CardSecretNode extends BodyNode {
+  const CardSecretNode(this.button);
+
+  final CardButton button;
+
+  /// What a drawing puts here: `{"cardSecret": "approve"}` or
+  /// `{"cardSecret": "refuse"}`. An object, so no text, pin or id, each a
+  /// string, can ever stand for one.
+  JsonObject get mark => JsonObject.of({'cardSecret': button.wire});
+}
+
 /// Whatever template [name] allows.
 final class TemplateNode extends BodyNode {
   const TemplateNode(this.name);
@@ -376,9 +396,12 @@ final class PostShape {
   /// 1, a string JSON can't carry, text slots cut from both a post's text
   /// and a card's, a card some body of which could leave out a non-empty
   /// `whatItDoes` or `change` slot, since a person must see what they
-  /// approve, a card whose [maxRequestsPerPost] isn't 1, since a tick names
-  /// one message, or nothing pinned, since a shape that pins nothing would send
-  /// every conversation's posts to one place.
+  /// approve, a card some body of which could leave out either button's
+  /// secret, or every body of which holds one twice, or that could spell a
+  /// secret's mark in anything but a [CardSecretNode], a secret in anything
+  /// but a card, a card whose [maxRequestsPerPost] isn't 1, since a tick
+  /// names one message, or nothing pinned, since a shape that pins nothing
+  /// would send every conversation's posts to one place.
   static PostShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -400,7 +423,8 @@ final class PostShape {
       LiteralNode() ||
       PinnedNode() ||
       TrajectoryNode() ||
-      StreamPositionNode() => true,
+      StreamPositionNode() ||
+      CardSecretNode() => true,
       ObjectNode(:final fields) =>
         fields.keys.every(isInterchangeText) && fields.values.every(resolves),
       ListNode(:final items) ||
@@ -416,11 +440,17 @@ final class PostShape {
     if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
       // A tick names one message, so a card is one message.
       if (maxRequestsPerPost != 1) return null;
-      final shown = _sourcesEveryBodyShows(TemplateNode(body), templates);
-      if (!shown.contains(TextSource.whatItDoes) ||
-          !shown.contains(TextSource.change)) {
+      if (templates.values.any(_spellsCardSecretMark)) return null;
+      final held = _leastInEveryBody(TemplateNode(body), templates);
+      if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
         return null;
       }
+      // A body without a button's secret has a button nobody can press, and
+      // GrantToPost.of sends each exactly once, so a shape that must hold
+      // one twice could never be used.
+      if (CardButton.values.any((button) => held[button] != 1)) return null;
+    } else if (templates.values.any(_usesCardSecret)) {
+      return null;
     }
     for (final start in templates.keys) {
       final seen = {start};
@@ -595,6 +625,7 @@ final class PostShape {
   ///               "nonEmpty": <bool>, "source": <text source>}}
   ///     {"trajectory": {}}
   ///     {"streamPosition": {}}
+  ///     {"cardSecret": "approve"} or {"cardSecret": "refuse"}
   ///     {"template": <template name>}
   JsonObject toJson() => JsonObject.of({
     'platform': platform.value,
@@ -690,7 +721,9 @@ List<TextSlot> _textSlotsFrom(PostShape shape) {
       case LiteralNode() ||
           PinnedNode() ||
           TrajectoryNode() ||
-          StreamPositionNode():
+          StreamPositionNode() ||
+          CardSecretNode() ||
+          CardSecretNode():
         break;
     }
   }
@@ -714,50 +747,68 @@ Iterable<PinName> _pinsIn(BodyNode node) sync* {
         TextNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
+        CardSecretNode() ||
         TemplateNode():
       break;
   }
 }
 
-/// The sources of the non-empty text slots every finite value fitting
-/// [node] must hold: through objects, lists in order and templates, and
-/// through any other list only when it needs an item and every template an
-/// item may fit holds them. It says a text is in the body, not that a
-/// client displays it: a signer checks that no required text sits in a
-/// field people don't see.
+int _fewer(int a, int b) => a < b ? a : b;
+
+/// How many times, at the least, a finite value fitting [node] holds each
+/// thing: a non-empty text slot of each [TextSource], and the secret of each
+/// [CardButton]. Counted up to two, which stands for two or more: through
+/// objects, lists in order and templates, and through any other list as its
+/// least number of items, each of the template that holds fewest. It says a
+/// text is in the body, not that a client displays it: a signer checks that
+/// no required text sits in a field people don't see.
 ///
-/// Templates may refer to each other round a loop, so each template's set
-/// is worked out together: every one starts holding every source, and each
+/// Templates may refer to each other round a loop, so their counts are
+/// worked out together: every one starts at two of everything, and each
 /// shrinks to what its node holds given the others, until none changes. A
-/// finite value bottoms out in a template with no loop, so what this keeps
-/// every such value holds; and the answer is the same whatever the order of
+/// finite value bottoms out in a template with no loop, so it holds at least
+/// what this keeps; and the answer is the same whatever the order of
 /// templates or fields. Templates are worked out after the ones they use,
 /// so with no loop each is worked out once; one is worked out again only
-/// when one it uses shrinks, which each set does at most once per source.
-Set<TextSource> _sourcesEveryBodyShows(
+/// when one it uses shrinks, which each count does at most twice.
+Map<Enum, int> _leastInEveryBody(
   BodyNode node,
   Map<TemplateName, BodyNode> templates,
 ) {
-  final held = {
-    for (final name in templates.keys) name: TextSource.values.toSet(),
+  const things = <Enum>[...TextSource.values, ...CardButton.values];
+  Map<Enum, int> counts(int Function(Enum thing) count) => {
+    for (final thing in things) thing: _fewer(2, count(thing)),
   };
-  Set<TextSource> holds(BodyNode node) => switch (node) {
-    TextNode(:final nonEmpty, :final source) => nonEmpty ? {source} : {},
-    ObjectNode(:final fields) => {
-      for (final field in fields.values) ...holds(field),
-    },
-    ListInOrderNode(:final items) => {for (final name in items) ...?held[name]},
-    ListNode(:final items, :final min) when min >= 1 =>
-      items
-          .map((name) => held[name] ?? <TextSource>{})
-          .reduce((a, b) => a.intersection(b)),
-    TemplateNode(:final name) => held[name] ?? {},
-    ListNode() ||
-    LiteralNode() ||
-    PinnedNode() ||
-    TrajectoryNode() ||
-    StreamPositionNode() => {},
-  };
+  final least = {for (final name in templates.keys) name: counts((_) => 2)};
+  Map<Enum, int> holds(BodyNode node) {
+    switch (node) {
+      case TextNode(:final nonEmpty, :final source):
+        return counts((thing) => nonEmpty && thing == source ? 1 : 0);
+      case CardSecretNode(:final button):
+        return counts((thing) => thing == button ? 1 : 0);
+      case ObjectNode(:final fields):
+        final held = [for (final field in fields.values) holds(field)];
+        return counts((thing) => held.fold(0, (sum, h) => sum + h[thing]!));
+      case ListInOrderNode(:final items):
+        return counts(
+          (thing) => items.fold(0, (sum, name) => sum + least[name]![thing]!),
+        );
+      case ListNode(:final items, min: final fewest):
+        return counts(
+          (thing) =>
+              _fewer(2, fewest) *
+              [for (final name in items) least[name]![thing]!].reduce(_fewer),
+        );
+      case TemplateNode(:final name):
+        return least[name]!; // of resolves every name
+      case LiteralNode() ||
+          PinnedNode() ||
+          TrajectoryNode() ||
+          StreamPositionNode():
+        return counts((_) => 0);
+    }
+  }
+
   final uses = {
     for (final MapEntry(:key, :value) in templates.entries)
       key: _templatesUsedBy(value).where(templates.containsKey).toSet(),
@@ -774,14 +825,56 @@ Set<TextSource> _sourcesEveryBodyShows(
     final name = pending[next];
     queued.remove(name);
     final now = holds(templates[name]!);
-    if (now.length == held[name]!.length) continue;
-    held[name] = now;
+    final before = least[name]!;
+    if (things.every((thing) => now[thing] == before[thing])) continue;
+    least[name] = now;
     for (final user in usedBy[name]!) {
       if (queued.add(user)) pending.add(user);
     }
   }
   return holds(node);
 }
+
+/// Whether [node] could put an object with a mark's key in a body without
+/// being a [CardSecretNode], not following templates: the grant fills in a
+/// secret wherever it finds a mark, so only that node may leave one.
+bool _spellsCardSecretMark(BodyNode node) {
+  bool inLiteral(JsonValue json) => switch (json) {
+    final JsonObject object =>
+      object.has('cardSecret') ||
+          object.decodedFields(inLiteral).any((field) => field.value),
+    final JsonList list => list.any(inLiteral),
+    JsonString() || JsonNumber() || JsonBoolean() || JsonNull() => false,
+  };
+  return switch (node) {
+    LiteralNode(:final value) => inLiteral(value),
+    ObjectNode(:final fields) =>
+      fields.containsKey('cardSecret') ||
+          fields.values.any(_spellsCardSecretMark),
+    CardSecretNode() ||
+    ListNode() ||
+    ListInOrderNode() ||
+    PinnedNode() ||
+    TextNode() ||
+    TrajectoryNode() ||
+    StreamPositionNode() ||
+    TemplateNode() => false,
+  };
+}
+
+/// Whether [node] holds a card secret, not following templates.
+bool _usesCardSecret(BodyNode node) => switch (node) {
+  CardSecretNode() => true,
+  ObjectNode(:final fields) => fields.values.any(_usesCardSecret),
+  LiteralNode() ||
+  ListNode() ||
+  ListInOrderNode() ||
+  PinnedNode() ||
+  TextNode() ||
+  TrajectoryNode() ||
+  StreamPositionNode() ||
+  TemplateNode() => false,
+};
 
 /// The names of the templates [node] uses directly, through its objects.
 Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
@@ -798,7 +891,8 @@ Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
         PinnedNode() ||
         TextNode() ||
         TrajectoryNode() ||
-        StreamPositionNode():
+        StreamPositionNode() ||
+        CardSecretNode():
       break;
   }
 }
@@ -840,6 +934,7 @@ Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {
         PinnedNode() ||
         TrajectoryNode() ||
         StreamPositionNode() ||
+        CardSecretNode() ||
         TemplateNode():
       break;
   }
@@ -1013,6 +1108,15 @@ BodyNode _decodeNode(JsonValue json) {
       if (position.isNotEmpty) refused(position.path, WantedValue.bodyNode);
       return const StreamPositionNode();
     }
+    if (r.has('cardSecret')) {
+      return CardSecretNode(
+        parsedOrRefused(
+          r.value('cardSecret'),
+          CardButton.parse,
+          WantedValue.cardButton,
+        ),
+      );
+    }
     if (r.has('template')) {
       return TemplateNode(
         parsedOrRefused(
@@ -1055,5 +1159,6 @@ Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
   },
   TrajectoryNode() => {'trajectory': <String, Object?>{}},
   StreamPositionNode() => {'streamPosition': <String, Object?>{}},
+  CardSecretNode(:final button) => {'cardSecret': button.wire},
   TemplateNode(:final name) => {'template': name.value},
 };

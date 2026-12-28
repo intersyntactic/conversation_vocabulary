@@ -10,7 +10,7 @@ import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 final hart = Account.parse('hart-bot')!;
 final trajectory = TrajectoryId.parse('a' * 64)!;
 final otherTrajectory = TrajectoryId.parse('c' * 64)!;
-final grantEntry = EntryId.parse('b' * 64)!;
+final drawingRequest = EntryId.parse('b' * 64)!;
 
 JsonPath pathOf(List<Object> steps) => JsonPath([
   for (final step in steps)
@@ -265,7 +265,7 @@ JsonObject teamsBody(
 
 DrawnPost drawn(List<JsonObject> bodies, {TrajectoryId? by}) => DrawnPost.of(
   trajectory: by ?? trajectory,
-  post: grantEntry,
+  drawingRequest: drawingRequest,
   bodies: bodies,
 )!;
 
@@ -329,6 +329,17 @@ final conversationShape = PostShape.fromJson(
   JsonValue.parse(conversationShapeJson()),
 );
 
+/// The place a card's [button] secret goes, in a shape and, as the mark a
+/// drawing leaves, in a body: the two are written the same.
+Map<String, Object?> cardSecret(String button) => {'cardSecret': button};
+
+final approveSecret = ApprovalCardSecret.parse('1' * 64)!;
+final refuseSecret = ApprovalCardSecret.parse('2' * 64)!;
+final cardSecrets = ApprovalCardSecrets.of(
+  approve: approveSecret,
+  refuse: refuseSecret,
+)!;
+
 /// An approval card: the agent's reason, the flight director's account
 /// and the change, each in its own slot, with Approve and Refuse buttons.
 Map<String, Object?> cardShapeJson() => {
@@ -345,7 +356,8 @@ Map<String, Object?> cardShapeJson() => {
       'why': text('slack', source: 'why'),
       'whatItDoes': text('slack', source: 'whatItDoes'),
       'change': text('slack', source: 'change'),
-      'buttons': literal(['approve', 'refuse']),
+      'approve': cardSecret('approve'),
+      'refuse': cardSecret('refuse'),
     }),
   },
   'body': 'card',
@@ -359,7 +371,7 @@ ApprovalCardContent card({
   String why = 'so I can answer the customer',
   String whatItDoes = 'lets this agency post to WhatsApp',
   String change = '{"row": "post-whatsapp"}',
-}) => ApprovalCardContent(
+}) => ApprovalCardContent.showing(
   why: PostText.parse(why)!,
   whatItDoes: PostText.parse(whatItDoes)!,
   change: PostText.parse(change)!,

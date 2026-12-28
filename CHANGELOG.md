@@ -2,7 +2,8 @@
 
 ## 0.17.0
 
-On is_web_request_vocabulary ^0.14.0, where a request body is sealed into
+On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0 and
+is_logbook_vocabulary ^0.12.0. A web request's body is now sealed into
 text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
 holds web_request's `GrantedRequest`s, so this changes the public API.
 
@@ -51,11 +52,36 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   granted only under a card shape.
   `textSlotSources(shape, content, source)` takes the source and is null
   when the content has no such text. `drawFromShape` draws no card.
+- **A card shows hidden characters** (teams_connector found the hole): text
+  such as "Hello" plus variation selectors, which draw as nothing, could be
+  approved unseen. `ApprovalCardContent.showing(...)`, the only way to
+  build one, shows every character that draws as nothing or changes how
+  text reads as a mark such as `⟨U+202E⟩`, and decoding refuses a text it
+  didn't. Letters, marks, digits, punctuation, symbols, a space and a line
+  feed show as they are; everything else is marked. Look-alike letters
+  aren't. Hebrew and Arabic words, which swap places on a screen, are kept
+  in stored order in `whatItDoes` and `change` by U+200E marks around them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
+- **A card's buttons carry secrets** (Nick, 27 Dec, through the
+  coordinator), so a stolen platform token alone can't forge a press.
+  `GrantToPost.of(cardSecrets:)` takes `ApprovalCardSecrets`, two different
+  `ApprovalCardSecret`s of 32 random bytes, for a card and nothing else. A
+  shape places them with `CardSecretNode` (wire `{"cardSecret":
+  "approve"}` or `"refuse"`), and a card shape needs both in every body.
+  Each is in a body exactly once, and nothing else in a card shape may use
+  the key `cardSecret`. A drawing never sees one: it puts the node's `mark`
+  there, the same JSON, and the grant sends the secret, a string, in its
+  place. The grant's JSON holds them, so it must never reach the model. A
+  relay records `ApprovalCardSecretSha256` instead, which
+  `post_endpoint.dart` exports.
 - **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a list
   of exactly that length, each place fitting its own template in order.
   A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
   it: a `ListNode` lets items repeat or go missing, so it can't promise
   that a text is shown (teams_connector asked). `drawFromShape` draws it.
+- **`AnswerToPostGrant` is now `AnswerToDrawingRequest`**, and its `post`,
+  and `DrawnPost`'s and `RefusedToDraw`'s, is `drawingRequest` (wire too):
+  the flight director asks for a drawing before it decides, so nothing has
+  been granted when a connector answers.
 - Every shape's JSON changes: `driver` is required, `address` and
   `response` move under `webRequests`, and each text node needs `source`.
 - **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the

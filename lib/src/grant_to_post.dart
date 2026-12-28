@@ -9,6 +9,7 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart'
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
+import 'approval_card_secret.dart';
 import 'drawn_post.dart';
 import 'escape_table.dart';
 import 'post_content.dart';
@@ -41,13 +42,16 @@ final class GrantToPost {
     this.content,
     this.drawn,
     this.streamPosition,
+    this.cardSecrets,
     this.sending,
   );
 
   /// [drawn] granted as [asAccount] to post [content] to [to], or null
   /// unless every check holds:
   ///
-  /// - [content] is a card only when [shape] is a card shape;
+  /// - [content] is a card only when [shape] is a card shape, and has
+  ///   [cardSecrets] exactly when it is a card, each body then holding
+  ///   each button's secret exactly once;
   /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
   ///   the ones [shape] needs, a pinned base within the shape's;
   /// - [drawn] is for [trajectory], and has at most the shape's
@@ -73,6 +77,7 @@ final class GrantToPost {
     required ApprovedText content,
     required DrawnPost drawn,
     StreamPosition? streamPosition,
+    ApprovalCardSecrets? cardSecrets,
   }) {
     if (to.platform != shape.platform ||
         !shape.admitsPins(to.pinMap) ||
@@ -86,16 +91,23 @@ final class GrantToPost {
         !shape.textSlots.any((slot) => slot.source != TextSource.post)) {
       return null;
     }
+    if ((content is ApprovalCardContent) != (cardSecrets != null)) return null;
     final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
     final body = shape.templates[shape.body]!; // PostShape.of resolves it
     if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
+    final bodies = <JsonObject>[];
+    for (final b in drawn.bodies) {
+      final sent = cardSecrets == null ? b : _withSecrets(b, cardSecrets);
+      if (sent == null) return null;
+      bodies.add(sent);
+    }
     final PostSending sending;
     switch (shape.delivery) {
       case PostAsWebRequests(:final address, :final response):
         final filled = address.filledIn(to.pinned);
         if (filled == null) return null;
         final requests = <GrantedRequest>[];
-        for (final b in drawn.bodies) {
+        for (final b in bodies) {
           // Never null: a fitting body holds only the shape's checked
           // literals and approved text, all interchange text.
           final text = TextRequestBody.of(jsonEncode(b), postContentType);
@@ -121,7 +133,7 @@ final class GrantToPost {
         sending = PostBodiesToConversation._(
           to,
           PinnedConversation._(to.pinned(conversation)!), // admitsPins: there
-          drawn.bodies,
+          bodies,
         );
     }
     return GrantToPost._(
@@ -131,6 +143,7 @@ final class GrantToPost {
       content,
       drawn,
       streamPosition,
+      cardSecrets,
       sending,
     );
   }
@@ -154,6 +167,9 @@ final class GrantToPost {
           drawn: drawn,
           streamPosition: r.has('streamPosition')
               ? _decodeStreamPosition(r.value('streamPosition'))
+              : null,
+          cardSecrets: r.has('cardSecrets')
+              ? ApprovalCardSecrets.fromJson(r.value('cardSecrets'))
               : null,
         ) ??
         refused(json.path, WantedValue.grantToPost);
@@ -181,6 +197,11 @@ final class GrantToPost {
   /// such slot.
   final StreamPosition? streamPosition;
 
+  /// The secrets an approval card's buttons carry; null for a post. They are
+  /// in [sending]'s bodies and in [toJson], since a reader rebuilds those
+  /// bodies, and nowhere else: [drawn] holds a mark in each one's place.
+  final ApprovalCardSecrets? cardSecrets;
+
   /// How the post leaves: the only requests, or bodies, its driver may
   /// send.
   final PostSending sending;
@@ -193,7 +214,11 @@ final class GrantToPost {
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
   ///      "asAccount": <account>, "content": <approved text>,
-  ///      "drawn": <drawn post>, "streamPosition": <position>?}
+  ///      "drawn": <drawn post>, "streamPosition": <position>?,
+  ///      "cardSecrets": {"approve": <hex>, "refuse": <hex>}?}
+  ///
+  /// A card's JSON holds its secrets, so it must never reach the model or a
+  /// log: see [ApprovalCardSecret].
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
@@ -201,6 +226,7 @@ final class GrantToPost {
     'content': encodeApprovedText(content),
     'drawn': drawn.toJson(),
     'streamPosition': ?streamPosition?.toJson(),
+    'cardSecrets': ?cardSecrets?.toJson(),
   });
 }
 
@@ -380,6 +406,44 @@ List<String>? textSlotSources(
   _ => null,
 };
 
+/// [body], which fits a card shape, with each mark a [CardSecretNode] left
+/// replaced by its button's secret; null unless each button's is there
+/// exactly once. [PostShape.of] lets nothing but that node spell a mark in a
+/// card, so no text or literal is ever replaced.
+JsonObject? _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
+  final marks = {
+    for (final button in CardButton.values)
+      CardSecretNode(button).mark: secrets[button].hex,
+  };
+  final placed = <String>[];
+  String? secretFor(JsonObject object) {
+    final secret = marks[object];
+    if (secret != null) placed.add(secret);
+    return secret;
+  }
+
+  Object? filled(JsonValue json) => switch (json) {
+    final JsonObject object =>
+      secretFor(object) ??
+          {
+            for (final (:key, :value, where: _) in object.decodedFields(filled))
+              key: value,
+          },
+    final JsonList list => [for (final item in list) filled(item)],
+    JsonString() ||
+    JsonNumber() ||
+    JsonBoolean() ||
+    JsonNull() => json.toJson(),
+  };
+  final sent = JsonObject.of({
+    for (final (:key, :value, where: _) in body.decodedFields(filled))
+      key: value,
+  });
+  return placed.length == marks.length && placed.toSet().length == marks.length
+      ? sent
+      : null;
+}
+
 /// Whether a drawn body fits a shape, for one grant.
 final class _BodyCheck {
   _BodyCheck(
@@ -466,6 +530,7 @@ final class _BodyCheck {
           null => false,
         },
         TrajectoryNode() => _stringOf(value) == _trajectory.hex,
+        CardSecretNode(:final mark) => _objectOf(value) == mark,
         StreamPositionNode() => switch ((_position, _objectOf(value))) {
           (final position?, final object?) => object == position.toJson(),
           _ => false,

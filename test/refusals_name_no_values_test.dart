@@ -55,10 +55,10 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   'a refusal to draw': (
     RefusedToDraw(
       trajectory: trajectory,
-      post: grantEntry,
+      drawingRequest: drawingRequest,
       why: WhyNotDrawn.tooLong,
     ).toJson(),
-    AnswerToPostGrant.fromJson,
+    AnswerToDrawingRequest.fromJson,
   ),
   'post content': (
     encodePostContent(PostContent(text: PostText.parse('hi')!)),
@@ -166,10 +166,10 @@ void main() {
         decodePostEndpoint(JsonValue.parse(_tooDeep())),
     'a key holding no JSON value, at the door a caller uses': () =>
         decodePostEndpoint(JsonValue.parse({_secret: DateTime(0)})),
-    'a reason a post was not drawn': () => AnswerToPostGrant.fromJson(
+    'a reason a post was not drawn': () => AnswerToDrawingRequest.fromJson(
       JsonValue.parse({
         'trajectory': trajectory.hex,
-        'post': grantEntry.hex,
+        'drawingRequest': drawingRequest.hex,
         'refused': _secret,
       }),
     ),

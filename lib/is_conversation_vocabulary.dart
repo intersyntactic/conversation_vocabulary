@@ -24,6 +24,8 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/approval_card_secret.dart';
+export 'src/approval_card_secret_sha256.dart';
 export 'src/conversation_kind.dart';
 export 'src/draw_from_shape.dart';
 export 'src/drawn_post.dart';
