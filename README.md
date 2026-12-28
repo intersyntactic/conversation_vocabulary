@@ -82,13 +82,20 @@ run of the approved text; the web driver sends what was granted. No core
 program links a connector's code, and the connector sends nothing and holds
 no credentials.
 
-Every byte that leaves is a part of a signed-off shape, approved text, a
+Every byte of a granted post is a part of a signed-off shape, approved text, a
 pinned value the relay vouched for, or a value the flight director fills in
 from its own records: the trajectory's id and a streamed piece's position. Faithful rendering is not promised: a drawing may drop, reorder or
 repeat text, which the connector's own tests answer for. A known limit,
 accepted: which templates a drawing uses, and in what order, is a covert
 channel only a tampered drawing program could use; it carries a few bits a
 post and no new bytes.
+
+Live text, a reply shown while the model is still writing it, is not a post
+and has no `GrantToPost`: nobody approves its words, and this package checks
+only that they fit. What bounds it is the shape and the pinned values
+`drawLiveTextFromShape` is given, and the live permission the flight
+director writes, which names the driver, the place and the shape. A driver
+that draws live text must hold one.
 
 - `PostShape`: how one platform's posts look, as data, made by `of` or
   read by `fromJson`, refused when a template or escape table it names

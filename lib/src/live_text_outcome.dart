@@ -5,7 +5,11 @@ library;
 import 'dart:convert' show jsonEncode, utf8;
 
 import 'package:checked_json/checked_json.dart'
-    show JsonFieldException, JsonObject, JsonValue, isInterchangeText;
+    show
+        JsonFieldException,
+        JsonObject,
+        JsonValue,
+        replaceNonInterchangeCharacters;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart' show Outcome;
@@ -25,20 +29,25 @@ final class ReplacedLiveTexts {
   /// No text shown was replaced by one it isn't the start of.
   static final none = ReplacedLiveTexts._(const []);
 
-  /// [texts], in the order they were shown. Null when one is empty, since
-  /// the empty text is the start of every text; when one holds a
-  /// noncharacter, which JSON can't carry, so it was never shown; or when
-  /// their JSON list is longer than [replacedLiveTextsByteLimit] in UTF-8.
+  /// [texts], in the order they were shown, each noncharacter replaced by
+  /// U+FFFD: JSON can't carry one, so a text holding one can only have been
+  /// shown that way. Null when one is empty, since the empty text is the
+  /// start of every text, or when their JSON list is longer than
+  /// [replacedLiveTextsByteLimit] in UTF-8.
   /// JSON's escapes count, so one [LiveText] of control characters can be
   /// too long by itself.
   static ReplacedLiveTexts? of(Iterable<LiveText> texts) {
-    final replaced = ReplacedLiveTexts._(texts);
+    final replaced = ReplacedLiveTexts._(texts.map(_asShown));
     final strings = replaced._strings;
-    if (strings.any((s) => s.isEmpty || !isInterchangeText(s))) return null;
+    if (strings.any((s) => s.isEmpty)) return null;
     return utf8.encode(jsonEncode(strings)).length > replacedLiveTextsByteLimit
         ? null
         : replaced;
   }
+
+  static LiveText _asShown(LiveText text) =>
+      // A replacement is never longer in UTF-8 and never half a pair.
+      LiveText.of(replaceNonInterchangeCharacters(text.text))!;
 
   /// [json] read back as [toJson] wrote it. A [JsonFieldException] naming the
   /// path to the fault for anything it doesn't write, an empty list included.

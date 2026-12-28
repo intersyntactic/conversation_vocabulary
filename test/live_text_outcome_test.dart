@@ -84,8 +84,16 @@ void main() {
       expect(ReplacedLiveTexts.of([_live('a'), _live('')]), isNull);
     });
 
-    test('never hold a noncharacter, which was never shown', () {
-      expect(ReplacedLiveTexts.of([_live('a\uFFFE')]), isNull);
+    test('hold each noncharacter as it was shown, replaced', () {
+      final replaced = _replaced(['a\uFFFEb', 'a\u{1FFFF}b', '\uFDD0']);
+      expect(replaced.toJson(), {
+        'replaced': ['a\uFFFDb', 'a\uFFFDb', '\uFFFD'],
+      });
+    });
+
+    test('can be the longest live text, all of it noncharacters', () {
+      final longest = '\uFFFE' * (LiveText.maxBytes ~/ 3);
+      expect(ReplacedLiveTexts.of([_live(longest)]), isNotNull);
     });
 
     test('take at most 128 KiB as a JSON list, and not a byte more', () {
