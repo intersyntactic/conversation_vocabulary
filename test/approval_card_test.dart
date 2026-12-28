@@ -273,6 +273,16 @@ void main() {
           'a sign an older app takes for a letter',
         ),
         (
+          'a \u0663\u0897\u0664',
+          '${mark}a \u0663$mark\u0897$mark\u0664$mark',
+          'a combining mark an older app takes for a letter',
+        ),
+        (
+          'a \u0663\u{10D40}',
+          '${mark}a \u0663$mark\u{10D40}$mark',
+          'a digit an older app takes for a letter',
+        ),
+        (
           'a \u06F1\u06F2',
           '${mark}a \u06F1$mark\u06F2$mark',
           'each sign by itself',

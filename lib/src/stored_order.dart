@@ -86,13 +86,14 @@ const _arabicNumber = <(int, int)>[
   (0x0890, 0x0891),
   (0x08E2, 0x08E2),
   (0x10D30, 0x10D39),
-  (0x10D40, 0x10D49),
   (0x10E60, 0x10E7E),
 ];
 
 /// Combining marks, Bidi_Class NSM in the same file, that are written with
 /// right-to-left letters: those in the blocks below and the ones any script
-/// may use. A table, never the SDK's own data, so two programs built with
+/// may use. Ones newer than Unicode 14 are left out, here and among the
+/// numbers above: an app that doesn't know one takes it for a letter, so
+/// each is a sign of its own. A table, never the SDK's own data, so two programs built with
 /// different SDKs put the marks in the same places.
 const _combining = <(int, int)>[
   (0x0300, 0x036F),
@@ -118,10 +119,10 @@ const _combining = <(int, int)>[
   (0x0825, 0x0827),
   (0x0829, 0x082D),
   (0x0859, 0x085B),
-  (0x0897, 0x089F),
+  (0x0898, 0x089F),
   (0x08CA, 0x08E1),
   (0x08E3, 0x08FF),
-  (0x1AB0, 0x1AF0),
+  (0x1AB0, 0x1ACE),
   (0x1DC0, 0x1DFF),
   (0x20D0, 0x20F0),
   (0xFB1E, 0xFB1E),
@@ -133,10 +134,7 @@ const _combining = <(int, int)>[
   (0x10A3F, 0x10A3F),
   (0x10AE5, 0x10AE6),
   (0x10D24, 0x10D27),
-  (0x10D69, 0x10D6D),
   (0x10EAB, 0x10EAC),
-  (0x10ECB, 0x10ECF),
-  (0x10EF0, 0x10EFF),
   (0x10F46, 0x10F50),
   (0x10F82, 0x10F85),
   (0x1E8D0, 0x1E8D6),
