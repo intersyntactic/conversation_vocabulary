@@ -214,6 +214,54 @@ void main() {
     });
   });
 
+  test('contents the logbook could not hold inside a grant are refused, so '
+      'every grant can be written', () {
+    // At the top of the body a value sits two levels deep in its message and
+    // five in its grant.
+    final shape = postShape(
+      withBody(conversationShapeJson(), object({'blocks': place('blocks')})),
+    );
+    OrdinaryPostGrant? grant(Object? blocks) =>
+        grantPost(shape, xflowEndpoint, [
+          {'blocks': blocks},
+        ]);
+    Object? nested(int levels) {
+      Object? value = 1;
+      for (var i = 0; i < levels; i++) {
+        value = [value];
+      }
+      return value;
+    }
+
+    var refused = 0;
+    var granted = 0;
+    for (var levels = jsonObjectNestingLimit - 40; ; levels++) {
+      final DrawnPost drawing;
+      try {
+        drawing = drawn([
+          {'blocks': nested(levels)},
+        ]);
+        drawing.toJson();
+      } on JsonFieldException {
+        break; // deeper than any drawing can be
+      }
+      final post = grant(nested(levels));
+      if (post == null) {
+        refused++;
+      } else {
+        granted++;
+        JsonObject.of({
+          'body': {'granted': post.toJson()},
+        });
+      }
+    }
+    expect(granted, greaterThan(0));
+    expect(refused, greaterThan(0), reason: 'drawn, but too deep to grant');
+
+    expect(grant(List.filled(jsonValueCountLimit - 500, 0)), isNull);
+    expect(grant(List.filled(jsonValueCountLimit - 5000, 0)), isNotNull);
+  });
+
   group('a post as a whole', () {
     test('drawn for another trajectory is refused', () {
       expect(

@@ -22,7 +22,7 @@ sealed class PostPart extends PostField {
 
 /// Exactly [value], such as WhatsApp's `"messaging_product": "whatsapp"`,
 /// `"preview_url": false`, or the field that says what kind of message this
-/// is, which is always one of these and never a connector's contents.
+/// is, which whoever signs a shape makes one of these and never a place.
 final class FixedPart extends PostPart {
   const FixedPart(this.value);
 

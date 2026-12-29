@@ -123,7 +123,8 @@ final class OrdinaryPostGrant extends GrantToPost {
   /// within the shape's and a pinned segment one its `oneOf` lists, when it
   /// has one); [drawn] is for [trajectory]; and it has at most the shape's
   /// [OrdinaryPostShape.maxRequestsPerPost] messages, each filling exactly
-  /// the places its message has, one that takes text with a string.
+  /// the places its message has, one that takes text with a string. Null too
+  /// when the grant is deeper or larger than a logbook entry can hold.
   static OrdinaryPostGrant? of({
     required OrdinaryPostShape shape,
     required PostEndpoint to,
@@ -139,9 +140,10 @@ final class OrdinaryPostGrant extends GrantToPost {
     );
     if (messages == null) return null;
     final sending = _sendingOf(shape, to, asAccount, messages);
-    return sending == null
-        ? null
-        : OrdinaryPostGrant._(shape, to, asAccount, drawn, sending);
+    if (sending == null) return null;
+    return _ifRecordable(
+      OrdinaryPostGrant._(shape, to, asAccount, drawn, sending),
+    );
   }
 
   @override
@@ -208,17 +210,18 @@ final class ApprovalCardGrant extends GrantToPost {
     final sent = _withSecrets(drawn.body, cardSecrets);
     if (sent == null) return null;
     final sending = _sendingOf(shape, to, asAccount, [sent]);
-    return sending == null
-        ? null
-        : ApprovalCardGrant._(
-            shape,
-            to,
-            asAccount,
-            content,
-            drawn,
-            cardSecrets,
-            sending,
-          );
+    if (sending == null) return null;
+    return _ifRecordable(
+      ApprovalCardGrant._(
+        shape,
+        to,
+        asAccount,
+        content,
+        drawn,
+        cardSecrets,
+        sending,
+      ),
+    );
   }
 
   @override
@@ -254,6 +257,22 @@ final class ApprovalCardGrant extends GrantToPost {
     'drawn': drawn.toJson(),
     'cardSecrets': cardSecrets.toJson(),
   });
+}
+
+/// [grant], or null when a logbook entry couldn't hold its JSON within
+/// checked_json's limits, with room left for what the entry puts around it:
+/// what a connector drew may fit them alone and not inside a grant.
+G? _ifRecordable<G extends GrantToPost>(G grant) {
+  try {
+    Object? entry = [grant.toJson(), for (var i = 0; i < 1000; i++) null];
+    for (var level = 0; level < 10; level++) {
+      entry = [entry];
+    }
+    JsonObject.of({'entry': entry});
+    return grant;
+  } on JsonFieldException {
+    return null;
+  }
 }
 
 /// How [bodies] leave under [shape], which admits [to]: null when the
