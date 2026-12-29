@@ -35,6 +35,7 @@ void main() {
       teamsShape,
       conversationShape,
       liveShape,
+      noticeShape,
       cardShape,
     ]) {
       final back = PostShape.fromJson(
@@ -50,6 +51,7 @@ void main() {
     expect(teamsShape.toJson(), teamsShapeJson());
     expect(conversationShape.toJson(), conversationShapeJson());
     expect(liveShape.toJson(), liveShapeJson());
+    expect(noticeShape.toJson(), noticeShapeJson());
     expect(cardShape.toJson(), cardShapeJson());
   });
 
@@ -67,6 +69,7 @@ void main() {
     for (final json in [
       {...slackShapeJson(), 'approvalCard': cardShapeJson()['approvalCard']},
       {...conversationShapeJson(), 'liveText': liveShapeJson()['liveText']},
+      {...conversationShapeJson(), 'notice': noticeShapeJson()['notice']},
       {...slackShapeJson()}..remove('post'),
     ]) {
       expect(() => _read(json), throwsA(isA<JsonFieldException>()));
@@ -196,8 +199,11 @@ void main() {
     }
 
     test('a string JSON can not carry, built in code', () {
-      expect(ObjectPart.of({'\uFFFE': const TrajectoryPart()}), isNull);
-      expect(ObjectPart.of({'a': const TrajectoryPart()}), isNotNull);
+      expect(
+        ObjectPart.of<InAPost>({'\uFFFE': const TrajectoryPart()}),
+        isNull,
+      );
+      expect(ObjectPart.of<InAPost>({'a': const TrajectoryPart()}), isNotNull);
       ApprovalCardShape? withTable(String replacement) => ApprovalCardShape.of(
         platform: cardShape.platform,
         driver: DriverName.parse(webDriver)!,
@@ -229,6 +235,20 @@ void main() {
         'no known kind, such as a card\'s',
         object({
           'a': {'literal': 1},
+        }),
+        '`post.body.object{0}` $notAPart',
+      ),
+      (
+        'a notice\'s sentence',
+        object({'a': sentence}),
+        '`post.body.object{0}` $notAPart',
+      ),
+      (
+        'a notice\'s word for whether the turn ends',
+        object({
+          'a': {
+            'whetherTurnEnds': {'ends': 1, 'goesOn': 2},
+          },
         }),
         '`post.body.object{0}` $notAPart',
       ),

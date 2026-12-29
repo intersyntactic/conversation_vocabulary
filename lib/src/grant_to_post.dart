@@ -19,6 +19,7 @@ import 'post_endpoint.dart';
 import 'post_shape.dart';
 import 'posted_message.dart';
 import 'server_assigned_message_id.dart';
+import 'refusal_notice.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
@@ -27,8 +28,8 @@ import 'shape_names.dart';
 final postContentType = ContentType.parse('application/json; charset=utf-8')!;
 // a well-formed media type
 
-/// A message the flight director granted, a post ([OrdinaryPostGrant]) or
-/// an approval card ([ApprovalCardGrant]): carried by the shape's [driver]
+/// A message the flight director granted, a post ([OrdinaryPostGrant]), an
+/// approval card ([ApprovalCardGrant]) or a notice ([NoticeGrant]): carried by the shape's [driver]
 /// as [sending] says, as web requests to the address [shape] and [to] fill
 /// in, as [asAccount], or as bodies to the conversation [to] pins.
 ///
@@ -36,7 +37,7 @@ final postContentType = ContentType.parse('application/json; charset=utf-8')!;
 /// that was given, so whoever reads a grant back builds the same requests the
 /// same way.
 sealed class GrantToPost {
-  const GrantToPost._(this.to, this.asAccount, this.sending);
+  const GrantToPost._(this.to, this.asAccount, this.trajectory, this.sending);
 
   /// [json] read back as [toJson] wrote it, through the `of` its shape's kind
   /// calls for, so a reader builds exactly the requests the flight director
@@ -73,8 +74,21 @@ sealed class GrantToPost {
               cardSecrets: ApprovalCardSecrets.fromJson(r.value('cardSecrets')),
             ) ??
             refused(json.path, WantedValue.approvalCardGrant);
+      case final NoticeShape shape:
+        return NoticeGrant.of(
+              shape: shape,
+              to: to,
+              asAccount: asAccount,
+              trajectory: parsedOrRefused(
+                r.value('trajectory'),
+                TrajectoryId.parse,
+                WantedValue.trajectoryId,
+              ),
+              notice: RefusalNotice.fromJson(r.value('notice')),
+            ) ??
+            refused(json.path, WantedValue.noticeGrant);
       case LiveTextShape():
-        refused(shapeJson.path, WantedValue.shapeOfAPostOrCard);
+        refused(shapeJson.path, WantedValue.shapeAGrantGoesUnder);
     }
   });
 
@@ -88,8 +102,8 @@ sealed class GrantToPost {
   /// The account the rules let a message to [to] go as.
   final Account asAccount;
 
-  /// What the connector drew.
-  AnswerToDrawingRequest get drawn;
+  /// The trajectory the message is posted in.
+  final TrajectoryId trajectory;
 
   /// How the message leaves: the only requests, or bodies, its driver may
   /// send.
@@ -114,6 +128,7 @@ final class OrdinaryPostGrant extends GrantToPost {
     this.shape,
     super.to,
     super.asAccount,
+    super.trajectory,
     this.drawn,
     super.sending,
   ) : super._();
@@ -142,14 +157,14 @@ final class OrdinaryPostGrant extends GrantToPost {
     final sending = _sendingOf(shape, to, asAccount, messages);
     if (sending == null) return null;
     return _ifRecordable(
-      OrdinaryPostGrant._(shape, to, asAccount, drawn, sending),
+      OrdinaryPostGrant._(shape, to, asAccount, trajectory, drawn, sending),
     );
   }
 
   @override
   final OrdinaryPostShape shape;
 
-  @override
+  /// What the connector put in each place.
   final DrawnPost drawn;
 
   /// This grant as the logbook holds it:
@@ -172,6 +187,7 @@ final class ApprovalCardGrant extends GrantToPost {
     this.shape,
     super.to,
     super.asAccount,
+    super.trajectory,
     this.content,
     this.drawn,
     this.cardSecrets,
@@ -216,6 +232,7 @@ final class ApprovalCardGrant extends GrantToPost {
         shape,
         to,
         asAccount,
+        trajectory,
         content,
         drawn,
         cardSecrets,
@@ -231,7 +248,7 @@ final class ApprovalCardGrant extends GrantToPost {
   /// names.
   final ApprovalCardContent content;
 
-  @override
+  /// What the connector drew, as [of] checked it.
   final DrawnApprovalCard drawn;
 
   /// The secrets the card's buttons carry. They are in [sending]'s bodies and
@@ -256,6 +273,63 @@ final class ApprovalCardGrant extends GrantToPost {
     'content': encodeApprovedText(content),
     'drawn': drawn.toJson(),
     'cardSecrets': cardSecrets.toJson(),
+  });
+}
+
+/// A notice granted under a [NoticeShape]: our side wrote all of it, so there
+/// is no drawing and no connector had a say in it.
+final class NoticeGrant extends GrantToPost {
+  const NoticeGrant._(
+    this.shape,
+    super.to,
+    super.asAccount,
+    super.trajectory,
+    this.notice,
+    super.sending,
+  ) : super._();
+
+  /// [notice] granted as [asAccount] to tell [to], in [trajectory]. Null when
+  /// [shape] doesn't admit [to], which [PostShape.admits] tells apart; when
+  /// the sentence, escaped, is longer than [shape] takes, so a shorter one is
+  /// needed; or when the grant is more than a logbook entry can hold.
+  static NoticeGrant? of({
+    required NoticeShape shape,
+    required PostEndpoint to,
+    required Account asAccount,
+    required TrajectoryId trajectory,
+    required RefusalNotice notice,
+  }) {
+    final message = shape.message(
+      to: to,
+      trajectory: trajectory,
+      sentence: notice.sentence,
+      endsTurn: notice.endsTurn,
+    );
+    if (message == null) return null;
+    final sending = _sendingOf(shape, to, asAccount, [message]);
+    if (sending == null) return null;
+    return _ifRecordable(
+      NoticeGrant._(shape, to, asAccount, trajectory, notice, sending),
+    );
+  }
+
+  @override
+  final NoticeShape shape;
+
+  final RefusalNotice notice;
+
+  /// This grant as the logbook holds it:
+  ///
+  ///     {"shape": <post shape>, "to": <post endpoint>,
+  ///      "asAccount": <account>, "trajectory": <id>,
+  ///      "notice": {"sentence": <text>, "endsTurn": <bool>}}
+  @override
+  JsonObject toJson() => JsonObject.of({
+    'shape': shape.toJson(),
+    'to': encodePostEndpoint(to),
+    'asAccount': encodeAccount(asAccount),
+    'trajectory': trajectory.hex,
+    'notice': notice.toJson(),
   });
 }
 

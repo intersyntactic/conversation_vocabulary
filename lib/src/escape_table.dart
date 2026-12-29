@@ -1,7 +1,7 @@
-/// How a card's text slot must escape its text.
+/// How a card's or a notice's text must be escaped.
 library;
 
-/// What each character of a card's text becomes in one kind of text slot,
+/// What each character of a card's or a notice's text becomes in one place,
 /// such as Slack's `&` to `&amp;`, `<` to `&lt;` and `>` to `&gt;`. A
 /// character the table doesn't list stays as it is, so the empty table
 /// leaves text unchanged. JSON's own escaping is the wire's, never a
