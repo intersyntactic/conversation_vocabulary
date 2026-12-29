@@ -23,7 +23,8 @@ const _notAPost =
 
 const _notACard =
     '`granted` is not the shape of an approval card, which pins something, '
-    'names only the escape tables it gives, shows the reason at most once, and '
+    'names only the escape tables it gives, none of which hides a character, '
+    'shows the reason at most once, and '
     'each field of whatItDoes and of change once with its label and value, and '
     'has each button\'s value once';
 
@@ -253,6 +254,16 @@ void main() {
         _notACard,
       ),
       ('a card of no bytes', cardShapeJson(mostBytes: 0), _notACard),
+      for (final hides in ['', '\u200B', ' \u200E', '\u00A0'])
+        (
+          'a card whose escapes hide a character as "${hides.codeUnits}"',
+          cardShapeJson(
+            escapeTables: {
+              'slack': {'*': hides},
+            },
+          ),
+          _notACard,
+        ),
     ]) {
       test(what, () {
         expect(
@@ -281,6 +292,60 @@ void main() {
       expect(withTable('&lt;'), isNotNull);
       expect(withTable('\uD800'), isNull);
     });
+  });
+
+  test('a list with a most reads back in every kind of shape', () {
+    Map<String, Object?> atMost(List<Object?> items) => {
+      'listOfAtMost': {'most': 9, 'items': items},
+    };
+    for (final json in [
+      withBody(
+        conversationShapeJson(),
+        object({
+          'a': atMost([place('text')]),
+        }),
+      ),
+      withBody(
+        liveShapeJson(),
+        object({
+          'a': atMost([place('text', takes: 'text')]),
+        }),
+      ),
+      withBody(
+        noticeShapeJson(),
+        object({
+          'a': atMost([sentence]),
+        }),
+      ),
+      cardShapeJson(
+        blocks: [
+          eachField('whatItDoes', [
+            atMost([label]),
+            {
+              'valueInBlocks': atMost([
+                {'textBlock': style()},
+              ]),
+            },
+          ]),
+          eachField('change'),
+        ],
+      ),
+    ]) {
+      expect(_read(json).toJson(), json);
+    }
+  });
+
+  test('a card may space out its spaces and line ends', () {
+    expect(
+      _read(
+        cardShapeJson(
+          escapeTables: {
+            'slack': {' ': '\u00A0\u200B', '\n': '\n\u200E', '*': '∗\u200E'},
+          },
+        ),
+      ),
+      isA<ApprovalCardShape>(),
+    );
   });
 
   group('a malformed part of a post is refused where it is', () {
@@ -418,13 +483,13 @@ void main() {
         'a text with no room',
         why(style(maxLength: 0)),
         '`approvalCard.body.object{1}.list[0].why` is not a text style with a '
-            'maxLength of 1 or more',
+            'maxLength and any wrapEvery of 1 or more',
       ),
       (
         'places to wrap after no characters',
         why(style(wrapEvery: 0)),
-        '`approvalCard.body.object{1}.list[0].why.wrap` is not places to '
-            'wrap: every 1 or more characters, never nothing',
+        '`approvalCard.body.object{1}.list[0].why` is not a text style with a '
+            'maxLength and any wrapEvery of 1 or more',
       ),
       (
         'a list with less room than it names',

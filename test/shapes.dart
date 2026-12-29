@@ -48,11 +48,7 @@ Map<String, Object?> style({
   String escape = 'slack',
   int maxLength = 4000,
   int? wrapEvery,
-}) => {
-  'escape': escape,
-  'maxLength': maxLength,
-  if (wrapEvery != null) 'wrap': {'every': wrapEvery, 'put': '|'},
-};
+}) => {'escape': escape, 'maxLength': maxLength, 'wrapEvery': ?wrapEvery};
 
 /// The agent's reason, a field's label and its value, in a card.
 Map<String, Object?> why([Map<String, Object?>? as]) => {'why': as ?? style()};

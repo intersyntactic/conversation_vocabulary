@@ -185,8 +185,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
   - `CardSecretPart`, each button's secret, exactly once.
   - `ListPart.ofAtMost`, a list with a most, such as Slack's 50 blocks.
   - Each text has a `CardTextStyle`: its escape table, its `maxLength` in
-    UTF-16 code units once written, and `PlacesToWrap` in a long run of
-    characters, which an app may otherwise cut off at a card's edge.
+    UTF-16 code units once written, and `wrapEvery`, after how many characters
+    a run with no space gets an invisible place to wrap, since an app may
+    otherwise cut it off at a card's edge.
 
   `write(…)` gives a `CardWriting`: `CardWritten`, `CardTooLong` with what is
   too long, or `CardNotForThisConversation`. A signer checks that nothing a

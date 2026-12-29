@@ -3,8 +3,6 @@
 /// into parts.
 library;
 
-import 'package:checked_json/checked_json.dart' show isInterchangeText;
-
 import 'escape_table.dart';
 import 'stored_order.dart';
 
@@ -29,63 +27,64 @@ final _uncut = RegExp(
 /// A character a person can see.
 final _visible = RegExp(r'[^ \n\u200E]', unicode: true);
 
-/// Places for an app to wrap a long run of characters: [put] goes in after
-/// every [every] characters with no space or line end among them. Without
-/// one, an app may cut the run off at the edge of a card and say nothing.
-///
-/// It never goes beside a character of a right-to-left script, since it would
-/// break how Arabic letters join.
-final class PlacesToWrap {
-  const PlacesToWrap._(this.every, this.put);
-
-  /// Null when [every] is below 1, or [put] is empty or text JSON can't
-  /// carry. [put] is the shape's own, such as U+200B: a signer checks that it
-  /// draws as nothing.
-  static PlacesToWrap? of({required int every, required String put}) =>
-      every < 1 || put.isEmpty || !isInterchangeText(put)
-      ? null
-      : PlacesToWrap._(every, put);
-
-  final int every;
-  final String put;
-}
+/// Where an app may wrap a long run of characters: U+200B, which Unicode has
+/// for this and which draws as nothing. A card's text can't hold one of its
+/// own, since a hidden character there is shown as a mark.
+const placeToWrap = '\u200B';
 
 /// One uncut piece of a text: what it is, what is written for it, and what
 /// goes [before] it unless it starts a block.
 typedef _Piece = ({String text, String before, String written});
 
-List<_Piece> _piecesOf(String text, EscapeTable table, PlacesToWrap? wrap) {
+/// [text]'s pieces, a [placeToWrap] before one that would make a run with no
+/// space or line end longer than [wrapEvery] characters. A mark such as
+/// `⟨U+202E⟩` counts as the characters it is shown by.
+///
+/// Inside a word of right-to-left letters, whose shapes one might break, it
+/// waits until the run would be twice that long, and then goes in all the
+/// same: an app may cut a run off at the edge of a card and say nothing, so
+/// no text may go on without one.
+List<_Piece> _piecesOf(String text, EscapeTable table, int? wrapEvery) {
   final pieces = <_Piece>[];
-  var unbroken = 0;
+  var run = 0;
+  var inRightToLeftWord = false;
   for (final match in _uncut.allMatches(text)) {
     final piece = match[0]!; // the whole match
     if (piece.isEmpty) continue;
+    final width = piece.startsWith('⟨') ? piece.length : 1;
     final rightToLeft = piece.runes.any(isInRightToLeftBlock);
-    if (_isSpace(piece)) unbroken = 0;
-    final wraps = wrap != null && unbroken >= wrap.every && !rightToLeft;
-    if (wraps) unbroken = 0;
+    final most = wrapEvery == null
+        ? null
+        : inRightToLeftWord && rightToLeft
+        ? 2 * wrapEvery
+        : wrapEvery;
+    final wraps =
+        most != null && run > 0 && run + width > most && !_isSpace(piece);
+    if (wraps) run = 0;
     pieces.add((
       text: piece,
-      before: wraps ? wrap.put : '',
+      before: wraps ? placeToWrap : '',
       written: table.escape(piece),
     ));
-    unbroken = _isSpace(piece) || _endsLine(piece) || rightToLeft
-        ? 0
-        : unbroken + 1;
+    run = _isSpace(piece) || _endsLine(piece) ? 0 : run + width;
+    // A U+200E ends a word: `inStoredOrder` puts one after each.
+    inRightToLeftWord = rightToLeft && !piece.endsWith('\u200E');
   }
   return pieces;
 }
 
-/// The whole of [text], escaped by [table], with [wrap]'s places in it.
-String wholeText(String text, EscapeTable table, PlacesToWrap? wrap) => [
-  for (final piece in _piecesOf(text, table, wrap))
+/// The whole of [text], escaped by [table], with a [placeToWrap] in each run
+/// longer than [wrapEvery] characters, when that isn't null.
+String wholeText(String text, EscapeTable table, int? wrapEvery) => [
+  for (final piece in _piecesOf(text, table, wrapEvery))
     piece.before + piece.written,
 ].join();
 
 /// [text] in blocks of at most [maxLength] UTF-16 code units, each escaped by
-/// [table], with [wrap]'s places in it. Joined in order, with [lineContinues]
-/// taken from the start of each block that has it and the places to wrap
-/// taken out, they are the whole text.
+/// [table], with a [placeToWrap] in each run longer than [wrapEvery]
+/// characters. Joined in order, with [lineContinues] taken from the start of
+/// each block that has it and the places to wrap taken out, they are the
+/// whole text.
 ///
 /// Null when [text] is empty, when a block would show nothing, as one of
 /// thousands of blank lines would, or when [maxLength] is too short for a
@@ -100,9 +99,9 @@ List<String>? textInBlocks(
   String text,
   EscapeTable table,
   int maxLength, {
-  PlacesToWrap? wrap,
+  int? wrapEvery,
 }) {
-  final pieces = _piecesOf(text, table, wrap);
+  final pieces = _piecesOf(text, table, wrapEvery);
   if (pieces.isEmpty) return null;
   final texts = [for (final piece in pieces) piece.text];
   final continues = table.escape(lineContinues);

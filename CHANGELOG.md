@@ -29,7 +29,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   - `whatItDoes` and `change` are lists of `CardField`s, a label and a value,
     each shown in a place of its own (`EachField`).
   - A value longer than one block goes over several (`ValueInBlocks`).
-  - `PlacesToWrap` go in long runs of characters, which phones cut off.
+  - A long run of characters gets places to wrap (`wrapEvery`), since phones
+    cut one off.
   - The limits are the shape's: each text's, a list's and the whole card's.
 - **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
   a `RefusalNotice`, the flight director's sentence and whether the refusal

@@ -221,6 +221,7 @@ sealed class PostShape {
   ///     {"trajectory": {}}
   ///     {"object": {<key>: <part>, ...}}
   ///     {"list": [<part>, ...]}
+  ///     {"listOfAtMost": {"most": <int>, "items": [<part>, ...]}}
   ///
   /// or, in a post and live text, of which the last two may only be a value
   /// in an `object`:
@@ -240,7 +241,6 @@ sealed class PostShape {
   ///
   ///     {"why": <style>}
   ///     {"cardSecret": "approve"} or {"cardSecret": "refuse"}
-  ///     {"listOfAtMost": {"most": <int>, "items": [<part>, ...]}}
   ///
   /// and, as an entry of a list, once for `whatItDoes` and once for `change`:
   ///
@@ -258,8 +258,7 @@ sealed class PostShape {
   ///
   /// A text style is:
   ///
-  ///     {"escape": <table name>, "maxLength": <int>,
-  ///      "wrap": {"every": <int>, "put": <text>}?}
+  ///     {"escape": <table name>, "maxLength": <int>, "wrapEvery": <int>?}
   JsonObject toJson() => JsonObject.of({
     'platform': platform.value,
     'driver': driver.name,
@@ -523,7 +522,8 @@ final class ApprovalCardShape extends PostShape {
   /// once, each with its label once and its value once, and holds each
   /// button's secret once. Null too when it shows the agent's reason more than
   /// once; when a value's block doesn't hold one part of it; when an escape
-  /// table it names isn't given, or one holds text JSON can't carry; when
+  /// table it names isn't given, or one holds text JSON can't carry or would
+  /// leave a character other than a space or line end showing nothing; when
   /// [mostBytes] is below 1; or when nothing is pinned.
   static ApprovalCardShape? of({
     required PlatformName platform,
@@ -536,7 +536,10 @@ final class ApprovalCardShape extends PostShape {
     final parts = partsIn(body).toList();
     final tables = escapeTables.values.every(
       (table) => table.replacements.every(
-        (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
+        (r) =>
+            isInterchangeText(r.$1) &&
+            isInterchangeText(r.$2) &&
+            (_blank.hasMatch(r.$1) || !_blank.hasMatch(r.$2)),
       ),
     );
     final styles = [
@@ -576,6 +579,12 @@ final class ApprovalCardShape extends PostShape {
     );
     return shape.pinNames.isEmpty ? null : shape;
   }
+
+  /// Nothing a person can see.
+  static final _blank = RegExp(
+    r'^[\s\p{Default_Ignorable_Code_Point}\p{C}\p{Z}]*$',
+    unicode: true,
+  );
 
   static bool _showsALabelAndAValue(EachField each) {
     final parts = partsIn(each).toList();
@@ -644,8 +653,8 @@ sealed class CardWriting {
   const CardWriting();
 }
 
-/// The whole card, its buttons' secrets in it, so it must never reach the
-/// model or a log.
+/// The whole card, its buttons' secrets in it, so neither it nor its [message]
+/// must ever reach the model or a log.
 final class CardWritten extends CardWriting {
   const CardWritten(this.message);
 

@@ -9,11 +9,12 @@ import 'package:test/test.dart';
 
 final _slack = EscapeTable.of({'&': '&amp;', '<': '&lt;', '>': '&gt;'})!;
 
+/// [text] with each place to wrap shown as `|`.
 String _wrapped(String text, {int every = 3, EscapeTable? table}) => wholeText(
   text,
   table ?? EscapeTable.none,
-  PlacesToWrap.of(every: every, put: '|'),
-);
+  every,
+).replaceAll(placeToWrap, '|');
 
 void main() {
   group('a text is cut', () {
@@ -175,6 +176,7 @@ void main() {
       ]) {
         expect(_wrapped(text), wrapped);
       }
+      expect(wholeText('abcdef', EscapeTable.none, null), 'abcdef');
     });
 
     test('count characters, never parting one, a mark or an escape', () {
@@ -183,41 +185,75 @@ void main() {
         'e\u0301e\u0301e\u0301|e\u0301',
       );
       expect(_wrapped('😀😀😀😀'), '😀😀😀|😀');
-      expect(_wrapped('ab⟨U+202E⟩c'), 'ab⟨U+202E⟩|c');
       expect(_wrapped('&&&&', table: _slack), '&amp;&amp;&amp;|&amp;');
+      expect(
+        _wrapped('ab⟨U+202E⟩c'),
+        'ab|⟨U+202E⟩|c',
+        reason: 'a mark is as wide as what it is shown by',
+      );
     });
 
-    test('never go beside a right-to-left letter', () {
+    test('go beside a right-to-left word, and inside one only when it is '
+        'twice as long', () {
+      const mark = '\u200E';
       const arabic = '\u0633\u0645\u0643\u0644\u0633\u0645';
-      expect(_wrapped(arabic), arabic);
-      expect(_wrapped('abc$arabic'), 'abc$arabic');
-      expect(_wrapped('${arabic}abcd'), '${arabic}abc|d');
+      expect(_wrapped('$arabic$mark'), '$arabic$mark');
+      expect(_wrapped('${arabic}abc'), '$arabic|abc');
+      expect(_wrapped('$arabic${mark}abcd'), '$arabic$mark|abc|d');
+      expect(_wrapped('abc$arabic'), 'abc|$arabic');
+      expect(_wrapped('$arabic\u0643'), '$arabic|\u0643');
     });
 
-    test('are never none, nor something JSON can not carry', () {
-      expect(PlacesToWrap.of(every: 0, put: '|'), isNull);
-      expect(PlacesToWrap.of(every: 1, put: ''), isNull);
-      expect(PlacesToWrap.of(every: 1, put: '\uFFFE'), isNull);
-      expect(PlacesToWrap.of(every: 1, put: '|'), isNotNull);
+    test('leave no long run in any text, whatever is mixed into it', () {
+      final random = Random(3);
+      const pieces = [
+        'a',
+        'b',
+        '&',
+        '⟨U+202E⟩',
+        '😀',
+        '\u05D0', // Hebrew, as an agent's reason holds it
+        '\u0633',
+        '\u05D0\u200E', // and as a value does
+        ' ',
+        '\n',
+      ];
+      for (var run = 0; run < 20000; run++) {
+        // Mostly without the space and the line end, which end a run.
+        final among = random.nextInt(4) == 0 ? pieces.length : 8;
+        final text = [
+          for (var i = random.nextInt(80) + 1; i > 0; i--)
+            pieces[random.nextInt(among)],
+        ].join();
+        final wrapped = _wrapped(text, every: 10);
+        expect(wrapped.replaceAll('|', ''), text);
+        for (final stretch in wrapped.split(RegExp(r'[ \n|]'))) {
+          expect(
+            stretch.replaceAll('\u200E', '').runes.length,
+            lessThanOrEqualTo(20),
+          );
+        }
+      }
+      final hostile = '${'b' * 9}\u05D0' * 50;
+      expect('|'.allMatches(_wrapped(hostile, every: 10)).length, 49);
     });
 
     test('count towards a block, and none starts one', () {
-      final wrap = PlacesToWrap.of(every: 3, put: '|');
-      expect(
-        textInBlocks('abcdefghijklmnopqrstu', EscapeTable.none, 22, wrap: wrap),
-        ['abc|def|ghi|jkl|mno|pq', '⟨line continues⟩r|stu'],
-      );
-      expect(
-        textInBlocks('abcdefghijklmnopqrstu', EscapeTable.none, 23, wrap: wrap),
-        ['abc|def|ghi|jkl|mno|pqr', '⟨line continues⟩stu'],
-      );
+      List<String>? cut(int most) => textInBlocks(
+        'abcdefghijklmnopqrstu',
+        EscapeTable.none,
+        most,
+        wrapEvery: 3,
+      )?.map((block) => block.replaceAll(placeToWrap, '|')).toList();
+      expect(cut(22), ['abc|def|ghi|jkl|mno|pq', '⟨line continues⟩r|stu']);
+      expect(cut(23), ['abc|def|ghi|jkl|mno|pqr', '⟨line continues⟩stu']);
       final random = Random(11);
       for (var run = 0; run < 3000; run++) {
         final text = [
           for (var i = random.nextInt(120) + 1; i > 0; i--)
             ['a', 'b', '&', ' ', '\n', '\u05D0\u200E'][random.nextInt(6)],
         ].join();
-        final blocks = textInBlocks(text, _slack, 40, wrap: wrap);
+        final blocks = textInBlocks(text, _slack, 40, wrapEvery: 3);
         if (blocks == null) continue; // nothing but blank lines
         expect(blocks.every((block) => block.length <= 40), isTrue);
         expect(
@@ -226,7 +262,7 @@ void main() {
               block.startsWith(lineContinues)
                   ? block.substring(lineContinues.length)
                   : block,
-          ].join().replaceAll('|', ''),
+          ].join().replaceAll(placeToWrap, ''),
           _slack.escape(text),
         );
       }

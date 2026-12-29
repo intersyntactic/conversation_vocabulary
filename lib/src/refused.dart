@@ -70,7 +70,7 @@ enum WantedValue {
   approvalCardShape(
     WantedPhrase(
       'the shape of an approval card, which pins something, names only the '
-      'escape tables it gives, shows the reason at most once, and each field '
+      'escape tables it gives, none of which hides a character, shows the reason at most once, and each field '
       "of whatItDoes and of change once with its label and value, and has each "
       "button's value once",
     ),
@@ -83,10 +83,11 @@ enum WantedValue {
   listOfAtMost(
     WantedPhrase('a list whose most is no less than the entries it names'),
   ),
-  placesToWrap(
-    WantedPhrase('places to wrap: every 1 or more characters, never nothing'),
+  cardTextStyle(
+    WantedPhrase(
+      'a text style with a maxLength and any wrapEvery of 1 or more',
+    ),
   ),
-  cardTextStyle(WantedPhrase('a text style with a maxLength of 1 or more')),
   approvalCardGrant(
     WantedPhrase(
       'an approval card its shape has room for, to an endpoint its shape '

@@ -117,21 +117,25 @@ final class ListPart<K extends MessageKind> extends MessagePart<K> {
 }
 
 /// How one of a card's texts is written: escaped by the shape's table
-/// [escape], at most [maxLength] UTF-16 code units once written, with [wrap]'s
-/// places in it.
+/// [escape], and at most [maxLength] UTF-16 code units once written. When
+/// [wrapEvery] isn't null, a run with no space or line end gets a
+/// [placeToWrap] after that many characters, so an app can't cut it off at
+/// the edge of a card.
 final class CardTextStyle {
-  const CardTextStyle._(this.escape, this.maxLength, this.wrap);
+  const CardTextStyle._(this.escape, this.maxLength, this.wrapEvery);
 
-  /// Null when [maxLength] is below 1.
+  /// Null when [maxLength] or [wrapEvery] is below 1.
   static CardTextStyle? of(
     EscapeTableName escape, {
     required int maxLength,
-    PlacesToWrap? wrap,
-  }) => maxLength < 1 ? null : CardTextStyle._(escape, maxLength, wrap);
+    int? wrapEvery,
+  }) => maxLength < 1 || (wrapEvery != null && wrapEvery < 1)
+      ? null
+      : CardTextStyle._(escape, maxLength, wrapEvery);
 
   final EscapeTableName escape;
   final int maxLength;
-  final PlacesToWrap? wrap;
+  final int? wrapEvery;
 }
 
 /// The whole of the agent's reason, in a place of its own.
@@ -474,7 +478,7 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
       escapeTables[style.escape]!; // the shape's `of` resolves every name
 
   JsonValue? whole(PostText text, CardTextStyle style, WhatIsTooLong what) {
-    final written = wholeText(text.value, table(style), style.wrap);
+    final written = wholeText(text.value, table(style), style.wrapEvery);
     return written.length > style.maxLength
         ? isTooLong(what)
         : JsonValue.parse(written);
@@ -497,7 +501,7 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
       field.shown.value,
       table(style),
       style.maxLength,
-      wrap: style.wrap,
+      wrapEvery: style.wrapEvery,
     );
     if (blocks == null) return isTooLong(FieldIsTooLong(field.label));
     return _all([
@@ -742,7 +746,7 @@ MessageField<InACard>? _cardField(RecordingJsonReader r) {
       ),
     );
   }
-  return _limitedList(r, _cardsOwn);
+  return null;
 }
 
 ListEntry<InACard>? _cardEntry(RecordingJsonReader r) => r.has('eachField')
@@ -769,7 +773,7 @@ MessageField<InACardField>? _fieldField(RecordingJsonReader r) {
   if (r.has('fieldValue')) {
     return FieldValuePart(_decodeStyle(r.value('fieldValue')));
   }
-  return _limitedList(r, _fieldsOwn);
+  return null;
 }
 
 ListEntry<InACardField>? _fieldEntry(RecordingJsonReader r) =>
@@ -798,27 +802,19 @@ ListPart<K>? _limitedList<K extends MessageKind>(
   );
 }
 
-CardTextStyle _decodeStyle(JsonValue json) => json.asObject().strictly((r) {
-  PlacesToWrap? wrap;
-  if (r.has('wrap')) {
-    final places = r.value('wrap');
-    wrap = places.asObject().strictly(
-      (w) =>
-          PlacesToWrap.of(every: w.integer('every'), put: w.string('put')) ??
-          refused(places.path, WantedValue.placesToWrap),
-    );
-  }
-  return CardTextStyle.of(
+CardTextStyle _decodeStyle(JsonValue json) => json.asObject().strictly(
+  (r) =>
+      CardTextStyle.of(
         parsedOrRefused(
           r.value('escape'),
           EscapeTableName.parse,
           WantedValue.escapeTableName,
         ),
         maxLength: r.integer('maxLength'),
-        wrap: wrap,
+        wrapEvery: r.has('wrapEvery') ? r.integer('wrapEvery') : null,
       ) ??
-      refused(json.path, WantedValue.cardTextStyle);
-});
+      refused(json.path, WantedValue.cardTextStyle),
+);
 
 /// [json] read back as an escape table a shape wrote.
 EscapeTable decodeEscapeTable(JsonValue json) {
@@ -937,7 +933,9 @@ MessageField<K> _decodeField<K extends MessageKind>(
     if (r.has('list')) {
       return ListPart(_decodeEntries(r.value('list'), own));
     }
-    return own.field(r) ?? refused(json.path, WantedValue.messagePart);
+    return _limitedList(r, own) ??
+        own.field(r) ??
+        refused(json.path, WantedValue.messagePart);
   });
 }
 
@@ -973,8 +971,7 @@ Map<String, Object?> _encodeEntry(ListEntry entry) => switch (entry) {
 Map<String, Object?> _encodeStyle(CardTextStyle style) => {
   'escape': style.escape.value,
   'maxLength': style.maxLength,
-  if (style.wrap case PlacesToWrap(:final every, :final put))
-    'wrap': {'every': every, 'put': put},
+  'wrapEvery': ?style.wrapEvery,
 };
 
 /// [field] as a shape's JSON writes it: an object with one field.
