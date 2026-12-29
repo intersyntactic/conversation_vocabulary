@@ -103,7 +103,8 @@ enum WantedValue {
   noticeShape(
     WantedPhrase(
       'the shape of a notice, which pins something, says its sentence exactly '
-      'once and whether the turn ends at most once',
+      'once, with room for any words to start again, and whether the turn ends '
+      'at most once',
     ),
   ),
   sentencePart(

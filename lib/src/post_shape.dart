@@ -468,7 +468,8 @@ final class NoticeShape extends PostShape {
   ) : super._();
 
   /// Null unless [body] says the sentence exactly once and whether the turn
-  /// ends at most once, and something is pinned.
+  /// ends at most once, the sentence's part has room for [toStartAgain] and a
+  /// sentence before it, and something is pinned.
   static NoticeShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -476,9 +477,13 @@ final class NoticeShape extends PostShape {
     required ObjectPart<InANotice> body,
     PostText? toStartAgain,
   }) {
-    final parts = partsIn(body);
-    if (parts.whereType<SentencePart>().length != 1 ||
-        parts.whereType<WhetherTurnEndsPart>().length > 1) {
+    final parts = partsIn(body).toList();
+    if (parts.whereType<WhetherTurnEndsPart>().length > 1) return null;
+    final sentences = parts.whereType<SentencePart>().toList();
+    if (sentences.length != 1) return null;
+    // The shortest there is to say, so a longer one may still not fit.
+    if (toStartAgain != null &&
+        sentences.single.written('x ${toStartAgain.value}') == null) {
       return null;
     }
     final shape = NoticeShape._(platform, driver, delivery, body, toStartAgain);

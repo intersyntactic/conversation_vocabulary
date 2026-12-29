@@ -183,6 +183,18 @@ void main() {
       expect(_grant(shape: shape, says: '${fits}x'), isNotNull);
     });
 
+    test('its shape is refused when those words leave no room for a '
+        'sentence, so nobody would be told', () {
+      expect(noticeShapeOf(json('x' * 198)), isNotNull);
+      for (final long in ['x' * 199, 'x' * 300, '&${'x' * 194}']) {
+        expect(
+          () => noticeShapeOf(json(long)),
+          throwsA(isA<JsonFieldException>()),
+        );
+      }
+      expect(noticeShapeOf(json('&${'x' * 193}')), isNotNull);
+    });
+
     test('its shape reads back, and never has blank words for it', () {
       expect(shape.toJson(), json(again));
       expect(shape.toStartAgain, PostText.parse(again));
@@ -268,7 +280,8 @@ void main() {
   group('its shape is refused', () {
     const notANotice =
         'the value is not the shape of a notice, which pins something, says '
-        'its sentence exactly once and whether the turn ends at most once';
+        'its sentence exactly once, with room for any words to start again, '
+        'and whether the turn ends at most once';
     const ends = {
       'whetherTurnEnds': {'ends': 1, 'goesOn': 2},
     };
