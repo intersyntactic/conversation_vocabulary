@@ -44,8 +44,8 @@ typedef _Piece = ({String text, String before, String written});
 /// Inside a word of right-to-left letters, whose shapes one might break, it
 /// waits until the run would be twice that long, and then goes in all the
 /// same: an app may cut a run off at the edge of a card and say nothing, so
-/// no text may go on without one. One also goes between a space and a sign
-/// such as `)`, where Unicode's rules let no line end.
+/// no text may go on without one. One also goes after each space, since
+/// Unicode's rules let no line end at a space beside a sign such as `(`.
 List<_Piece> _piecesOf(String text, EscapeTable table, int? wrapEvery) {
   final pieces = <_Piece>[];
   var run = 0;
@@ -55,16 +55,16 @@ List<_Piece> _piecesOf(String text, EscapeTable table, int? wrapEvery) {
     final piece = match[0]!; // the whole match
     if (piece.isEmpty) continue;
     final written = table.escape(piece);
+    final endsRun = _wrapsAfter.hasMatch(written);
     final width = piece.runes
-        .where((rune) => rune != 0x200E && rune != 0x0A)
+        .where((rune) => rune != 0x200E && (rune != 0x0A || !endsRun))
         .length;
     final rightToLeft = piece.runes.any(isInRightToLeftBlock);
     var wraps = false;
     if (wrapEvery != null && !_isSpace(piece)) {
       final most = inRightToLeftWord && rightToLeft ? 2 * wrapEvery : wrapEvery;
       wraps =
-          run > 0 && run + width > most ||
-          afterSpace && !_startsAWord.hasMatch(piece);
+          run > 0 && run + width > most || afterSpace && !_endsLine(piece[0]);
     }
     if (wraps) run = 0;
     pieces.add((
@@ -73,15 +73,15 @@ List<_Piece> _piecesOf(String text, EscapeTable table, int? wrapEvery) {
       written: written,
     ));
     // A space an escape table writes as one that never wraps ends no run.
-    run = _wrapsAfter.hasMatch(written) ? 0 : run + width;
-    afterSpace = _isSpace(piece);
+    run = endsRun ? 0 : run + width;
+    afterSpace = _isSpace(piece) && !_endsInAPlace.hasMatch(written);
     // A U+200E ends a word: `inStoredOrder` puts one after each.
     inRightToLeftWord = rightToLeft && !piece.endsWith('\u200E');
   }
   return pieces;
 }
 
-final _startsAWord = RegExp(r'^[\p{L}\p{N}\n]', unicode: true);
+final _endsInAPlace = RegExp('$placeToWrap\u200E*\$');
 
 /// Written text an app may end a line after.
 final _wrapsAfter = RegExp('[ \n$placeToWrap]\u200E*\$');

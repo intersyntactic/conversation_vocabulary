@@ -168,8 +168,9 @@ void main() {
         ('abc', 'abc'),
         ('abcd', 'abc|d'),
         ('abcdefg', 'abc|def|g'),
-        ('ab cdef', 'ab cde|f'),
-        ('abc def', 'abc def'),
+        ('ab cdef', 'ab |cde|f'),
+        ('abc def', 'abc |def'),
+        ('ab( c  d', 'ab( |c  |d'),
         ('abc\ndef', 'abc\ndef'),
         ('abcdef\ng', 'abc|def\ng'),
         ('', ''),
@@ -199,6 +200,11 @@ void main() {
       expect(_wrapped('ab cd', table: table), 'ab\u00A0|cd');
       final both = EscapeTable.of({' ': '\u00A0\u200B\u200E'})!;
       expect(_wrapped('ab cd', table: both), 'ab\u00A0|\u200Ecd');
+    });
+
+    test('count line ends an escape writes as something else', () {
+      final table = EscapeTable.of({'\n': '⏎'})!;
+      expect(_wrapped('ab${'\n' * 9}cd', table: table), 'a|b${'⏎' * 9}|cd');
     });
 
     test('go beside a right-to-left word, and inside one only when it is '
@@ -243,7 +249,11 @@ void main() {
             lessThanOrEqualTo(20),
           );
         }
-        expect(wrapped.contains(' )'), isFalse, reason: 'no line ends there');
+        expect(
+          RegExp(r' [^ \n|]').hasMatch(wrapped),
+          isFalse,
+          reason: 'a line may not end at a space beside some signs',
+        );
       }
       final signs = '\u0915${'\u093E' * 30}';
       expect(
