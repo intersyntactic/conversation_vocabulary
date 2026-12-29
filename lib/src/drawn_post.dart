@@ -1,5 +1,5 @@
-/// A connector's answer to a request to draw a post or a card: what it
-/// drew, or a refusal to draw it.
+/// A connector's answer to a request to draw a post: what goes in its places,
+/// or a refusal to draw it.
 library;
 
 import 'package:checked_json/checked_json.dart';
@@ -10,24 +10,20 @@ import 'message_parts.dart';
 import 'refused.dart';
 
 /// What a connector's drawing program answers to the flight director's
-/// [drawingRequest], in [trajectory]: a [DrawnPost], a [DrawnApprovalCard],
-/// or a [RefusedToDraw] when it can't be drawn for its platform. The request
+/// [drawingRequest], in [trajectory]: a [DrawnPost], or a [RefusedToDraw]
+/// when it can't be drawn for its platform. The request
 /// grants nothing; the flight director decides once it has the drawing. It
-/// takes the first answer to a request, of any kind, and refuses any later
+/// takes the first answer to a request, either kind, and refuses any later
 /// one.
 sealed class AnswerToDrawingRequest {
   const AnswerToDrawingRequest();
 
   /// [json] read back as [toJson] wrote it: a refusal when it has `refused`,
-  /// a card when it has `card`, a post otherwise. A [JsonFieldException]
+  /// a post otherwise. A [JsonFieldException]
   /// naming the path to the fault for anything else.
   factory AnswerToDrawingRequest.fromJson(JsonValue json) =>
       json.asObject().strictly(
-        (r) => r.has('refused')
-            ? RefusedToDraw._read(r)
-            : r.has('card')
-            ? DrawnApprovalCard._read(r)
-            : DrawnPost._read(r),
+        (r) => r.has('refused') ? RefusedToDraw._read(r) : DrawnPost._read(r),
       );
 
   TrajectoryId get trajectory;
@@ -274,58 +270,4 @@ final class DrawnPost extends AnswerToDrawingRequest {
   String toString() =>
       'DrawnPost(${trajectory.hex}, ${drawingRequest.hex}, '
       '${contents.length} messages)';
-}
-
-/// The whole JSON [body] of an approval card, drawn by the platform's
-/// connector for [drawingRequest], in [trajectory], with a mark where each
-/// button's secret goes. The flight director grants it only when every part
-/// is what the card's shape and texts say (`ApprovalCardGrant.of`).
-final class DrawnApprovalCard extends AnswerToDrawingRequest {
-  const DrawnApprovalCard({
-    required this.trajectory,
-    required this.drawingRequest,
-    required this.body,
-  });
-
-  /// [json] read back as [toJson] wrote it. A [JsonFieldException] naming
-  /// the path to the fault for anything it doesn't write.
-  factory DrawnApprovalCard.fromJson(JsonValue json) =>
-      json.asObject().strictly(_read);
-
-  static DrawnApprovalCard _read(RecordingJsonReader r) => DrawnApprovalCard(
-    trajectory: _readTrajectory(r),
-    drawingRequest: _readDrawingRequest(r),
-    body: r.object('card'),
-  );
-
-  @override
-  final TrajectoryId trajectory;
-
-  /// The logbook entry that asked for this card.
-  @override
-  final EntryId drawingRequest;
-
-  final JsonObject body;
-
-  /// This drawing as JSON:
-  ///
-  ///     {"trajectory": <id>, "drawingRequest": <entry id>, "card": <object>}
-  @override
-  JsonObject toJson() => JsonObject.of({
-    'trajectory': trajectory.hex,
-    'drawingRequest': drawingRequest.hex,
-    'card': body,
-  });
-
-  @override
-  bool operator ==(Object other) =>
-      other is DrawnApprovalCard && other.toJson() == toJson();
-
-  @override
-  int get hashCode => toJson().hashCode;
-
-  /// The trajectory and the request, never the card's text.
-  @override
-  String toString() =>
-      'DrawnApprovalCard(${trajectory.hex}, ${drawingRequest.hex})';
 }

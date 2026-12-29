@@ -202,7 +202,7 @@ void main() {
         ('a place for a connector', place('text')),
         ('a place that may be left out', place('text', mayBeLeftOut: true)),
         ('a part for a post\'s last message', {'onLastMessageOnly': fixed(1)}),
-        ('a card\'s text', text('slack', source: 'why')),
+        ('a card\'s text', why()),
         ('a card\'s secret', cardSecret('approve')),
       ])
         (

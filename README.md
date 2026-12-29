@@ -105,10 +105,14 @@ it is from. A platform may match field names in any letter case or ignore
 one it doesn't know, so what a message holds is listed, never what it
 mustn't.
 
-An **approval card** is the exception: it has no places, by type. Its
-connector draws the whole card, a `DrawnApprovalCard`, and an
-`ApprovalCardGrant` is made only when every part is exactly what its
-`ApprovalCardShape` and its three texts say.
+An **approval card** is all our side's too: its `ApprovalCardShape` has no
+places, by type, and no connector draws it. Our side fills in what the card
+says, an `ApprovalCardContent`, and an `ApprovalCardGrant` holds the result.
+**Nothing checks a finished card.** What keeps it honest is the shape, which
+must show every field of the action, and this package's own tests. What a phone
+does with one (a date, a symbol, a line too long) only a test on a real device
+finds, and each connector has those, on cards `ApprovalCardShape.write` gives.
+A card that doesn't fit is refused whole, never cut short.
 
 A **notice** that something was refused is all our side's: its
 `NoticeShape` has no places, by type, no connector draws it, and its sentence
@@ -169,18 +173,24 @@ driver, the place and the shape. A driver that shows live text must hold one.
   most its `maxLength` once escaped) and `WhetherTurnEndsPart` at most once,
   for an app that must know whether a reply is still coming: the shape gives
   the value for each, in the platform's own words. One shape serves both.
-- `ApprovalCardShape`: `escapeTables`, `templates` and the `body` template
-  the card must fit. Always one message, since a tick names one. Its
-  parts, each a `BodyNode`: `LiteralNode`, `ObjectNode`, `ListInOrderNode`
-  (each item fitting its own template, in order), `PinnedNode`,
-  `TrajectoryNode`, `TemplateNode`, `TextNode` (the whole of the card text its
-  `source` names, `why`, `whatItDoes` or `change`, escaped, at most
-  `maxLength` UTF-16 code units, and not empty when `nonEmpty`) and
-  `CardSecretNode` (a button's secret, which the grant fills in where a
-  drawing left the node's mark). Every card must show a non-empty `whatItDoes`
-  and `change` and hold each button's secret exactly once. That proves a text
-  is in the card, not that a client displays it, so a signer checks that
-  neither sits in a field people don't see, such as a notification fallback.
+- `ApprovalCardShape`: `escapeTables`, a `body` and, if the platform has a
+  limit, `mostBytes` for the whole card. Its parts are the ones any message
+  has, and:
+  - `EachField`, a list entry, once for `whatItDoes` and once for `change`:
+    what it shows is repeated for every field, a `FieldLabelPart` and the value
+    once each, so a long value can't wrap into something that reads as another
+    line. The value is a `FieldValuePart`, whole, or `ValueInBlocks`, over as
+    many blocks as it takes, a cut line going on after `⟨line continues⟩`.
+  - `WhyPart`, the agent's reason, at most once, in a place of its own.
+  - `CardSecretPart`, each button's secret, exactly once.
+  - `ListPart.ofAtMost`, a list with a most, such as Slack's 50 blocks.
+  - Each text has a `CardTextStyle`: its escape table, its `maxLength` in
+    UTF-16 code units once written, and `PlacesToWrap` in a long run of
+    characters, which an app may otherwise cut off at a card's edge.
+
+  `write(…)` gives a `CardWriting`: `CardWritten`, `CardTooLong` with what is
+  too long, or `CardNotForThisConversation`. A signer checks that nothing a
+  person must see sits in a field they don't, such as a notification fallback.
 - `PostEndpoint`: where posts into a conversation go, its `platform` (a
   `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's
@@ -192,10 +202,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
   base within its prefixes, a pinned segment in its `oneOf` when it has one.
 - `AnswerToDrawingRequest`, sealed, what a connector answers to a request to
   draw, which itself grants nothing. Each names its `drawingRequest` and
-  `trajectory`; the flight director takes the first answer to a request, of
-  any kind, and refuses one whose trajectory isn't the request's.
+  `trajectory`; the flight director takes the first answer to a request, either
+  kind, and refuses one whose trajectory isn't the request's.
   - `DrawnPost`: the `MessageContents` of each message, by `PlaceName`.
-  - `DrawnApprovalCard`: a card's whole body.
   - `RefusedToDraw`, with a `WhyNotDrawn` from a closed set:
     `TooManyMessages` (how many the post would take), `TooLong` (the length
     and the most the platform takes, in the connector's units) or
@@ -213,10 +222,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
     null unless the shape admits the endpoint and each message's contents
     fill exactly the places it has. It doesn't hold the agent's text, since
     nothing is checked against it.
-  - `ApprovalCardGrant.of(…, content:, drawn:, cardSecrets:)`: null unless
-    the whole card fits, each text slot EQUAL to its table's escape of
-    `cardText(content, source)`, so the agent's `why` never fills the flight
-    director's `whatItDoes` and no card shows part of a text.
+  - `ApprovalCardGrant.of(shape:, to:, asAccount:, trajectory:, content:,
+    cardSecrets:)`: a `CardGranting`, either `CardGranted` or `CardNotGranted`
+    with why. There is no drawing and no request for one.
   - `NoticeGrant.of(shape:, to:, asAccount:, trajectory:, notice:)`, whose
     `RefusalNotice` is a `sentence` and whether the refusal `endsTurn`. There
     is no drawing and no request for one.
@@ -226,20 +234,20 @@ driver, the place and the shape. A driver that shows live text must hold one.
     `conversation`, a `PinnedConversation`, and `postedAs(allow)`: the
     `PostedMessage` named by the allowing entry's id, null unless the post is
     one body).
-- `PinName`, `PlaceName`, `TemplateName`, `EscapeTableName`: a letter or
-  `_`, then up to 63 letters, digits or `_`.
-- `ApprovedText`, sealed, what a request to draw asks to have shown:
-  `PostContent`, a post's `PostText` and an optional footer, such as a
-  turn's usage, its JSON `{"text": …, "footer": …?}`; or
-  `ApprovalCardContent`, a card's `why` (the agent's words), `whatItDoes`
-  (the flight director's account) and `change` (the action as it will be
-  granted), its JSON `{"why": …, "whatItDoes": …, "change": …}`. A card is
-  made only by `showing`, which shows each hidden character as a mark such
-  as `⟨U+202E⟩`, so nobody approves text they can't see; look-alike letters
-  are not marked. Hebrew and Arabic words swap places on a screen, so
-  `whatItDoes` and `change` hold U+200E marks around them and are drawn as
-  they are stored. A signer checks that `why` sits in an element of its own:
-  an app may take an element's direction from its first letter.
+- `PinName`, `PlaceName`, `EscapeTableName`: a letter or `_`, then up to 63 letters, digits or `_`.
+- `PostContent`, what a request to draw a post asks to have shown: its
+  `PostText` and an optional footer, such as a turn's usage, its JSON
+  `{"text": …, "footer": …?}`.
+- `ApprovalCardContent`, made by `showing`: a card's `why` (the agent's words)
+  and its `whatItDoes` (the flight director's account) and `change` (the action
+  as it will be granted), each one or more `CardField`s. A field is a
+  `CardLabel`, 1 to 24 Latin letters and single spaces, and a value.
+  Each hidden character is shown as a mark such as `⟨U+202E⟩`, so nobody
+  approves text they can't see; look-alike letters are not marked. A value that
+  would show nothing starts with `⟨blank⟩`. Hebrew and Arabic words swap places
+  on a screen, so values hold U+200E marks around them and are drawn as they
+  are stored. A signer checks that `why` sits in an element of its own: an app
+  may take an element's direction from its first letter.
 - `ApprovalCardSecrets`: the 32 random bytes each of a card's two buttons
   carries, a different `ApprovalCardSecret` for approve and refuse, so a
   stolen platform token alone can't forge a press and a refusal seen going

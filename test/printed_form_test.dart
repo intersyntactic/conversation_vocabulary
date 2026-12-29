@@ -46,7 +46,9 @@ void main() {
       '$hostileEndpoint',
       '$drawing',
       '${drawing.contents.single}',
-      '${drawnCard(slackBody(_hostile))}',
+      '${card(why: _hostile, change: {'Text': _hostile})}',
+      '${card(change: {'Text': _hostile}).change.single}',
+      '${writeCard(cardShape, card(why: _hostile))}',
       '$slackShape',
     ]) {
       expect(printed, matches(_printableAscii));

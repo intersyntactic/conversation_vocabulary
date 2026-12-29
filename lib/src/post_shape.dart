@@ -9,9 +9,8 @@
 /// - [OrdinaryPostShape], an agent's post: everything is fixed or pinned but
 ///   named places. The connector hands back what goes in each place, our side
 ///   writes the message, and nothing checks what the places hold.
-/// - [ApprovalCardShape], a card a person approves an action with: no places.
-///   The connector draws the whole card, and it is granted only when every
-///   part is exactly what the shape and the card's texts say.
+/// - [ApprovalCardShape], a card a person approves an action with: no places,
+///   and no connector draws it. Our side fills in the card's words.
 /// - [LiveTextShape], a reply while it is written: one place, for the text.
 /// - [NoticeShape], our side's word that something was refused: no places, and
 ///   no connector draws it.
@@ -25,8 +24,8 @@ import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show DriverName, LiveText;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
+import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
-import 'card_body_node.dart';
 import 'escape_table.dart';
 import 'message_parts.dart';
 import 'platform_name.dart';
@@ -115,18 +114,8 @@ sealed class PostShape {
                               refused(where, WantedValue.escapeTableName):
                           value,
                   },
-                  templates: {
-                    for (final (:where, :key, :value)
-                        in c.object('templates').decodedFields(decodeCardNode))
-                      TemplateName.parse(key) ??
-                              refused(where, WantedValue.templateName):
-                          value,
-                  },
-                  body: parsedOrRefused(
-                    c.value('body'),
-                    TemplateName.parse,
-                    WantedValue.templateName,
-                  ),
+                  body: decodeCardBody(c.value('body')),
+                  mostBytes: c.has('mostBytes') ? c.integer('mostBytes') : null,
                 ) ??
                 refused(json.path, WantedValue.approvalCardShape),
           );
@@ -214,8 +203,7 @@ sealed class PostShape {
   ///      "post": {"body": <part>, "maxRequestsPerPost": <int>},
   ///        or "approvalCard": {"escapeTables": {<name>: {<character>:
   ///                                             <string>, ...}, ...},
-  ///                            "templates": {<name>: <node>, ...},
-  ///                            "body": <template name>},
+  ///                            "body": <part>, "mostBytes": <int>?},
   ///        or "liveText": {"body": <part>},
   ///        or "notice": {"body": <part>}}
   ///
@@ -248,17 +236,30 @@ sealed class PostShape {
   ///                   "maxLength": <int>}}
   ///     {"whetherTurnEnds": {"ends": <any JSON>, "goesOn": <any JSON>}}
   ///
-  /// A card's `<node>` is an object with one field:
+  /// or, in an approval card:
   ///
-  ///     {"literal": <any JSON>}
-  ///     {"object": {<key>: <node>, ...}}
-  ///     {"listInOrder": [<template name>, ...]}
-  ///     {"pinned": <name>}
-  ///     {"text": {"escape": <table name>, "maxLength": <int>,
-  ///               "nonEmpty": <bool>, "source": <text source>}}
-  ///     {"trajectory": {}}
+  ///     {"why": <style>}
   ///     {"cardSecret": "approve"} or {"cardSecret": "refuse"}
-  ///     {"template": <template name>}
+  ///     {"listOfAtMost": {"most": <int>, "items": [<part>, ...]}}
+  ///
+  /// and, as an entry of a list, once for `whatItDoes` and once for `change`:
+  ///
+  ///     {"eachField": {"of": "whatItDoes" or "change", "show": [<part>, ...]}}
+  ///
+  /// whose own parts may be:
+  ///
+  ///     {"fieldLabel": {}}
+  ///     {"fieldValue": <style>}
+  ///
+  /// or, for the value, an entry of a list whose part holds one `textBlock`,
+  /// written `{"textBlock": <style>}`:
+  ///
+  ///     {"valueInBlocks": <part>}
+  ///
+  /// A text style is:
+  ///
+  ///     {"escape": <table name>, "maxLength": <int>,
+  ///      "wrap": {"every": <int>, "put": <text>}?}
   JsonObject toJson() => JsonObject.of({
     'platform': platform.value,
     'driver': driver.name,
@@ -498,121 +499,185 @@ final class NoticeShape extends PostShape {
       : null;
 }
 
-/// The shape of a card a person approves an action with: one message, whose
-/// every part is a [BodyNode]. None of those is a place for a connector's
-/// contents, so no card shape can have one.
+/// The shape of a card a person approves an action with: one message, all of
+/// which our side writes from this shape and the card's [ApprovalCardContent].
+/// None of its parts is a place for a connector's contents, so no connector
+/// has a say in what a person approves.
+///
+/// Nothing checks a finished card. What a phone does with one (a date, a
+/// symbol, a line too long) is for each connector's tests to find, on real
+/// devices, with cards [write] gives.
 final class ApprovalCardShape extends PostShape {
   ApprovalCardShape._(
     super.platform,
     super.driver,
     super.delivery,
     Map<EscapeTableName, EscapeTable> escapeTables,
-    Map<TemplateName, BodyNode> templates,
     this.body,
+    this.mostBytes,
   ) : escapeTables = Map.unmodifiable(escapeTables),
-      templates = Map.unmodifiable(templates),
       super._();
 
-  /// Null when the shape couldn't be granted as a person must see it: a
-  /// template or escape table it names isn't given, [body] isn't a template,
-  /// a template is only another template's name round a loop, a string JSON
-  /// can't carry, a card some body of which could leave out a non-empty
-  /// `whatItDoes` or `change` slot, since a person must see what they
-  /// approve, a card some body of which could leave out either button's
-  /// secret, or every body of which holds one twice, or that could spell a
-  /// secret's mark in anything but a [CardSecretNode], or nothing pinned.
+  /// Null when a person couldn't see what they approve or answer it: unless
+  /// [body] shows each field of `whatItDoes` once and each field of `change`
+  /// once, each with its label once and its value once, and holds each
+  /// button's secret once. Null too when it shows the agent's reason more than
+  /// once; when a value's block doesn't hold one part of it; when an escape
+  /// table it names isn't given, or one holds text JSON can't carry; when
+  /// [mostBytes] is below 1; or when nothing is pinned.
   static ApprovalCardShape? of({
     required PlatformName platform,
     required DriverName driver,
     required PostDelivery delivery,
     required Map<EscapeTableName, EscapeTable> escapeTables,
-    required Map<TemplateName, BodyNode> templates,
-    required TemplateName body,
+    required ObjectPart<InACard> body,
+    int? mostBytes,
   }) {
-    if (!templates.containsKey(body)) return null;
-    final escapesCarried = escapeTables.values.every(
+    final parts = partsIn(body).toList();
+    final tables = escapeTables.values.every(
       (table) => table.replacements.every(
         (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
       ),
     );
-    if (!escapesCarried) return null;
-    bool resolves(BodyNode node) => switch (node) {
-      LiteralNode() ||
-      PinnedNode() ||
-      TrajectoryNode() ||
-      CardSecretNode() => true,
-      ObjectNode(:final fields) =>
-        fields.keys.every(isInterchangeText) && fields.values.every(resolves),
-      ListInOrderNode(:final items) => items.every(templates.containsKey),
-      TextNode(:final escape) => escapeTables.containsKey(escape),
-      TemplateNode(:final name) => templates.containsKey(name),
-    };
-    if (!templates.values.every(resolves)) return null;
-    if (templates.values.any(spellsCardSecretMark)) return null;
-    final held = leastInEveryBody(TemplateNode(body), templates);
-    if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
+    final styles = [
+      for (final part in parts)
+        if (part
+            case WhyPart(:final style) ||
+                FieldValuePart(:final style) ||
+                TextBlockPart(:final style))
+          style,
+    ];
+    if (!tables ||
+        !styles.every((style) => escapeTables.containsKey(style.escape)) ||
+        (mostBytes != null && mostBytes < 1) ||
+        parts.whereType<WhyPart>().length > 1) {
       return null;
     }
-    // A body without a button's secret has a button nobody can press, and
-    // ApprovalCardGrant.of sends each exactly once, so a shape that must hold
-    // one twice could never be used.
-    if (CardButton.values.any((button) => held[button] != 1)) return null;
-    for (final start in templates.keys) {
-      final seen = {start};
-      var node = templates[start];
-      while (node is TemplateNode) {
-        if (!seen.add(node.name)) return null;
-        node = templates[node.name];
-      }
+    for (final button in CardButton.values) {
+      final secrets = parts.whereType<CardSecretPart>().where(
+        (part) => part.button == button,
+      );
+      if (secrets.length != 1) return null;
     }
+    for (final fields in CardFields.values) {
+      final shown = parts.whereType<EachField>().where(
+        (each) => each.fields == fields,
+      );
+      if (shown.length != 1) return null;
+    }
+    if (!parts.whereType<EachField>().every(_showsALabelAndAValue)) return null;
     final shape = ApprovalCardShape._(
       platform,
       driver,
       delivery,
       escapeTables,
-      templates,
       body,
+      mostBytes,
     );
     return shape.pinNames.isEmpty ? null : shape;
   }
 
+  static bool _showsALabelAndAValue(EachField each) {
+    final parts = partsIn(each).toList();
+    final inBlocks = parts.whereType<ValueInBlocks>();
+    return parts.whereType<FieldLabelPart>().length == 1 &&
+        parts.whereType<FieldValuePart>().length + inBlocks.length == 1 &&
+        inBlocks.every(
+          (value) => partsIn(value).whereType<TextBlockPart>().length == 1,
+        );
+  }
+
+  /// The tables [body]'s texts are escaped by.
   final Map<EscapeTableName, EscapeTable> escapeTables;
-  final Map<TemplateName, BodyNode> templates;
 
-  /// The template the card's body must fit.
-  final TemplateName body;
+  final ObjectPart<InACard> body;
 
-  /// Every text slot the card can hold, each once, with its escape table, its
-  /// `maxLength` in UTF-16 code units, whether it must be non-empty, and the
-  /// card text it holds, in the order a walk from [body] first reaches them.
-  late final List<TextSlot> textSlots = List.unmodifiable(
-    textSlotsFrom(body, templates, escapeTables),
-  );
+  /// The most bytes of UTF-8 the whole card may be, as JSON; null when the
+  /// platform has no limit a text's own doesn't keep it under.
+  final int? mostBytes;
 
   @override
-  Iterable<PinName> get _bodyPins => templates.values.expand(pinsInCard);
+  Iterable<PinName> get _bodyPins => _pinsInParts(body);
 
   @override
   Map<String, Object?> get _kindJson => {
     'approvalCard': {
       'escapeTables': {
         for (final MapEntry(:key, :value) in escapeTables.entries)
-          key.value: {for (final (from, to) in value.replacements) from: to},
+          key.value: encodeEscapeTable(value),
       },
-      'templates': {
-        for (final MapEntry(:key, :value) in templates.entries)
-          key.value: encodeCardNode(value),
-      },
-      'body': body.value,
+      'body': encodeField(body),
+      'mostBytes': ?mostBytes,
     },
   };
+
+  /// The card that says [content] at [to], its buttons carrying [secrets]: the
+  /// very message a grant sends, so a connector tests its layout with this,
+  /// and whether an action fits a card can be asked before anyone is.
+  CardWriting write({
+    required PostEndpoint to,
+    required TrajectoryId trajectory,
+    required ApprovalCardContent content,
+    required ApprovalCardSecrets secrets,
+  }) {
+    if (!admits(to)) return const CardNotForThisConversation();
+    final (:card, :tooLong) = writeCard(
+      body,
+      escapeTables: escapeTables,
+      pinned: to.pinned,
+      trajectory: trajectory,
+      content: content,
+      secrets: secrets,
+    );
+    if (card == null) {
+      return CardTooLong(tooLong ?? const WholeCardIsTooLong());
+    }
+    final most = mostBytes;
+    return most != null && utf8.encode(jsonEncode(card)).length > most
+        ? const CardTooLong(WholeCardIsTooLong())
+        : CardWritten(card);
+  }
+}
+
+/// What came of writing a card: [CardWritten], or a [CardNotWritten].
+sealed class CardWriting {
+  const CardWriting();
+}
+
+/// The whole card, its buttons' secrets in it, so it must never reach the
+/// model or a log.
+final class CardWritten extends CardWriting {
+  const CardWritten(this.message);
+
+  final JsonObject message;
+
+  @override
+  String toString() => 'CardWritten(not shown)';
+}
+
+/// Why no card was written: [CardTooLong] or [CardNotForThisConversation].
+sealed class CardNotWritten extends CardWriting {
+  const CardNotWritten();
+}
+
+/// The shape has no room for the content, because of [what]. Nothing is ever
+/// cut short to fit.
+final class CardTooLong extends CardNotWritten {
+  const CardTooLong(this.what);
+
+  final WhatIsTooLong what;
+}
+
+/// The shape doesn't admit the conversation.
+final class CardNotForThisConversation extends CardNotWritten {
+  const CardNotForThisConversation();
 }
 
 List<PlacePart> _placesIn(ObjectPart<InAPost> body) =>
     partsIn(body).whereType<PlacePart>().toList();
 
-Iterable<PinName> _pinsInParts<K extends MessageKind>(ObjectPart<K> body) =>
-    partsIn(body).whereType<PinnedPart<K>>().map((part) => part.name);
+Iterable<PinName> _pinsInParts(ObjectPart body) =>
+    partsIn(body).whereType<PinnedPart>().map((part) => part.name);
 
 /// Every value of every object in [body].
 Iterable<MessageField<InAPost>> _fieldsIn(ObjectPart<InAPost> body) =>

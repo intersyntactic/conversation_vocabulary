@@ -22,19 +22,26 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   - Live text's body is the same with exactly one place, for text.
     `LiveTextShape.message` writes one from is_logbook_vocabulary's
     `LiveText`, which may be empty or blank; `PostText` still may not.
-  - An approval card keeps its nodes and every rule it had.
+- **Our side fills in approval cards** (Nick, 29 Dec): no connector draws one,
+  and nothing checks a finished card. `ApprovalCardShape.write` fills a shape's
+  body with an `ApprovalCardContent`, or says what is too long
+  (`CardTooLong`) or that the shape is for another conversation.
+  - `whatItDoes` and `change` are lists of `CardField`s, a label and a value,
+    each shown in a place of its own (`EachField`).
+  - A value longer than one block goes over several (`ValueInBlocks`).
+  - `PlacesToWrap` go in long runs of characters, which phones cut off.
+  - The limits are the shape's: each text's, a list's and the whole card's.
 - **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
   a `RefusalNotice`, the flight director's sentence and whether the refusal
   ends the turn, in a `NoticeShape`. No connector draws it.
 - **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
-  `DrawnApprovalCard` holds a card's whole body. **`WhyNotDrawn` is sealed**:
+  **`WhyNotDrawn` is sealed**:
   `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.
 - **`GrantToPost` is sealed**: `OrdinaryPostGrant`, which doesn't hold the
-  agent's text, `ApprovalCardGrant`, which still checks a whole card against
-  its texts, and `NoticeGrant`.
-- **Gone, since nothing uses them now**: `ListNode`, the `post` text source,
-  a slot holding a run of a text, `EscapedText`, `textSlotSources` (a card's
-  is `cardText`), `drawFromShape`, `StreamPosition` and its node.
+  agent's text, `ApprovalCardGrant` and `NoticeGrant`.
+- **Gone, since nothing uses them now**: templates and body nodes, text
+  sources, a slot holding a run of a text, `EscapedText`, `textSlotSources`,
+  `drawFromShape`, `StreamPosition` and `ApprovedText`.
 - **A shape can limit a pinned path segment to a signed-off set** (Nick,
   29 Dec): `PinnedSegment.limitedTo(name, oneOf)`, wire
   `{"pinned": <name>, "oneOf": [<text>, ...]}`. An endpoint pinning any
@@ -66,22 +73,15 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   didn't. Letters, marks, digits, punctuation, symbols, a space and a line
   feed show as they are; everything else is marked. Look-alike letters
   aren't. Hebrew and Arabic words, which swap places on a screen, are kept
-  in stored order in `whatItDoes` and `change` by U+200E marks around them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
+  in stored order in `whatItDoes` and `change` by U+200E marks around them (rule
+  tested by slack_connector and teams_connector).
 - **A card's buttons carry secrets** (Nick, 27 Dec, through the
   coordinator), so a stolen platform token alone can't forge a press.
   `ApprovalCardGrant.of` takes `ApprovalCardSecrets`, two different
-  `ApprovalCardSecret`s of 32 random bytes. A
-  shape places them with `CardSecretNode` (wire `{"cardSecret":
-  "approve"}` or `"refuse"`), and a card shape needs both in every body.
-  Each is in a body exactly once, and nothing else in a card shape may use
-  the key `cardSecret`. A drawing never sees one: it puts the node's `mark`
-  there, the same JSON, and the grant sends the secret, a string, in its
-  place. The grant's JSON holds them, so it must never reach the model. A
-  relay records `ApprovalCardSecretSha256` instead, which
+  `ApprovalCardSecret`s of 32 random bytes, and a card shape puts each in one
+  place (`CardSecretPart`). The grant's JSON holds them, so it must never reach
+  the model. A relay records `ApprovalCardSecretSha256` instead, which
   `post_endpoint.dart` exports.
-- **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a
-  card's list of exactly that length, each place fitting its own template in
-  order, as Teams' and Slack's cards hold their texts.
 - **`LiveTextOutcome`** and its output, **`ReplacedLiveTexts`**: what a
   driver records for a live permission (Nick, 28 Dec): only the texts it
   showed and then replaced by one they aren't the start of, never an empty

@@ -6,8 +6,11 @@ library;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
-import 'card_body_node.dart' show decodeEscapeTable;
+import 'approval_card_content.dart';
+import 'approval_card_secret.dart';
+import 'card_text_layout.dart';
 import 'escape_table.dart';
+import 'post_text.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
@@ -22,6 +25,16 @@ abstract final class InAPost extends MessageKind {}
 /// anyone else's.
 abstract final class InANotice extends MessageKind {}
 
+/// A card a person approves an action with: the card's own words and its
+/// buttons' secrets, and no place for a connector's.
+abstract final class InACard extends MessageKind {}
+
+/// What an [EachField] of a card repeats for each field.
+abstract final class InACardField extends MessageKind {}
+
+/// One block of a value a [ValueInBlocks] shows over several.
+abstract final class InATextBlock extends MessageKind {}
+
 /// What one key of an [ObjectPart] holds: a [MessagePart], or one that some
 /// messages leave out, key and all.
 sealed class MessageField<K extends MessageKind> {
@@ -31,8 +44,13 @@ sealed class MessageField<K extends MessageKind> {
   MessagePart<K> get whenThere;
 }
 
+/// What stands at one place of a [ListPart]: a [MessagePart], one item, or
+/// what a card repeats, as many as its content needs.
+sealed class ListEntry<K extends MessageKind> {}
+
 /// A part that is in every message.
-sealed class MessagePart<K extends MessageKind> extends MessageField<K> {
+sealed class MessagePart<K extends MessageKind> extends MessageField<K>
+    implements ListEntry<K> {
   const MessagePart();
 
   @override
@@ -74,12 +92,128 @@ final class ObjectPart<K extends MessageKind> extends MessagePart<K> {
   final Map<String, MessageField<K>> fields;
 }
 
-/// A list of exactly [items], in order, such as a Teams message's one
-/// attachment.
+/// A list of [entries], in order, such as a Teams message's one attachment.
+/// Nothing is ever left out of it.
 final class ListPart<K extends MessageKind> extends MessagePart<K> {
-  ListPart(Iterable<MessagePart<K>> items) : items = List.unmodifiable(items);
+  ListPart(Iterable<ListEntry<K>> entries)
+    : entries = List.unmodifiable(entries),
+      most = null;
 
-  final List<MessagePart<K>> items;
+  ListPart._ofAtMost(Iterable<ListEntry<K>> entries, this.most)
+    : entries = List.unmodifiable(entries);
+
+  /// A list that holds at most [most] items once each entry has as many as
+  /// the content needs, such as Slack's 50 blocks. Null when [most] is below
+  /// the number of [entries].
+  static ListPart<K>? ofAtMost<K extends MessageKind>(
+    int most,
+    List<ListEntry<K>> entries,
+  ) => most < entries.length ? null : ListPart._ofAtMost(entries, most);
+
+  final List<ListEntry<K>> entries;
+
+  /// The most items; null when the shape sets no limit.
+  final int? most;
+}
+
+/// How one of a card's texts is written: escaped by the shape's table
+/// [escape], at most [maxLength] UTF-16 code units once written, with [wrap]'s
+/// places in it.
+final class CardTextStyle {
+  const CardTextStyle._(this.escape, this.maxLength, this.wrap);
+
+  /// Null when [maxLength] is below 1.
+  static CardTextStyle? of(
+    EscapeTableName escape, {
+    required int maxLength,
+    PlacesToWrap? wrap,
+  }) => maxLength < 1 ? null : CardTextStyle._(escape, maxLength, wrap);
+
+  final EscapeTableName escape;
+  final int maxLength;
+  final PlacesToWrap? wrap;
+}
+
+/// The whole of the agent's reason, in a place of its own.
+final class WhyPart extends MessagePart<InACard> {
+  const WhyPart(this.style);
+
+  final CardTextStyle style;
+}
+
+/// The secret an approval card's [button] carries, a string.
+///
+/// This package can't tell what a button is, so whoever signs a shape checks
+/// that each secret sits in its own button's data and nowhere else: in data
+/// both buttons send, or anywhere a person sees, a refusal would carry the
+/// secret that approves.
+final class CardSecretPart extends MessagePart<InACard> {
+  const CardSecretPart(this.button);
+
+  final CardButton button;
+}
+
+/// Which of a card's lists of fields an [EachField] shows.
+enum CardFields {
+  whatItDoes('whatItDoes'),
+  change('change');
+
+  const CardFields(this.wire);
+
+  /// The list as a shape's JSON names it.
+  final String wire;
+
+  /// The list whose [wire] is [s]; null unless one is.
+  static CardFields? parse(String s) {
+    for (final fields in values) {
+      if (fields.wire == s) return fields;
+    }
+    return null;
+  }
+
+  /// These fields of [content].
+  List<CardField> of(ApprovalCardContent content) => switch (this) {
+    CardFields.whatItDoes => content.whatItDoes,
+    CardFields.change => content.change,
+  };
+}
+
+/// [entries] once for every one of [fields], in order: each shows the field's
+/// label once and its value once. Every field is always there.
+final class EachField implements ListEntry<InACard> {
+  EachField(this.fields, Iterable<ListEntry<InACardField>> entries)
+    : entries = List.unmodifiable(entries);
+
+  final CardFields fields;
+  final List<ListEntry<InACardField>> entries;
+}
+
+/// A field's label, which is Latin letters and spaces and needs no escaping.
+final class FieldLabelPart extends MessagePart<InACardField> {
+  const FieldLabelPart();
+}
+
+/// The whole of a field's value.
+final class FieldValuePart extends MessagePart<InACardField> {
+  const FieldValuePart(this.style);
+
+  final CardTextStyle style;
+}
+
+/// The whole of a field's value over as many items as it takes, for a
+/// platform whose blocks are shorter than a value may be: each is [block],
+/// which holds one [TextBlockPart]. `textInBlocks` says where it is cut.
+final class ValueInBlocks implements ListEntry<InACardField> {
+  const ValueInBlocks(this.block);
+
+  final MessagePart<InATextBlock> block;
+}
+
+/// The part of a value one block of a [ValueInBlocks] shows.
+final class TextBlockPart extends MessagePart<InATextBlock> {
+  const TextBlockPart(this.style);
+
+  final CardTextStyle style;
 }
 
 /// The whole sentence a notice says, in the flight director's words, escaped
@@ -239,8 +373,7 @@ JsonObject? writePost(
   required bool isLast,
 }) {
   final filled = <PlaceName>{};
-  final message = _write(
-    body,
+  final message = _Writer<InAPost>(
     pinned: pinned,
     trajectory: trajectory,
     present: (field) => switch (field) {
@@ -259,7 +392,7 @@ JsonObject? writePost(
       filled.add(part.name);
       return value;
     },
-  );
+  ).message(body);
   return filled.length == contents.places.length ? message : null;
 }
 
@@ -273,11 +406,9 @@ JsonObject? writeNotice(
   required TrajectoryId trajectory,
   required String sentence,
   required bool endsTurn,
-}) => _write(
-  body,
+}) => _Writer<InANotice>(
   pinned: pinned,
   trajectory: trajectory,
-  present: (field) => field is MessagePart<InANotice> ? field : null,
   ownValue: (part) => switch (part) {
     SentencePart() => switch (part.written(sentence)) {
       final written? => JsonValue.parse(written),
@@ -290,19 +421,194 @@ JsonObject? writeNotice(
     ObjectPart() ||
     ListPart() => null, // every message has these
   },
-);
+).message(body);
 
-/// The message [body] is, each part only its kind has holding [ownValue]'s
-/// value, and each field left out, key and all, when [present] gives null.
-/// Null when [ownValue] gives null or a pin is missing, or when the message
-/// is more than checked_json holds.
-JsonObject? _write<K extends MessageKind>(
-  ObjectPart<K> body, {
+/// What keeps a card's content from fitting its layout, so whoever asked for
+/// the action can be told what to shorten.
+sealed class WhatIsTooLong {
+  const WhatIsTooLong();
+}
+
+/// The agent's reason.
+final class WhyIsTooLong extends WhatIsTooLong {
+  const WhyIsTooLong();
+}
+
+/// The value of the field labelled [label].
+final class FieldIsTooLong extends WhatIsTooLong {
+  const FieldIsTooLong(this.label);
+
+  final CardLabel label;
+}
+
+/// The fields and the blocks their values take, together more than a list of
+/// the layout holds.
+final class TooManyBlocks extends WhatIsTooLong {
+  const TooManyBlocks();
+}
+
+/// The whole card, more bytes than the layout allows or than a logbook entry
+/// can hold.
+final class WholeCardIsTooLong extends WhatIsTooLong {
+  const WholeCardIsTooLong();
+}
+
+/// The card [body] is, saying all of [content], or what of it is too long.
+/// Every [CardTextStyle] in it names one of [escapeTables], and [pinned]
+/// gives every pin in it.
+({JsonObject? card, WhatIsTooLong? tooLong}) writeCard(
+  ObjectPart<InACard> body, {
+  required Map<EscapeTableName, EscapeTable> escapeTables,
   required String? Function(PinName) pinned,
   required TrajectoryId trajectory,
-  required MessagePart<K>? Function(MessageField<K> field) present,
-  required JsonValue? Function(MessagePart<K> part) ownValue,
+  required ApprovalCardContent content,
+  required ApprovalCardSecrets secrets,
 }) {
+  WhatIsTooLong? tooLong;
+  Null isTooLong(WhatIsTooLong what) {
+    tooLong ??= what;
+    return null;
+  }
+
+  EscapeTable table(CardTextStyle style) =>
+      escapeTables[style.escape]!; // the shape's `of` resolves every name
+
+  JsonValue? whole(PostText text, CardTextStyle style, WhatIsTooLong what) {
+    final written = wholeText(text.value, table(style), style.wrap);
+    return written.length > style.maxLength
+        ? isTooLong(what)
+        : JsonValue.parse(written);
+  }
+
+  _Writer<K> writer<K extends MessageKind>({
+    required JsonValue? Function(MessagePart<K> part) ownValue,
+    List<Object?>? Function(ListEntry<K> entry)? repeated,
+  }) => _Writer(
+    pinned: pinned,
+    trajectory: trajectory,
+    ownValue: ownValue,
+    repeated: repeated,
+    tooManyItems: () => isTooLong(const TooManyBlocks()),
+  );
+
+  List<Object?>? valueInBlocks(CardField field, ValueInBlocks value) {
+    final style = _textBlocksIn(value.block).single.style; // of: exactly one
+    final blocks = textInBlocks(
+      field.shown.value,
+      table(style),
+      style.maxLength,
+      wrap: style.wrap,
+    );
+    if (blocks == null) return isTooLong(FieldIsTooLong(field.label));
+    return _all([
+      for (final block in blocks)
+        () => writer<InATextBlock>(
+          ownValue: (part) =>
+              part is TextBlockPart ? JsonValue.parse(block) : null,
+        ).write(value.block),
+    ]);
+  }
+
+  List<Object?>? eachField(EachField each) {
+    final items = <Object?>[];
+    for (final field in each.fields.of(content)) {
+      final written = writer<InACardField>(
+        ownValue: (part) => switch (part) {
+          FieldLabelPart() => JsonValue.parse(field.label.value),
+          FieldValuePart(:final style) => whole(
+            field.shown,
+            style,
+            FieldIsTooLong(field.label),
+          ),
+          FixedPart() ||
+          PinnedPart() ||
+          TrajectoryPart() ||
+          ObjectPart() ||
+          ListPart() => null, // every message has these
+        },
+        repeated: (entry) =>
+            entry is ValueInBlocks ? valueInBlocks(field, entry) : null,
+      ).items(each.entries);
+      if (written == null) return null;
+      items.addAll(written);
+    }
+    return items;
+  }
+
+  final card = writer<InACard>(
+    ownValue: (part) => switch (part) {
+      WhyPart(:final style) => whole(content.why, style, const WhyIsTooLong()),
+      CardSecretPart(:final button) => JsonValue.parse(secrets[button].hex),
+      FixedPart() ||
+      PinnedPart() ||
+      TrajectoryPart() ||
+      ObjectPart() ||
+      ListPart() => null, // every message has these
+    },
+    repeated: (entry) => entry is EachField ? eachField(entry) : null,
+  ).message(body);
+  return (
+    card: card,
+    // Every pin is there and every other way to fail is told, so a card that
+    // couldn't be written is one checked_json can't hold.
+    tooLong: card == null ? tooLong ?? const WholeCardIsTooLong() : null,
+  );
+}
+
+/// What each of [items] gives, in order; null when one gives null.
+List<Object?>? _all(List<({Object? json})? Function()> items) {
+  final written = <Object?>[];
+  for (final item in items) {
+    final value = item();
+    if (value == null) return null;
+    written.add(value.json);
+  }
+  return written;
+}
+
+Iterable<TextBlockPart> _textBlocksIn(MessagePart<InATextBlock> block) =>
+    partsIn(block).whereType<TextBlockPart>();
+
+/// Writes a message, each part only its kind has holding [ownValue]'s value.
+final class _Writer<K extends MessageKind> {
+  _Writer({
+    required this.pinned,
+    required this.trajectory,
+    required this.ownValue,
+    this.present,
+    this.repeated,
+    this.tooManyItems,
+  });
+
+  final String? Function(PinName) pinned;
+  final TrajectoryId trajectory;
+
+  /// What a part only this kind has holds; null when it can't be written.
+  final JsonValue? Function(MessagePart<K> part) ownValue;
+
+  /// The part a field holds in this message, or null when it is left out, key
+  /// and all. When this is null, every field is there.
+  final MessagePart<K>? Function(MessageField<K> field)? present;
+
+  /// The items of a list entry that isn't one part; null when they can't be
+  /// written.
+  final List<Object?>? Function(ListEntry<K> entry)? repeated;
+
+  /// Called when a list would hold more items than it may.
+  final void Function()? tooManyItems;
+
+  /// The message [body] is; null when a part of it can't be written, or when
+  /// it is more than checked_json holds.
+  JsonObject? message(ObjectPart<K> body) {
+    final written = write(body);
+    if (written == null) return null;
+    try {
+      return JsonObject.parse(written.json);
+    } on JsonFieldException {
+      return null; // deeper or larger than checked_json holds
+    }
+  }
+
   /// What [part] holds, as a one-field record so a JSON null is told apart
   /// from nothing to write.
   ({Object? json})? write(MessagePart<K> part) {
@@ -314,60 +620,85 @@ JsonObject? _write<K extends MessageKind>(
         return value == null ? null : (json: value);
       case TrajectoryPart():
         return (json: trajectory.hex);
-      case ListPart(:final items):
-        final written = <Object?>[];
-        for (final item in items) {
-          final value = write(item);
-          if (value == null) return null;
-          written.add(value.json);
+      case ListPart(:final entries, :final most):
+        final written = items(entries);
+        if (written == null) return null;
+        if (most != null && written.length > most) {
+          tooManyItems?.call();
+          return null;
         }
         return (json: written);
       case ObjectPart(:final fields):
         final written = <String, Object?>{};
         for (final MapEntry(:key, value: field) in fields.entries) {
-          final part = present(field);
+          final part = present == null ? field.whenThere : present!(field);
           if (part == null) continue;
           final value = write(part);
           if (value == null) return null;
           written[key] = value.json;
         }
         return (json: written);
-      case PlacePart() || SentencePart() || WhetherTurnEndsPart():
+      case PlacePart() ||
+          SentencePart() ||
+          WhetherTurnEndsPart() ||
+          WhyPart() ||
+          CardSecretPart() ||
+          FieldLabelPart() ||
+          FieldValuePart() ||
+          TextBlockPart():
         final value = ownValue(part);
         return value == null ? null : (json: value.toJson());
     }
   }
 
-  final written = write(body);
-  if (written == null) return null;
-  try {
-    return JsonObject.parse(written.json);
-  } on JsonFieldException {
-    return null; // deeper or larger than checked_json holds
+  /// The items [entries] are, in order; null when one can't be written.
+  List<Object?>? items(List<ListEntry<K>> entries) {
+    final written = <Object?>[];
+    for (final entry in entries) {
+      if (entry is MessagePart<K>) {
+        final value = write(entry);
+        if (value == null) return null;
+        written.add(value.json);
+      } else {
+        final items = repeated?.call(entry);
+        if (items == null) return null;
+        written.addAll(items);
+      }
+    }
+    return written;
   }
 }
 
-/// Every part [body] holds, itself first, through objects and lists, those
-/// some messages leave out included.
-Iterable<MessagePart<K>> partsIn<K extends MessageKind>(
-  MessagePart<K> body,
-) sync* {
-  yield body;
-  switch (body) {
+/// Everything [entry] holds, itself first: through objects and lists, what a
+/// card repeats, and the parts some messages leave out.
+Iterable<ListEntry> partsIn(ListEntry entry) sync* {
+  yield entry;
+  switch (entry) {
     case ObjectPart(:final fields):
       for (final field in fields.values) {
         yield* partsIn(field.whenThere);
       }
-    case ListPart(:final items):
-      for (final item in items) {
-        yield* partsIn(item);
+    case ListPart(:final entries):
+      for (final entry in entries) {
+        yield* partsIn(entry);
       }
+    case EachField(:final entries):
+      for (final entry in entries) {
+        yield* partsIn(entry);
+      }
+    case ValueInBlocks(:final block):
+      yield* partsIn(block);
     case FixedPart() ||
         PinnedPart() ||
         TrajectoryPart() ||
         PlacePart() ||
         SentencePart() ||
-        WhetherTurnEndsPart():
+        WhetherTurnEndsPart() ||
+        WhyPart() ||
+        CardSecretPart() ||
+        FieldLabelPart() ||
+        FieldValuePart() ||
+        TextBlockPart():
       break;
   }
 }
@@ -380,12 +711,133 @@ ObjectPart<InAPost> decodePostBody(JsonValue json) =>
 ObjectPart<InANotice> decodeNoticeBody(JsonValue json) =>
     _decodeBody(json, _noticesOwn);
 
-/// Reads a field only one kind of message has; null when it is none of them.
-typedef _OwnField<K extends MessageKind> = MessageField<K>? Function(
-  RecordingJsonReader r,
-);
+/// [json] read back as the body [encodeField] wrote for a card.
+ObjectPart<InACard> decodeCardBody(JsonValue json) =>
+    _decodeBody(json, _cardsOwn);
 
-MessageField<InAPost>? _postsOwn(RecordingJsonReader r) {
+/// Reads what only one kind of message has: [field], a value in an object or
+/// a list, and [entry], a list entry that isn't a part. Each gives null when
+/// the object read is none of them.
+typedef _Own<K extends MessageKind> = ({
+  MessageField<K>? Function(RecordingJsonReader r) field,
+  ListEntry<K>? Function(RecordingJsonReader r) entry,
+});
+
+const _Own<InAPost> _postsOwn = (field: _postField, entry: _noEntry);
+const _Own<InANotice> _noticesOwn = (field: _noticeField, entry: _noEntry);
+const _Own<InACard> _cardsOwn = (field: _cardField, entry: _cardEntry);
+const _Own<InACardField> _fieldsOwn = (field: _fieldField, entry: _fieldEntry);
+const _Own<InATextBlock> _blocksOwn = (field: _blockField, entry: _noEntry);
+
+Null _noEntry(RecordingJsonReader r) => null;
+
+MessageField<InACard>? _cardField(RecordingJsonReader r) {
+  if (r.has('why')) return WhyPart(_decodeStyle(r.value('why')));
+  if (r.has('cardSecret')) {
+    return CardSecretPart(
+      parsedOrRefused(
+        r.value('cardSecret'),
+        CardButton.parse,
+        WantedValue.cardButton,
+      ),
+    );
+  }
+  return _limitedList(r, _cardsOwn);
+}
+
+ListEntry<InACard>? _cardEntry(RecordingJsonReader r) => r.has('eachField')
+    ? r
+          .object('eachField')
+          .strictly(
+            (e) => EachField(
+              parsedOrRefused(
+                e.value('of'),
+                CardFields.parse,
+                WantedValue.cardFields,
+              ),
+              _decodeEntries(e.value('show'), _fieldsOwn),
+            ),
+          )
+    : null;
+
+MessageField<InACardField>? _fieldField(RecordingJsonReader r) {
+  if (r.has('fieldLabel')) {
+    final label = r.object('fieldLabel');
+    if (label.isNotEmpty) refused(label.path, WantedValue.messagePart);
+    return const FieldLabelPart();
+  }
+  if (r.has('fieldValue')) {
+    return FieldValuePart(_decodeStyle(r.value('fieldValue')));
+  }
+  return _limitedList(r, _fieldsOwn);
+}
+
+ListEntry<InACardField>? _fieldEntry(RecordingJsonReader r) =>
+    r.has('valueInBlocks')
+    ? ValueInBlocks(_decodePart(r.value('valueInBlocks'), _blocksOwn))
+    : null;
+
+MessageField<InATextBlock>? _blockField(RecordingJsonReader r) =>
+    r.has('textBlock')
+    ? TextBlockPart(_decodeStyle(r.value('textBlock')))
+    : null;
+
+ListPart<K>? _limitedList<K extends MessageKind>(
+  RecordingJsonReader r,
+  _Own<K> own,
+) {
+  if (!r.has('listOfAtMost')) return null;
+  final list = r.value('listOfAtMost');
+  return list.asObject().strictly(
+    (l) =>
+        ListPart.ofAtMost(
+          l.integer('most'),
+          _decodeEntries(l.value('items'), own),
+        ) ??
+        refused(list.path, WantedValue.listOfAtMost),
+  );
+}
+
+CardTextStyle _decodeStyle(JsonValue json) => json.asObject().strictly((r) {
+  PlacesToWrap? wrap;
+  if (r.has('wrap')) {
+    final places = r.value('wrap');
+    wrap = places.asObject().strictly(
+      (w) =>
+          PlacesToWrap.of(every: w.integer('every'), put: w.string('put')) ??
+          refused(places.path, WantedValue.placesToWrap),
+    );
+  }
+  return CardTextStyle.of(
+        parsedOrRefused(
+          r.value('escape'),
+          EscapeTableName.parse,
+          WantedValue.escapeTableName,
+        ),
+        maxLength: r.integer('maxLength'),
+        wrap: wrap,
+      ) ??
+      refused(json.path, WantedValue.cardTextStyle);
+});
+
+/// [json] read back as an escape table a shape wrote.
+EscapeTable decodeEscapeTable(JsonValue json) {
+  final table = json.asObject();
+  return EscapeTable.of({
+        for (final (:key, :value, where: _) in table.decodedFields(
+          (v) => v.asString(),
+        ))
+          key: value,
+      }) ??
+      refused(json.path, WantedValue.escapeTable);
+}
+
+/// [table] as a shape's JSON writes it.
+Map<String, String> encodeEscapeTable(EscapeTable table) => {
+  for (final (from, to) in table.replacements) from: to,
+};
+
+MessageField<InAPost>? _postField(RecordingJsonReader r) {
   if (r.has('place')) {
     return r.object('place').strictly((p) {
       final place = PlacePart(
@@ -411,7 +863,7 @@ MessageField<InAPost>? _postsOwn(RecordingJsonReader r) {
   return null;
 }
 
-MessageField<InANotice>? _noticesOwn(RecordingJsonReader r) {
+MessageField<InANotice>? _noticeField(RecordingJsonReader r) {
   if (r.has('sentence')) {
     final sentence = r.value('sentence');
     return sentence.asObject().strictly(
@@ -437,20 +889,14 @@ MessageField<InANotice>? _noticesOwn(RecordingJsonReader r) {
   return null;
 }
 
-ObjectPart<K> _decodeBody<K extends MessageKind>(
-  JsonValue json,
-  _OwnField<K> own,
-) {
+ObjectPart<K> _decodeBody<K extends MessageKind>(JsonValue json, _Own<K> own) {
   final body = _decodeField(json, own);
   return body is ObjectPart<K>
       ? body
       : refused(json.path, WantedValue.messageBody);
 }
 
-MessagePart<K> _decodePart<K extends MessageKind>(
-  JsonValue json,
-  _OwnField<K> own,
-) {
+MessagePart<K> _decodePart<K extends MessageKind>(JsonValue json, _Own<K> own) {
   final part = _decodeField(json, own);
   return part is MessagePart<K>
       ? part
@@ -459,7 +905,7 @@ MessagePart<K> _decodePart<K extends MessageKind>(
 
 MessageField<K> _decodeField<K extends MessageKind>(
   JsonValue json,
-  _OwnField<K> own,
+  _Own<K> own,
 ) {
   final field = json.asObject();
   if (field.length != 1) refused(json.path, WantedValue.messagePart);
@@ -489,13 +935,47 @@ MessageField<K> _decodeField<K extends MessageKind>(
           refused(object.path, WantedValue.messagePart);
     }
     if (r.has('list')) {
-      return ListPart([
-        for (final item in r.value('list').asList()) _decodePart(item, own),
-      ]);
+      return ListPart(_decodeEntries(r.value('list'), own));
     }
-    return own(r) ?? refused(json.path, WantedValue.messagePart);
+    return own.field(r) ?? refused(json.path, WantedValue.messagePart);
   });
 }
+
+List<ListEntry<K>> _decodeEntries<K extends MessageKind>(
+  JsonValue json,
+  _Own<K> own,
+) => [
+  for (final entry in json.asList())
+    if (entry.asObject() case final object when _isEntry(object))
+      object.strictly(
+        (r) => own.entry(r) ?? refused(entry.path, WantedValue.messagePart),
+      )
+    else
+      _decodePart(entry, own),
+];
+
+/// Whether [json] is an entry of a list that isn't a part, for some kind.
+bool _isEntry(JsonObject json) =>
+    json.has('eachField') || json.has('valueInBlocks');
+
+/// [entry] as a shape's JSON writes it: an object with one field.
+Map<String, Object?> _encodeEntry(ListEntry entry) => switch (entry) {
+  final MessagePart part => encodeField(part),
+  EachField(:final fields, :final entries) => {
+    'eachField': {
+      'of': fields.wire,
+      'show': [for (final entry in entries) _encodeEntry(entry)],
+    },
+  },
+  ValueInBlocks(:final block) => {'valueInBlocks': encodeField(block)},
+};
+
+Map<String, Object?> _encodeStyle(CardTextStyle style) => {
+  'escape': style.escape.value,
+  'maxLength': style.maxLength,
+  if (style.wrap case PlacesToWrap(:final every, :final put))
+    'wrap': {'every': every, 'put': put},
+};
 
 /// [field] as a shape's JSON writes it: an object with one field.
 Map<String, Object?> encodeField(MessageField field) => switch (field) {
@@ -508,8 +988,13 @@ Map<String, Object?> encodeField(MessageField field) => switch (field) {
         key: encodeField(value),
     },
   },
-  ListPart(:final items) => {
-    'list': [for (final item in items) encodeField(item)],
+  ListPart(:final entries, :final most) => switch ([
+    for (final entry in entries) _encodeEntry(entry),
+  ]) {
+    final items when most == null => {'list': items},
+    final items => {
+      'listOfAtMost': {'most': most, 'items': items},
+    },
   },
   PlacePart() => _encodePlace(field, mayBeLeftOut: false),
   PlaceThatMayBeLeftOut(:final place) => _encodePlace(
@@ -517,11 +1002,13 @@ Map<String, Object?> encodeField(MessageField field) => switch (field) {
     mayBeLeftOut: true,
   ),
   OnLastMessageOnly(:final part) => {'onLastMessageOnly': encodeField(part)},
+  WhyPart(:final style) => {'why': _encodeStyle(style)},
+  CardSecretPart(:final button) => {'cardSecret': button.wire},
+  FieldLabelPart() => {'fieldLabel': <String, Object?>{}},
+  FieldValuePart(:final style) => {'fieldValue': _encodeStyle(style)},
+  TextBlockPart(:final style) => {'textBlock': _encodeStyle(style)},
   SentencePart(:final escape, :final maxLength) => {
-    'sentence': {
-      'escape': {for (final (from, to) in escape.replacements) from: to},
-      'maxLength': maxLength,
-    },
+    'sentence': {'escape': encodeEscapeTable(escape), 'maxLength': maxLength},
   },
   WhetherTurnEndsPart(:final ends, :final goesOn) => {
     'whetherTurnEnds': {'ends': ends.toJson(), 'goesOn': goesOn.toJson()},

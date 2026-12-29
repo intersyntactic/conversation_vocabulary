@@ -172,6 +172,9 @@ _Run? _runOf(int rune) => !_isIn(_rightToLeftBlocks, rune) && rune != 0x200F
     ? _Run.rightToLeft
     : _Run.sign;
 
+/// Whether [rune] is in a block Unicode keeps for right-to-left scripts.
+bool isInRightToLeftBlock(int rune) => _isIn(_rightToLeftBlocks, rune);
+
 /// [text], which holds no U+200E, with one after each run of right-to-left
 /// characters, after each run of Arabic numbers and after each sign of a
 /// right-to-left block, and one at the start of each line that holds any of

@@ -22,7 +22,6 @@ enum WantedValue {
   pinName(WantedPhrase('a pin name')),
   oneOrMorePins(WantedPhrase('one or more pins')),
   platformName(WantedPhrase('a platform name')),
-  templateName(WantedPhrase('a template name')),
   escapeTableName(WantedPhrase('an escape table name')),
   escapeTable(WantedPhrase('an escape table, each key exactly one character')),
   addressPrefix(
@@ -37,7 +36,6 @@ enum WantedValue {
   webRequests(
     WantedPhrase('an address whose fixed segments hold text JSON can carry'),
   ),
-  bodyNode(WantedPhrase('a card body node: an object with one known field')),
   approvalCardSecret(
     WantedPhrase('a card button value: 64 lower-case hex characters'),
   ),
@@ -54,8 +52,6 @@ enum WantedValue {
       'right-to-left words kept in order',
     ),
   ),
-  listInOrderNode(WantedPhrase('a list of one or more template names')),
-  textNode(WantedPhrase('a text node with a maxLength of 1 or more')),
   trajectoryId(WantedPhrase('a trajectory id')),
   entryId(WantedPhrase('an entry id')),
   driverName(WantedPhrase('a driver name')),
@@ -65,7 +61,6 @@ enum WantedValue {
       'one or more replaced live texts, none empty, at most 128 KiB together',
     ),
   ),
-  textSource(WantedPhrase('a text source: why, whatItDoes or change')),
   ordinaryPostShape(
     WantedPhrase(
       'the shape of a post, which pins something, has one or more places, '
@@ -74,9 +69,28 @@ enum WantedValue {
   ),
   approvalCardShape(
     WantedPhrase(
-      'the shape of an approval card that pins something, whose every name '
-      'resolves, with no loop of bare template names, that always shows '
-      "whatItDoes and change and carries each button's value exactly once",
+      'the shape of an approval card, which pins something, names only the '
+      'escape tables it gives, shows the reason at most once, and each field '
+      "of whatItDoes and of change once with its label and value, and has each "
+      "button's value once",
+    ),
+  ),
+  cardLabel(
+    WantedPhrase('a card label: 1 to 24 Latin letters and single spaces'),
+  ),
+  oneOrMoreCardFields(WantedPhrase('a list of one or more card fields')),
+  cardFields(WantedPhrase("a card's fields: whatItDoes or change")),
+  listOfAtMost(
+    WantedPhrase('a list whose most is no less than the entries it names'),
+  ),
+  placesToWrap(
+    WantedPhrase('places to wrap: every 1 or more characters, never nothing'),
+  ),
+  cardTextStyle(WantedPhrase('a text style with a maxLength of 1 or more')),
+  approvalCardGrant(
+    WantedPhrase(
+      'an approval card its shape has room for, to an endpoint its shape '
+      'admits',
     ),
   ),
   liveTextShape(
@@ -121,9 +135,6 @@ enum WantedValue {
   ),
   ordinaryPostGrant(
     WantedPhrase('a post whose contents fill the places its shape has'),
-  ),
-  approvalCardGrant(
-    WantedPhrase('a drawn approval card that fits its shape and content'),
   );
 
   const WantedValue(this.phrase);

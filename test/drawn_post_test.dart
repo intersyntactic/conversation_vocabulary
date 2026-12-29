@@ -41,7 +41,6 @@ void main() {
   test('every answer reads back as it was written', () {
     for (final AnswerToDrawingRequest answer in [
       _post,
-      drawnCard(slackBody('a')),
       for (final why in <WhyNotDrawn>[
         TooManyMessages.of(140)!,
         TooLong.of(length: 100001, most: 100000)!,
@@ -109,10 +108,6 @@ void main() {
       'DrawnPost(${trajectory.hex}, ${drawingRequest.hex}, 2 messages)',
     );
     expect('${_post.contents.last}', 'MessageContents(blocks, footer)');
-    expect(
-      '${drawnCard(slackBody('secret'))}',
-      'DrawnApprovalCard(${trajectory.hex}, ${drawingRequest.hex})',
-    );
   });
 
   group('a refusal to draw', () {
