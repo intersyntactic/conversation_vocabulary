@@ -254,12 +254,23 @@ void main() {
         _notACard,
       ),
       ('a card of no bytes', cardShapeJson(mostBytes: 0), _notACard),
-      for (final hides in ['', '\u200B', ' \u200E', '\u00A0'])
+      for (final (character, hides) in [
+        ('*', ''),
+        ('*', '\u200B'),
+        ('*', ' \u200E'),
+        ('*', '\u00A0'),
+        ('*', '\u2800'),
+        (' ', ''),
+        ('\n', ''),
+        ('\u200E', ''),
+        ('\u200E', 'x'),
+      ])
         (
-          'a card whose escapes hide a character as "${hides.codeUnits}"',
+          'a card whose escapes hide ${character.codeUnits} as '
+              '${hides.codeUnits}',
           cardShapeJson(
             escapeTables: {
-              'slack': {'*': hides},
+              'slack': {character: hides},
             },
           ),
           _notACard,

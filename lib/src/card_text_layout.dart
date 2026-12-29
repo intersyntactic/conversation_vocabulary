@@ -36,42 +36,55 @@ const placeToWrap = '\u200B';
 /// goes [before] it unless it starts a block.
 typedef _Piece = ({String text, String before, String written});
 
-/// [text]'s pieces, a [placeToWrap] before one that would make a run with no
-/// space or line end longer than [wrapEvery] characters. A mark such as
-/// `⟨U+202E⟩` counts as the characters it is shown by.
+/// [text]'s pieces, a [placeToWrap] before one that would make a run longer
+/// than [wrapEvery] characters with nowhere to wrap. Every character counts,
+/// an accent or sign on a letter too, since some take up room, and a mark
+/// such as `⟨U+202E⟩` counts as the characters it is shown by.
 ///
 /// Inside a word of right-to-left letters, whose shapes one might break, it
 /// waits until the run would be twice that long, and then goes in all the
 /// same: an app may cut a run off at the edge of a card and say nothing, so
-/// no text may go on without one.
+/// no text may go on without one. One also goes between a space and a sign
+/// such as `)`, where Unicode's rules let no line end.
 List<_Piece> _piecesOf(String text, EscapeTable table, int? wrapEvery) {
   final pieces = <_Piece>[];
   var run = 0;
+  var afterSpace = false;
   var inRightToLeftWord = false;
   for (final match in _uncut.allMatches(text)) {
     final piece = match[0]!; // the whole match
     if (piece.isEmpty) continue;
-    final width = piece.startsWith('⟨') ? piece.length : 1;
+    final written = table.escape(piece);
+    final width = piece.runes
+        .where((rune) => rune != 0x200E && rune != 0x0A)
+        .length;
     final rightToLeft = piece.runes.any(isInRightToLeftBlock);
-    final most = wrapEvery == null
-        ? null
-        : inRightToLeftWord && rightToLeft
-        ? 2 * wrapEvery
-        : wrapEvery;
-    final wraps =
-        most != null && run > 0 && run + width > most && !_isSpace(piece);
+    var wraps = false;
+    if (wrapEvery != null && !_isSpace(piece)) {
+      final most = inRightToLeftWord && rightToLeft ? 2 * wrapEvery : wrapEvery;
+      wraps =
+          run > 0 && run + width > most ||
+          afterSpace && !_startsAWord.hasMatch(piece);
+    }
     if (wraps) run = 0;
     pieces.add((
       text: piece,
       before: wraps ? placeToWrap : '',
-      written: table.escape(piece),
+      written: written,
     ));
-    run = _isSpace(piece) || _endsLine(piece) ? 0 : run + width;
+    // A space an escape table writes as one that never wraps ends no run.
+    run = _wrapsAfter.hasMatch(written) ? 0 : run + width;
+    afterSpace = _isSpace(piece);
     // A U+200E ends a word: `inStoredOrder` puts one after each.
     inRightToLeftWord = rightToLeft && !piece.endsWith('\u200E');
   }
   return pieces;
 }
+
+final _startsAWord = RegExp(r'^[\p{L}\p{N}\n]', unicode: true);
+
+/// Written text an app may end a line after.
+final _wrapsAfter = RegExp('[ \n$placeToWrap]\u200E*\$');
 
 /// The whole of [text], escaped by [table], with a [placeToWrap] in each run
 /// longer than [wrapEvery] characters, when that isn't null.

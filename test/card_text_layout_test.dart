@@ -182,7 +182,8 @@ void main() {
     test('count characters, never parting one, a mark or an escape', () {
       expect(
         _wrapped('e\u0301e\u0301e\u0301e\u0301'),
-        'e\u0301e\u0301e\u0301|e\u0301',
+        'e\u0301|e\u0301|e\u0301|e\u0301',
+        reason: 'an accent counts, since some signs take up room',
       );
       expect(_wrapped('😀😀😀😀'), '😀😀😀|😀');
       expect(_wrapped('&&&&', table: _slack), '&amp;&amp;&amp;|&amp;');
@@ -191,6 +192,13 @@ void main() {
         'ab|⟨U+202E⟩|c',
         reason: 'a mark is as wide as what it is shown by',
       );
+    });
+
+    test('go after a space an escape writes as one that never wraps', () {
+      final table = EscapeTable.of({' ': '\u00A0'})!;
+      expect(_wrapped('ab cd', table: table), 'ab\u00A0|cd');
+      final both = EscapeTable.of({' ': '\u00A0\u200B\u200E'})!;
+      expect(_wrapped('ab cd', table: both), 'ab\u00A0|\u200Ecd');
     });
 
     test('go beside a right-to-left word, and inside one only when it is '
@@ -215,12 +223,14 @@ void main() {
         '\u05D0', // Hebrew, as an agent's reason holds it
         '\u0633',
         '\u05D0\u200E', // and as a value does
+        '\u0915\u093E\u093E\u093E', // signs that take up room
+        ')',
         ' ',
         '\n',
       ];
       for (var run = 0; run < 20000; run++) {
         // Mostly without the space and the line end, which end a run.
-        final among = random.nextInt(4) == 0 ? pieces.length : 8;
+        final among = random.nextInt(4) == 0 ? pieces.length : 10;
         final text = [
           for (var i = random.nextInt(80) + 1; i > 0; i--)
             pieces[random.nextInt(among)],
@@ -233,7 +243,13 @@ void main() {
             lessThanOrEqualTo(20),
           );
         }
+        expect(wrapped.contains(' )'), isFalse, reason: 'no line ends there');
       }
+      final signs = '\u0915${'\u093E' * 30}';
+      expect(
+        _wrapped('/srv/a$signs$signs/../x', every: 20),
+        '/srv/a|$signs|$signs|/../x',
+      );
       final hostile = '${'b' * 9}\u05D0' * 50;
       expect('|'.allMatches(_wrapped(hostile, every: 10)).length, 49);
     });

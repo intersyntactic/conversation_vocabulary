@@ -34,6 +34,7 @@ import 'post_endpoint.dart';
 import 'post_text.dart';
 import 'refused.dart';
 import 'shape_names.dart';
+import 'shown_text.dart';
 
 /// A shape's name: the sha256 of its JSON as [PostShape.toJson] writes it,
 /// keys in RFC 8785's order, so the same shape always has the same name.
@@ -523,7 +524,7 @@ final class ApprovalCardShape extends PostShape {
   /// button's secret once. Null too when it shows the agent's reason more than
   /// once; when a value's block doesn't hold one part of it; when an escape
   /// table it names isn't given, or one holds text JSON can't carry or would
-  /// leave a character other than a space or line end showing nothing; when
+  /// hide a character; when
   /// [mostBytes] is below 1; or when nothing is pinned.
   static ApprovalCardShape? of({
     required PlatformName platform,
@@ -539,7 +540,7 @@ final class ApprovalCardShape extends PostShape {
         (r) =>
             isInterchangeText(r.$1) &&
             isInterchangeText(r.$2) &&
-            (_blank.hasMatch(r.$1) || !_blank.hasMatch(r.$2)),
+            _shows(r.$1, r.$2),
       ),
     );
     final styles = [
@@ -580,11 +581,22 @@ final class ApprovalCardShape extends PostShape {
     return shape.pinNames.isEmpty ? null : shape;
   }
 
-  /// Nothing a person can see.
-  static final _blank = RegExp(
-    r'^[\s\p{Default_Ignorable_Code_Point}\p{C}\p{Z}]*$',
-    unicode: true,
-  );
+  /// Whether a card still shows [character] once it is written as
+  /// [replacement]: something visible for a visible one, and something at all
+  /// for a space or a line end. A U+200E, which keeps words in order, is
+  /// never written as anything else.
+  static bool _shows(String character, String replacement) =>
+      switch (character.runes.single) {
+        0x200E => false,
+        0x20 || 0x0A => replacement.isNotEmpty,
+        _ =>
+          replacement.runes
+              .map(String.fromCharCode)
+              .any(
+                (one) =>
+                    one.trim().isNotEmpty && showHiddenCharacters(one) == one,
+              ),
+      };
 
   static bool _showsALabelAndAValue(EachField each) {
     final parts = partsIn(each).toList();
