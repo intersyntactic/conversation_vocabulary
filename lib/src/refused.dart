@@ -31,6 +31,9 @@ enum WantedValue {
   httpsAddressPrefix(WantedPhrase('an https address prefix')),
   httpsAddressPrefixes(WantedPhrase('one or more https address prefixes')),
   pathSegment(WantedPhrase('a path segment, which is never empty')),
+  pinnedSegmentValues(
+    WantedPhrase('one or more different path segments, none empty'),
+  ),
   bodyNode(WantedPhrase('a body node: an object with one known field')),
   listNode(WantedPhrase('a list node: one or more templates, 0 <= min <= max')),
   approvalCardSecret(

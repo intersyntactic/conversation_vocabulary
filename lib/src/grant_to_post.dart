@@ -53,7 +53,8 @@ final class GrantToPost {
   ///   [cardSecrets] exactly when it is a card, each body then holding
   ///   each button's secret exactly once;
   /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
-  ///   the ones [shape] needs, a pinned base within the shape's;
+  ///   the ones [shape] needs, a pinned base within the shape's
+  ///   and a pinned segment one its `oneOf` lists, when it has one;
   /// - [drawn] is for [trajectory], and has at most the shape's
   ///   [PostShape.maxRequestsPerPost] bodies;
   /// - each body fits the shape's body template, with every pinned value

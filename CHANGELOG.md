@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.1
+
+- **A shape can limit a pinned path segment to a signed-off set** (Nick,
+  29 Dec): `PinnedSegment.limitedTo(name, oneOf)`, wire
+  `{"pinned": <name>, "oneOf": [<text>, ...]}`. An endpoint pinning any
+  other value is not admitted, so no post is granted to it, and nothing is
+  drawn for it. One WhatsApp Business token can post from every number on
+  its account, and this is what holds a post to the numbers signed off. A set
+  is never empty and never repeats a value. A shape without one keeps its
+  JSON and its id.
+
 ## 0.17.0
 
 On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0 and

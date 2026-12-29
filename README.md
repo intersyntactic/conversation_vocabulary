@@ -115,7 +115,11 @@ that draws live text must hold one.
     within one of its https prefixes, compared as parsed addresses with
     `AddressPrefix.covers`, never as text), then `segments`, each a
     `LiteralSegment` or `PinnedSegment`, sent percent-encoded as one
-    segment so a pinned value can't add a `/`, `?` or `#`.
+    segment so a pinned value can't add a `/`, `?` or `#`. A
+    `PinnedSegment` takes any value, or only one of its `oneOf`
+    (`PinnedSegment.limitedTo`), compared exactly: for a token that could
+    post from more places than were signed off, as one WhatsApp Business
+    token can from every number on the account.
   - `escapeTables`: each an `EscapeTable`, what each listed character
     becomes in a text slot, such as Slack's `&` → `&amp;`; a character it
     doesn't list stays as it is. JSON's own escaping is the wire's.
@@ -145,7 +149,8 @@ that draws live text must hold one.
   can't carry. The values come from the relay's vouched admission, never
   from a drawing. `GrantToPost.of` grants under a shape only to an endpoint
   of the shape's platform whose pins the shape admits (`admitsPins`):
-  exactly its `pinNames`, a pinned base within its prefixes.
+  exactly its `pinNames`, a pinned base within its prefixes, a pinned
+  segment in its `oneOf` when it has one.
 - `DrawnPost`: the bodies a connector drew for `drawingRequest` (the
   `EntryId` of the flight director's request), in `trajectory`, as `JsonObject`s, never none. It holds
   no address, method, account or pin. The flight director checks only the
