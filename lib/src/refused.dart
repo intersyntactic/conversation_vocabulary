@@ -85,7 +85,19 @@ enum WantedValue {
       'and no part that is sometimes left out',
     ),
   ),
-  shapeOfAPostOrCard(WantedPhrase('the shape of a post or an approval card')),
+  noticeShape(
+    WantedPhrase(
+      'the shape of a notice, which pins something, says its sentence exactly '
+      'once and whether the turn ends at most once',
+    ),
+  ),
+  whetherTurnEnds(
+    WantedPhrase('two different values, one for a turn that ends'),
+  ),
+  noticeGrant(WantedPhrase('a notice for an endpoint its shape admits')),
+  shapeAGrantGoesUnder(
+    WantedPhrase('the shape of a post, an approval card or a notice'),
+  ),
   messageBody(WantedPhrase('a message body, which is an object')),
   messagePart(
     WantedPhrase('a part of a message: an object with one known field'),

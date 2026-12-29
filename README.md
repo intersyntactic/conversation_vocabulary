@@ -110,6 +110,13 @@ connector draws the whole card, a `DrawnApprovalCard`, and an
 `ApprovalCardGrant` is made only when every part is exactly what its
 `ApprovalCardShape` and its three texts say.
 
+A **notice** that something was refused is all our side's: its
+`NoticeShape` has no places, by type, no connector draws it, and its sentence
+is the flight director's. So an agent's post can't be drawn as a notice. It
+can still say the same words, from the same account, so where people must be
+able to tell, whoever signs a notice's shape gives it a look no post on that
+platform can have.
+
 **Live text**, a reply shown while the model is still writing it, is not a
 post and has no grant. What bounds it is its `LiveTextShape`, the pinned
 values, and the live permission the flight director writes, which names the
@@ -143,7 +150,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
   `maxRequestsPerPost`. It has at least one place, and no place twice.
   - `FixedPart` (exactly this JSON), `PinnedPart` (the conversation's
     value), `TrajectoryPart` (the posting trajectory's id in hex),
-    `ObjectPart` (these keys and no others), `ListPart` (these items).
+    `ObjectPart` (these keys and no others), `ListPart` (these items). Any
+    message has these; each is a `MessagePart` of one `MessageKind`, so a
+    part only one kind has can't be put in another.
   - `PlacePart`: a place the connector fills in every message. It
     `takes` `json`, or `text`, which is a string and nothing else.
   - `PlaceThatMayBeLeftOut`: one it may leave empty, key and all.
@@ -155,6 +164,10 @@ driver, the place and the shape. A driver that shows live text must hold one.
   one that shows is_logbook_vocabulary's `LiveText`, which may be empty (take
   back what was shown) or blank. Null for a text holding a noncharacter, which
   `PostText.parse` refuses.
+- `NoticeShape`: the parts any message has, `SentencePart` exactly once (the
+  flight director's sentence, whole) and `WhetherTurnEndsPart` at most once,
+  for an app that must know whether a reply is still coming: the shape gives
+  the value for each, in the platform's own words. One shape serves both.
 - `ApprovalCardShape`: `escapeTables`, `templates` and the `body` template
   the card must fit. Always one message, since a tick names one. Its
   parts, each a `BodyNode`: `LiteralNode`, `ObjectNode`, `ListInOrderNode`
@@ -203,6 +216,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
     the whole card fits, each text slot EQUAL to its table's escape of
     `cardText(content, source)`, so the agent's `why` never fills the flight
     director's `whatItDoes` and no card shows part of a text.
+  - `NoticeGrant.of(shape:, to:, asAccount:, trajectory:, notice:)`, whose
+    `RefusalNotice` is a `sentence` and whether the refusal `endsTurn`. There
+    is no drawing and no request for one.
   - `sending`, sealed: `PostSentAsWebRequests` (`requests` that POST each
     message, following no redirect, and `outcomeOf(sent)` reading them as
     `PostedMessage`s) or `PostBodiesToConversation` (the `bodies`, the pinned
@@ -276,6 +292,7 @@ field naming its kind:
 
     {"driver":"web-driver","platform":"slack","post":{"body":{"object":{"channel":{"pinned":"channel"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"fixed":false}}},"maxRequestsPerPost":3},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
     {"driver":"xflow-driver","liveText":{"body":{"object":{"kind":{"fixed":"liveText"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
+    {"driver":"xflow-driver","notice":{"body":{"object":{"kind":{"whetherTurnEnds":{"ends":"posted","goesOn":"refusedAlongTheWay"}},"text":{"sentence":{}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
     {"contents":[{"text":"a &amp; b"}],"drawingRequest":"<entry id>","trajectory":"<trajectory id>"}
     {"drawingRequest":"<entry id>","refused":{"tooManyMessages":140},"trajectory":"<trajectory id>"}

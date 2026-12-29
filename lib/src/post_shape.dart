@@ -13,6 +13,8 @@
 ///   The connector draws the whole card, and it is granted only when every
 ///   part is exactly what the shape and the card's texts say.
 /// - [LiveTextShape], a reply while it is written: one place, for the text.
+/// - [NoticeShape], our side's word that something was refused: no places, and
+///   no connector draws it.
 library;
 
 import 'dart:convert' show jsonEncode, utf8;
@@ -26,10 +28,11 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 import 'approval_card_secret.dart';
 import 'card_body_node.dart';
 import 'escape_table.dart';
+import 'message_parts.dart';
 import 'platform_name.dart';
 import 'post_address.dart';
 import 'post_endpoint.dart';
-import 'post_message_parts.dart';
+import 'post_text.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
@@ -76,13 +79,24 @@ sealed class PostShape {
             delivery: decodeToConversation(r.value('toConversation')),
             body: r
                 .object('liveText')
-                .strictly((t) => decodeMessageBody(t.value('body'))),
+                .strictly((t) => decodePostBody(t.value('body'))),
           ) ??
           refused(json.path, WantedValue.liveTextShape);
     }
     final delivery = r.has('toConversation')
         ? decodeToConversation(r.value('toConversation'))
         : decodeWebRequests(r.value('webRequests'));
+    if (r.has('notice')) {
+      return NoticeShape.of(
+            platform: platform,
+            driver: driver,
+            delivery: delivery,
+            body: r
+                .object('notice')
+                .strictly((n) => decodeNoticeBody(n.value('body'))),
+          ) ??
+          refused(json.path, WantedValue.noticeShape);
+    }
     if (r.has('approvalCard')) {
       return r
           .object('approvalCard')
@@ -125,7 +139,7 @@ sealed class PostShape {
                 platform: platform,
                 driver: driver,
                 delivery: delivery,
-                body: decodeMessageBody(p.value('body')),
+                body: decodePostBody(p.value('body')),
                 maxRequestsPerPost: p.integer('maxRequestsPerPost'),
               ) ??
               refused(json.path, WantedValue.ordinaryPostShape),
@@ -202,7 +216,8 @@ sealed class PostShape {
   ///                                             <string>, ...}, ...},
   ///                            "templates": {<name>: <node>, ...},
   ///                            "body": <template name>},
-  ///        or "liveText": {"body": <part>}}
+  ///        or "liveText": {"body": <part>},
+  ///        or "notice": {"body": <part>}}
   ///
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
@@ -211,17 +226,26 @@ sealed class PostShape {
   /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`.
   ///
   /// A `<part>` is an object with one field, and a body is always the
-  /// `object` one. The last two may only be a value in an `object`:
+  /// `object` one:
   ///
   ///     {"fixed": <any JSON>}
   ///     {"pinned": <name>}
   ///     {"trajectory": {}}
   ///     {"object": {<key>: <part>, ...}}
   ///     {"list": [<part>, ...]}
+  ///
+  /// or, in a post and live text, of which the last two may only be a value
+  /// in an `object`:
+  ///
   ///     {"place": {"name": <place name>, "takes": "json" or "text",
   ///                "mayBeLeftOut": false}}
   ///     {"place": {..., "mayBeLeftOut": true}}
   ///     {"onLastMessageOnly": <part>}
+  ///
+  /// or, in a notice:
+  ///
+  ///     {"sentence": {}}
+  ///     {"whetherTurnEnds": {"ends": <any JSON>, "goesOn": <any JSON>}}
   ///
   /// A card's `<node>` is an object with one field:
   ///
@@ -275,7 +299,7 @@ final class OrdinaryPostShape extends PostShape {
     required PlatformName platform,
     required DriverName driver,
     required PostDelivery delivery,
-    required ObjectPart body,
+    required ObjectPart<InAPost> body,
     required int maxRequestsPerPost,
   }) {
     final places = _placesIn(body);
@@ -294,7 +318,7 @@ final class OrdinaryPostShape extends PostShape {
     return shape.pinNames.isEmpty ? null : shape;
   }
 
-  final ObjectPart body;
+  final ObjectPart<InAPost> body;
   final int maxRequestsPerPost;
 
   @override
@@ -324,7 +348,7 @@ final class OrdinaryPostShape extends PostShape {
     }
     final written = <JsonObject>[];
     for (final (index, one) in contents.indexed) {
-      final message = writeMessage(
+      final message = writePost(
         body,
         pinned: to.pinned,
         trajectory: trajectory,
@@ -357,9 +381,11 @@ final class LiveTextShape extends PostShape {
     required PlatformName platform,
     required DriverName driver,
     required BodiesToPinnedConversation delivery,
-    required ObjectPart body,
+    required ObjectPart<InAPost> body,
   }) {
-    if (_fieldsIn(body).any((field) => field is! PostPart)) return null;
+    if (_fieldsIn(body).any((field) => field is! MessagePart<InAPost>)) {
+      return null;
+    }
     return switch (_placesIn(body)) {
       [PlacePart(:final name, takes: PlaceTakes.text)] => LiveTextShape._(
         platform,
@@ -372,7 +398,7 @@ final class LiveTextShape extends PostShape {
     };
   }
 
-  final ObjectPart body;
+  final ObjectPart<InAPost> body;
   final PlaceName _place;
 
   @override
@@ -402,7 +428,7 @@ final class LiveTextShape extends PostShape {
   }) {
     final text = withLineFeeds(live.text);
     if (!admits(to) || !isInterchangeText(text)) return null;
-    return writeMessage(
+    return writePost(
       body,
       pinned: to.pinned,
       trajectory: trajectory,
@@ -410,6 +436,64 @@ final class LiveTextShape extends PostShape {
       isLast: true,
     );
   }
+}
+
+/// The shape of a notice that tells a conversation what was refused: one
+/// message, [body] with the flight director's sentence in it. Our side writes
+/// all of it, and none of its parts is a place for a connector's contents, so
+/// no agent's post can be drawn as a notice.
+///
+/// A person reads words, not shapes: an agent can write the same sentence in
+/// a post of its own. Where people must be able to tell, whoever signs a
+/// shape gives a notice a look no post on that platform can have.
+final class NoticeShape extends PostShape {
+  NoticeShape._(super.platform, super.driver, super.delivery, this.body)
+    : super._();
+
+  /// Null unless [body] says the sentence exactly once and whether the turn
+  /// ends at most once, and something is pinned.
+  static NoticeShape? of({
+    required PlatformName platform,
+    required DriverName driver,
+    required PostDelivery delivery,
+    required ObjectPart<InANotice> body,
+  }) {
+    final parts = partsIn(body);
+    if (parts.whereType<SentencePart>().length != 1 ||
+        parts.whereType<WhetherTurnEndsPart>().length > 1) {
+      return null;
+    }
+    final shape = NoticeShape._(platform, driver, delivery, body);
+    return shape.pinNames.isEmpty ? null : shape;
+  }
+
+  final ObjectPart<InANotice> body;
+
+  @override
+  Iterable<PinName> get _bodyPins => _pinsInParts(body);
+
+  @override
+  Map<String, Object?> get _kindJson => {
+    'notice': {'body': encodeField(body)},
+  };
+
+  /// The message that says [sentence] at [to], and, where the shape has a
+  /// part for it, whether the refusal [endsTurn]. Null when this shape
+  /// doesn't admit [to], or the message is more than checked_json holds.
+  JsonObject? message({
+    required PostEndpoint to,
+    required TrajectoryId trajectory,
+    required PostText sentence,
+    required bool endsTurn,
+  }) => admits(to)
+      ? writeNotice(
+          body,
+          pinned: to.pinned,
+          trajectory: trajectory,
+          sentence: sentence.value,
+          endsTurn: endsTurn,
+        )
+      : null;
 }
 
 /// The shape of a card a person approves an action with: one message, whose
@@ -522,14 +606,14 @@ final class ApprovalCardShape extends PostShape {
   };
 }
 
-List<PlacePart> _placesIn(ObjectPart body) =>
+List<PlacePart> _placesIn(ObjectPart<InAPost> body) =>
     partsIn(body).whereType<PlacePart>().toList();
 
-Iterable<PinName> _pinsInParts(ObjectPart body) =>
-    partsIn(body).whereType<PinnedPart>().map((part) => part.name);
+Iterable<PinName> _pinsInParts<K extends MessageKind>(ObjectPart<K> body) =>
+    partsIn(body).whereType<PinnedPart<K>>().map((part) => part.name);
 
 /// Every value of every object in [body].
-Iterable<PostField> _fieldsIn(ObjectPart body) =>
+Iterable<MessageField<InAPost>> _fieldsIn(ObjectPart<InAPost> body) =>
     partsIn(body)
-        .whereType<ObjectPart>()
+        .whereType<ObjectPart<InAPost>>()
         .expand((object) => object.fields.values);

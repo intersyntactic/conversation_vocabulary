@@ -14,7 +14,8 @@
 /// in each place the shape names, and our side writes the messages, so the
 /// connector never says where one goes. Nothing checks what the places hold.
 /// An approval card is the exception: the connector draws all of it, and
-/// every part is checked. What the flight director allows is a `GrantToPost`,
+/// every part is checked. A notice that something was refused is all our
+/// side's, words included. What the flight director allows is a `GrantToPost`,
 /// and what was posted a `PostedMessage`. A post is never an HTTP response,
 /// and never a model's output until it is sent there; a reply shown while it
 /// is written is live text, which has a `LiveTextShape` and is no post.
@@ -43,6 +44,14 @@ export 'src/escape_table.dart';
 export 'src/grant_to_post.dart';
 export 'src/input_field_id.dart';
 export 'src/live_text_outcome.dart';
+export 'src/message_parts.dart'
+    hide
+        decodeNoticeBody,
+        decodePostBody,
+        encodeField,
+        partsIn,
+        writeNotice,
+        writePost;
 export 'src/platform_name.dart';
 export 'src/post_address.dart'
     hide
@@ -52,12 +61,11 @@ export 'src/post_address.dart'
         pinsOfDelivery;
 export 'src/post_content.dart';
 export 'src/post_endpoint.dart';
-export 'src/post_message_parts.dart'
-    hide decodeMessageBody, encodeField, partsIn, writeMessage;
 export 'src/post_shape.dart';
 export 'src/post_text.dart';
 export 'src/posted_message.dart';
 export 'src/quote.dart';
+export 'src/refusal_notice.dart';
 export 'src/server_assigned_message_id.dart';
 export 'src/received_text.dart' show ReceivedText;
 export 'src/shape_names.dart';

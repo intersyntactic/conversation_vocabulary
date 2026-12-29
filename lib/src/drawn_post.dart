@@ -6,7 +6,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 
-import 'post_message_parts.dart';
+import 'message_parts.dart';
 import 'refused.dart';
 
 /// What a connector's drawing program answers to the flight director's

@@ -13,8 +13,9 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   place, and our side writes the message. **Nothing checks what a place holds**:
   see the README for what that lets out.
 - **`PostShape` is sealed**, told apart in its JSON by one field:
-  `OrdinaryPostShape` (`post`), `ApprovalCardShape` (`approvalCard`) and
-  `LiveTextShape` (`liveText`). A card can't have a place, by type.
+  `OrdinaryPostShape` (`post`), `ApprovalCardShape` (`approvalCard`),
+  `LiveTextShape` (`liveText`) and `NoticeShape` (`notice`). Neither a card
+  nor a notice can have a place, by type.
   - A post's body is made of `FixedPart`, `PinnedPart`, `TrajectoryPart`,
     `ObjectPart`, `ListPart`, `PlacePart` (which takes `json` or `text`),
     `PlaceThatMayBeLeftOut` and `OnLastMessageOnly`.
@@ -22,12 +23,15 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
     `LiveTextShape.message` writes one from is_logbook_vocabulary's
     `LiveText`, which may be empty or blank; `PostText` still may not.
   - An approval card keeps its nodes and every rule it had.
+- **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
+  a `RefusalNotice`, the flight director's sentence and whether the refusal
+  ends the turn, in a `NoticeShape`. No connector draws it.
 - **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
   `DrawnApprovalCard` holds a card's whole body. **`WhyNotDrawn` is sealed**:
   `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.
 - **`GrantToPost` is sealed**: `OrdinaryPostGrant`, which doesn't hold the
-  agent's text, and `ApprovalCardGrant`, which still checks a whole card
-  against its texts.
+  agent's text, `ApprovalCardGrant`, which still checks a whole card against
+  its texts, and `NoticeGrant`.
 - **Gone, since nothing uses them now**: `ListNode`, the `post` text source,
   a slot holding a run of a text, `EscapedText`, `textSlotSources` (a card's
   is `cardText`), `drawFromShape`, `StreamPosition` and its node.

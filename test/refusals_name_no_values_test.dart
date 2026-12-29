@@ -54,6 +54,17 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
   'a post shape': (teamsShape.toJson(), PostShape.fromJson),
   'a card shape': (cardShape.toJson(), PostShape.fromJson),
   'a live text shape': (liveShape.toJson(), PostShape.fromJson),
+  'a notice shape': (noticeShape.toJson(), PostShape.fromJson),
+  'a granted notice': (
+    NoticeGrant.of(
+      shape: noticeShape,
+      to: xflowEndpoint,
+      asAccount: hart,
+      trajectory: trajectory,
+      notice: RefusalNotice(sentence: PostText.parse('hi')!, endsTurn: true),
+    )!.toJson(),
+    GrantToPost.fromJson,
+  ),
   'a drawn card': (
     drawnCard(slackBody('hi')).toJson(),
     AnswerToDrawingRequest.fromJson,

@@ -84,6 +84,8 @@ Map<String, Object?> withBody(
   ...json,
   if (json.containsKey('liveText'))
     'liveText': {'body': body}
+  else if (json.containsKey('notice'))
+    'notice': {'body': body}
   else
     'post': {'body': body, 'maxRequestsPerPost': 3},
 };
@@ -92,6 +94,7 @@ OrdinaryPostShape postShape(Map<String, Object?> json) =>
     switch (PostShape.fromJson(JsonValue.parse(json))) {
       final OrdinaryPostShape shape => shape,
       ApprovalCardShape() ||
+      NoticeShape() ||
       LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a post'),
     };
 
@@ -99,17 +102,15 @@ ApprovalCardShape approvalCardShape(Map<String, Object?> json) =>
     switch (PostShape.fromJson(JsonValue.parse(json))) {
       final ApprovalCardShape shape => shape,
       OrdinaryPostShape() ||
+      NoticeShape() ||
       LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a card'),
     };
 
 LiveTextShape liveTextShape(Map<String, Object?> json) =>
     switch (PostShape.fromJson(JsonValue.parse(json))) {
       final LiveTextShape shape => shape,
-      OrdinaryPostShape() || ApprovalCardShape() => throw ArgumentError.value(
-        json,
-        'json',
-        'not live text',
-      ),
+      OrdinaryPostShape() || NoticeShape() || ApprovalCardShape() =>
+        throw ArgumentError.value(json, 'json', 'not live text'),
     };
 
 Map<String, Object?> object(Map<String, Object?> fields) => {'object': fields};
@@ -351,6 +352,35 @@ Map<String, Object?> liveShapeJson() => {
 };
 
 final liveShape = liveTextShape(liveShapeJson());
+
+/// A notice that something was refused, to the same conversation: xflow is
+/// told whether the turn ends.
+Map<String, Object?> noticeShapeJson() => {
+  'platform': 'xflow',
+  'driver': 'xflow-driver',
+  'toConversation': {'pinned': 'conversation'},
+  'notice': {
+    'body': object({
+      'kind': {
+        'whetherTurnEnds': {'ends': 'posted', 'goesOn': 'refusedAlongTheWay'},
+      },
+      'text': sentence,
+    }),
+  },
+};
+
+/// The place of a notice's sentence.
+const sentence = {'sentence': <String, Object?>{}};
+
+NoticeShape noticeShapeOf(Map<String, Object?> json) =>
+    switch (PostShape.fromJson(JsonValue.parse(json))) {
+      final NoticeShape shape => shape,
+      OrdinaryPostShape() ||
+      ApprovalCardShape() ||
+      LiveTextShape() => throw ArgumentError.value(json, 'json', 'no notice'),
+    };
+
+final noticeShape = noticeShapeOf(noticeShapeJson());
 
 /// The place a card's [button] secret goes, in a shape and, as the mark a
 /// drawing leaves, in a body: the two are written the same.
