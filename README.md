@@ -74,38 +74,54 @@ checked_json writes every object.
 ## A post
 
 A post goes out in three steps. The flight director asks for a post's
-`ApprovedText` to be drawn, which decides nothing. The platform's connector, a program of its own, draws the
-JSON body of each request and proposes them as a `DrawnPost`. The flight
-director grants them as a `GrantToPost` only when every body fits the
-platform's signed-off `PostShape` and every text slot is exactly an escaped
-run of the approved text; the web driver sends what was granted. No core
-program links a connector's code, and the connector sends nothing and holds
-no credentials.
+`PostContent` to be drawn, which decides nothing. The platform's connector, a
+program of its own, answers with a `DrawnPost`: for each message, what goes in
+each place the platform's signed-off `OrdinaryPostShape` names. The flight
+director grants it as an `OrdinaryPostGrant`, for which our side writes each
+message, and the shape's driver sends what was granted. No core program links
+a connector's code, and the connector sends nothing and holds no credentials.
 
-Every byte of a granted post is a part of a signed-off shape, approved text, a
-pinned value the relay vouched for, or a value the flight director fills in
-from its own records: the trajectory's id and a streamed piece's position. Faithful rendering is not promised: a drawing may drop, reorder or
-repeat text, which the connector's own tests answer for. A known limit,
-accepted: which templates a drawing uses, and in what order, is a covert
-channel only a tampered drawing program could use; it carries a few bits a
-post and no new bytes.
+**One thing holds a post to its conversation: a connector never hands back a
+message.** The address, the conversation's fields, the fixed settings and
+whatever says what kind of message it is come from the shape and the relay's
+vouched pins. A connector's contents go in as the value of a key the shape
+names, so they can't add, replace or remove another.
 
-Live text, a reply shown while the model is still writing it, is not a post
-and has no `GrantToPost`: nobody approves its words, and this package checks
-only that they fit. What bounds it is the shape and the pinned values
-`drawLiveTextFromShape` is given, and the live permission the flight
-director writes, which names the driver, the place and the shape. A driver
-that draws live text must hold one.
+**Nothing checks an ordinary post's wording or layout**, not even one that
+needs someone's okay. So these are possible, in the conversation the post was
+going to:
+- a connector's fault, or a tampered one, can change, drop or add words, ping
+  a channel or add a button, or draw something that looks like an approval
+  card, whose buttons then carry no secret;
+- a place that takes `json` can hold an image, whose address the platform or a
+  reader's app fetches, so a fault there can carry the reply's text to any
+  address.
 
-- `PostShape`: how one platform's posts look, as data, made by `of` or
-  read by `fromJson`, refused when a template or escape table it names
-  isn't given, its `body` isn't a template, templates only name each other
-  round a loop, `maxRequestsPerPost` is below 1, it holds text JSON can't
-  carry, or it pins nothing. Its `id`, a `PostShapeId`, is the sha256 of
-  its canonical JSON, by which a rules row names it. It holds:
+What guards against both is each connector: it never makes an image or an
+outside address from the agent's text, other than a link in the text, and has
+a test for it. A shape uses a place that takes `text` where the platform lets
+a post be one, and leaves out every field that says who sees a message or who
+it is from. A platform may match field names in any letter case or ignore
+one it doesn't know, so what a message holds is listed, never what it
+mustn't.
+
+An **approval card** is the exception: it has no places, by type. Its
+connector draws the whole card, a `DrawnApprovalCard`, and an
+`ApprovalCardGrant` is made only when every part is exactly what its
+`ApprovalCardShape` and its three texts say.
+
+**Live text**, a reply shown while the model is still writing it, is not a
+post and has no grant. What bounds it is its `LiveTextShape`, the pinned
+values, and the live permission the flight director writes, which names the
+driver, the place and the shape. A driver that shows live text must hold one.
+
+- `PostShape`, sealed: how one platform's messages of one kind look, as data,
+  made by each kind's `of` or read by `PostShape.fromJson`. Its `id`, a
+  `PostShapeId`, is the sha256 of its canonical JSON, by which a rules row
+  names it. Every kind has:
   - `platform`: the `PlatformName` whose conversations it posts to.
   - `driver`: the `DriverName` (`is_logbook_vocabulary`) of the driver
-    that carries its posts, signed off with the shape.
+    that carries its messages, signed off with the shape.
   - `delivery`, sealed: `PostAsWebRequests`, an `address` and the
     `response` `CreationReadingRule` that reads each answer; or
     `BodiesToPinnedConversation`, the pin naming the conversation the
@@ -120,97 +136,82 @@ that draws live text must hold one.
     (`PinnedSegment.limitedTo`), compared exactly: for a token that could
     post from more places than were signed off, as one WhatsApp Business
     token can from every number on the account.
-  - `escapeTables`: each an `EscapeTable`, what each listed character
-    becomes in a text slot, such as Slack's `&` → `&amp;`; a character it
-    doesn't list stays as it is. JSON's own escaping is the wire's.
-  - `templates`, each a `BodyNode`: `LiteralNode` (exactly this JSON,
-    booleans included), `ObjectNode` (exactly these keys), `ListNode` (`min`
-    to `max` items, each fitting one of its templates), `ListInOrderNode`
-    (exactly as many items as it names templates, each fitting its own, in
-    order), `CardSecretNode` (an approval card button's secret, which the
-    grant fills in where a drawing left the node's mark), `PinnedNode` (the
-    conversation's value), `TextNode` (an escaped run of the approved text
-    its `source` names, a `TextSource`: `post`, or a card's `why`,
-    `whatItDoes` or `change`, never both kinds in one shape; at most
-    `maxLength` UTF-16 code units, and not empty when `nonEmpty`),
-    `TrajectoryNode` (the posting trajectory's id in hex),
-    `StreamPositionNode` (a streamed piece's position), `TemplateNode`.
-  - `textSlots`: every text slot a body can hold, with its escape table,
-    limits and source, for a drawing program that cuts text without
-    walking the nodes.
-  - `body`, the template every body must fit, and `maxRequestsPerPost`.
-  - No headers: the content type is `postContentType`, and the web driver
-    adds the account's credential.
+  - at least one pin, since a shape that pins nothing would send every
+    conversation's messages to one place. No headers: the content type is
+    `postContentType`, and the web driver adds the account's credential.
+- `OrdinaryPostShape`: a `body`, always an object, of these parts, and
+  `maxRequestsPerPost`. It has at least one place, and no place twice.
+  - `FixedPart` (exactly this JSON), `PinnedPart` (the conversation's
+    value), `TrajectoryPart` (the posting trajectory's id in hex),
+    `ObjectPart` (these keys and no others), `ListPart` (these items).
+  - `PlacePart`: a place the connector fills in every message. It
+    `takes` `json`, or `text`, which is a string and nothing else.
+  - `PlaceThatMayBeLeftOut`: one it may leave empty, key and all.
+  - `OnLastMessageOnly`: a part only a post's last message has, such as
+    Teams' menu that closes the trajectory.
+- `LiveTextShape`: the same parts, with exactly one place, which takes text,
+  and nothing sometimes left out; only to a pinned conversation, where each
+  message replaces the last. `message(to:, trajectory:, live:)` writes the
+  one that shows is_logbook_vocabulary's `LiveText`, which may be empty (take
+  back what was shown) or blank. Null for a text holding a noncharacter, which
+  `PostText.parse` refuses.
+- `ApprovalCardShape`: `escapeTables`, `templates` and the `body` template
+  the card must fit. Always one message, since a tick names one. Its
+  parts, each a `BodyNode`: `LiteralNode`, `ObjectNode`, `ListInOrderNode`
+  (each item fitting its own template, in order), `PinnedNode`,
+  `TrajectoryNode`, `TemplateNode`, `TextNode` (the whole of the card text its
+  `source` names, `why`, `whatItDoes` or `change`, escaped, at most
+  `maxLength` UTF-16 code units, and not empty when `nonEmpty`) and
+  `CardSecretNode` (a button's secret, which the grant fills in where a
+  drawing left the node's mark). Every card must show a non-empty `whatItDoes`
+  and `change` and hold each button's secret exactly once. That proves a text
+  is in the card, not that a client displays it, so a signer checks that
+  neither sits in a field people don't see, such as a notification fallback.
 - `PostEndpoint`: where posts into a conversation go, its `platform` (a
   `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's
   with link previews and without, and each agency's rules name the one it
   signed. Made by `of(platform, pins)`, never with no pins or one JSON
   can't carry. The values come from the relay's vouched admission, never
-  from a drawing. `GrantToPost.of` grants under a shape only to an endpoint
-  of the shape's platform whose pins the shape admits (`admitsPins`):
-  exactly its `pinNames`, a pinned base within its prefixes, a pinned
-  segment in its `oneOf` when it has one.
-- `DrawnPost`: the bodies a connector drew for `drawingRequest` (the
-  `EntryId` of the flight director's request), in `trajectory`, as `JsonObject`s, never none. It holds
-  no address, method, account or pin. The flight director checks only the
-  first drawing for a request, and refuses one whose trajectory isn't the
-  request's.
-- `AnswerToDrawingRequest`, sealed, what a connector answers to a request
-  to draw a post, which itself grants nothing: a `DrawnPost`, or a `RefusedToDraw` with a `WhyNotDrawn` from a
-  closed set (`tooLong`, `unknownShape`), which the flight director turns
-  into a deny
-  carrying that reason. The first answer to a request wins, either kind.
-- `drawFromShape(shape:, to:, trajectory:, text:, streamPosition:)`: the
-  one body a shape with no list makes of a text, from the shape's data
-  alone, or null when it needs a drawing program of its own. What it draws
-  is granted; the flight director uses it to draw a streamed piece.
-- `drawLiveTextFromShape(shape:, to:, trajectory:, live:,
-  streamPosition:)`: the same body for a reply still being written, from
-  is_logbook_vocabulary's `LiveText`, which may be empty (take back what was
-  shown) or blank. Null too for a text holding a noncharacter, which
-  `PostText.parse` refuses. It is no post: no grant can hold a blank text.
+  from a drawing. A grant goes only to an endpoint of the shape's platform
+  whose pins the shape admits (`admits`): exactly its `pinNames`, a pinned
+  base within its prefixes, a pinned segment in its `oneOf` when it has one.
+- `AnswerToDrawingRequest`, sealed, what a connector answers to a request to
+  draw, which itself grants nothing. Each names its `drawingRequest` and
+  `trajectory`; the flight director takes the first answer to a request, of
+  any kind, and refuses one whose trajectory isn't the request's.
+  - `DrawnPost`: the `MessageContents` of each message, by `PlaceName`.
+  - `DrawnApprovalCard`: a card's whole body.
+  - `RefusedToDraw`, with a `WhyNotDrawn` from a closed set:
+    `TooManyMessages` (how many the post would take), `TooLong` (the length
+    and the most the platform takes, in the connector's units) or
+    `UnknownShape`. The flight director turns it into a deny.
 - `LiveTextOutcome`: the outcome a driver writes for a live permission it
   took, `{"liveTextPermission": …, "result": …}`. The result's output is
   `ReplacedLiveTexts`, each text shown and then replaced by one it isn't
   the start of: `{"replaced": […]}`, or `{}` for none. At most 128 KiB as a
   JSON list, so a longer record can't be built; a driver that can't fit
   them all answers `StoppedPartway` and says so.
-- `StreamPosition`: a streamed piece's place, the proposal id of its model
-  call and its `seq` from 0, which a `StreamPositionNode` slot holds,
-  filled in by the flight director, never a drawing. A receiver orders by
-  `seq`, treats a gap as missing preview text, and drops anything for a
-  call once it has the call's whole answer or its end.
-- `textSlotSources(shape, content, source)`: the strings a text slot of
-  that source is cut from, the very ones `GrantToPost.of` checks against,
-  so a drawing program cuts what the check accepts without a copy of the
-  rule; null when the content has no such text.
-- `GrantToPost`: made only by `of(shape:, to:, asAccount:, trajectory:,
-  content:, drawn:)`, which is the check. Each text slot must EQUAL its
-  table's escape of a contiguous run of a string `textSlotSources` gives
-  for the slot's source: the content's text, or its footer, never
-  straddling the two, after `\r\n` and `\r` become `\n` (unless the
-  shape declares a `footerJoin`, when text, join and footer are one run
-  to cut from); or the WHOLE of the one card text the slot names, so the
-  agent's `why` never fills the flight director's `whatItDoes` and no
-  card shows part of a text. A card shape must show a non-empty
-  `whatItDoes` and `change` in every body it allows, and allow exactly
-  one body, since a tick names one message. That proves the text is in the
-  body, not that a client displays it, so a signer checks that neither
-  sits in a field people don't see, such as a notification fallback. A run starts and ends on
-  a character, so a slot can't be part of one character's escape. Its
-  `driver` is the shape's, and its `sending`, sealed, is
-  `PostSentAsWebRequests` (`requests` that POST the canonical bytes of
-  each body it checked, never the drawer's bytes, following no redirect,
-  and `outcomeOf(sent)` reading them as `PostedMessage`s) or
-  `PostBodiesToConversation` (the checked `bodies`, the pinned
-  `conversation`, a `PinnedConversation`, and `postedAs(allow)`: the
-  `PostedMessage` named by the allowing entry's id, null unless the post
-  is one body). Its JSON holds what `of` was given, and `fromJson`
-  checks it again.
-- `PinName`, `TemplateName`, `EscapeTableName`: a letter or `_`, then up to
-  63 letters, digits or `_`.
-- `ApprovedText`, sealed, what a grant's text slots are cut from:
+- `GrantToPost`, sealed: what the flight director allows, whose `driver` is
+  the shape's. Its JSON holds what its `of` was given, and
+  `GrantToPost.fromJson` builds it again the same way.
+  - `OrdinaryPostGrant.of(shape:, to:, asAccount:, trajectory:, drawn:)`:
+    null unless the shape admits the endpoint and each message's contents
+    fill exactly the places it has. It doesn't hold the agent's text, since
+    nothing is checked against it.
+  - `ApprovalCardGrant.of(…, content:, drawn:, cardSecrets:)`: null unless
+    the whole card fits, each text slot EQUAL to its table's escape of
+    `cardText(content, source)`, so the agent's `why` never fills the flight
+    director's `whatItDoes` and no card shows part of a text.
+  - `sending`, sealed: `PostSentAsWebRequests` (`requests` that POST each
+    message, following no redirect, and `outcomeOf(sent)` reading them as
+    `PostedMessage`s) or `PostBodiesToConversation` (the `bodies`, the pinned
+    `conversation`, a `PinnedConversation`, and `postedAs(allow)`: the
+    `PostedMessage` named by the allowing entry's id, null unless the post is
+    one body).
+- `PinName`, `PlaceName`, `TemplateName`, `EscapeTableName`: a letter or
+  `_`, then up to 63 letters, digits or `_`.
+- `ApprovedText`, sealed, what a request to draw asks to have shown:
   `PostContent`, a post's `PostText` and an optional footer, such as a
   turn's usage, its JSON `{"text": …, "footer": …?}`; or
   `ApprovalCardContent`, a card's `why` (the agent's words), `whatItDoes`
@@ -270,13 +271,14 @@ none of `UserSaid`, `Quote`, `WhatChanged` or a web response decoder.
 
 Each post type has a JSON form that a decode reads only as it was written,
 refusing a field that is missing, extra or malformed, and naming a key a
-sender chose only by its position. A shape's node is an object with one
+sender chose only by its position. A shape's part is an object with one
 field naming its kind:
 
-    {"body":"message","driver":"web-driver","escapeTables":{"slack":{"&":"&amp;","<":"&lt;",">":"&gt;"}},"maxRequestsPerPost":3,"platform":"slack","templates":{"message":{"object":{"channel":{"pinned":"channel"},"text":{"text":{"escape":"slack","maxLength":4000,"nonEmpty":true,"source":"post"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"literal":false}}}},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
-    {"body":"posted","driver":"xflow-driver","escapeTables":{"none":{}},"maxRequestsPerPost":1,"platform":"xflow","templates":{"posted":{"object":{"kind":{"literal":"posted"},"text":{"text":{"escape":"none","maxLength":100000,"nonEmpty":true,"source":"post"}}}}},"toConversation":{"pinned":"conversation"}}
+    {"driver":"web-driver","platform":"slack","post":{"body":{"object":{"channel":{"pinned":"channel"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"fixed":false}}},"maxRequestsPerPost":3},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
+    {"driver":"xflow-driver","liveText":{"body":{"object":{"kind":{"fixed":"liveText"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
-    {"bodies":[{"channel":"C0123ABC","text":"a &amp; b","thread_ts":"1700000000.000100","unfurl_links":false}],"drawingRequest":"<entry id>","trajectory":"<trajectory id>"}
+    {"contents":[{"text":"a &amp; b"}],"drawingRequest":"<entry id>","trajectory":"<trajectory id>"}
+    {"drawingRequest":"<entry id>","refused":{"tooManyMessages":140},"trajectory":"<trajectory id>"}
 
 Each form is read only as this version writes it. A logbook entry records
 the code that wrote it, so a logbook from an earlier version is replayed

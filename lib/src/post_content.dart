@@ -10,16 +10,15 @@ import 'refused.dart';
 import 'shown_text.dart';
 import 'stored_order.dart';
 
-/// The approved texts a post's text slots are cut from: a [PostContent],
-/// or an [ApprovalCardContent]. Which slot may be cut from which text is
-/// the shape's to say (`TextNode.source`).
+/// What a request to draw asks to have shown: a post's [PostContent], or a
+/// card's [ApprovalCardContent].
 sealed class ApprovedText {
   const ApprovedText();
 }
 
 /// A post's [text], and a [footer] shown beside it when there is one,
-/// such as a turn's usage. Both leave the machine, so both are approved
-/// and recorded together.
+/// such as a turn's usage. A connector draws a post from these; nothing
+/// compares what it drew with them.
 final class PostContent extends ApprovedText {
   const PostContent({required this.text, this.footer});
 
@@ -137,14 +136,20 @@ JsonObject encodeApprovedText(ApprovedText text) => switch (text) {
 /// `why`, a post's content otherwise. A [JsonFieldException] naming the
 /// path to the fault for anything it doesn't write.
 ApprovedText decodeApprovedText(JsonValue json) => json.asObject().strictly(
-  (r) => r.has('why')
-      ? ApprovalCardContent._(
-          _decodeShown(r.value('why')),
-          _decodeShownInOrder(r.value('whatItDoes')),
-          _decodeShownInOrder(r.value('change')),
-        )
-      : _readPostContent(r),
+  (r) => r.has('why') ? _readCardContent(r) : _readPostContent(r),
 );
+
+/// [json] read back as the card's texts [encodeApprovedText] wrote. A
+/// [JsonFieldException] naming the path to the fault for anything else.
+ApprovalCardContent decodeApprovalCardContent(JsonValue json) =>
+    json.asObject().strictly(_readCardContent);
+
+ApprovalCardContent _readCardContent(RecordingJsonReader r) =>
+    ApprovalCardContent._(
+      _decodeShown(r.value('why')),
+      _decodeShownInOrder(r.value('whatItDoes')),
+      _decodeShownInOrder(r.value('change')),
+    );
 
 /// [json] as a card's text, refused when a hidden character in it isn't
 /// shown.

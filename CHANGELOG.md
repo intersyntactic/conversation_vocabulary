@@ -1,16 +1,5 @@
 # Changelog
 
-## 0.17.1
-
-- **A shape can limit a pinned path segment to a signed-off set** (Nick,
-  29 Dec): `PinnedSegment.limitedTo(name, oneOf)`, wire
-  `{"pinned": <name>, "oneOf": [<text>, ...]}`. An endpoint pinning any
-  other value is not admitted, so no post is granted to it, and nothing is
-  drawn for it. One WhatsApp Business token can post from every number on
-  its account, and this is what holds a post to the numbers signed off. A set
-  is never empty and never repeats a value. A shape without one keeps its
-  JSON and its id.
-
 ## 0.17.0
 
 On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0 and
@@ -18,21 +7,39 @@ is_logbook_vocabulary ^0.12.0. A web request's body is now sealed into
 text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
 holds web_request's `GrantedRequest`s, so this changes the public API.
 
+- **A connector hands back contents, never a message** (Nick, 29 Dec). An
+  ordinary post's shape is its address, the conversation's fields, the fixed
+  settings and named places; a connector answers with what goes in each
+  place, and our side writes the message. **Nothing checks what a place holds**:
+  see the README for what that lets out.
+- **`PostShape` is sealed**, told apart in its JSON by one field:
+  `OrdinaryPostShape` (`post`), `ApprovalCardShape` (`approvalCard`) and
+  `LiveTextShape` (`liveText`). A card can't have a place, by type.
+  - A post's body is made of `FixedPart`, `PinnedPart`, `TrajectoryPart`,
+    `ObjectPart`, `ListPart`, `PlacePart` (which takes `json` or `text`),
+    `PlaceThatMayBeLeftOut` and `OnLastMessageOnly`.
+  - Live text's body is the same with exactly one place, for text.
+    `LiveTextShape.message` writes one from is_logbook_vocabulary's
+    `LiveText`, which may be empty or blank; `PostText` still may not.
+  - An approval card keeps its nodes and every rule it had.
+- **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
+  `DrawnApprovalCard` holds a card's whole body. **`WhyNotDrawn` is sealed**:
+  `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.
+- **`GrantToPost` is sealed**: `OrdinaryPostGrant`, which doesn't hold the
+  agent's text, and `ApprovalCardGrant`, which still checks a whole card
+  against its texts.
+- **Gone, since nothing uses them now**: `ListNode`, the `post` text source,
+  a slot holding a run of a text, `EscapedText`, `textSlotSources` (a card's
+  is `cardText`), `drawFromShape`, `StreamPosition` and its node.
+- **A shape can limit a pinned path segment to a signed-off set** (Nick,
+  29 Dec): `PinnedSegment.limitedTo(name, oneOf)`, wire
+  `{"pinned": <name>, "oneOf": [<text>, ...]}`. An endpoint pinning any
+  other value is not admitted. One WhatsApp Business token can post from
+  every number on its account, and this holds a post to the numbers signed
+  off. A set is never empty and never repeats a value.
 - A granted post's request bodies are `TextRequestBody`s, encoded from the
-  body tree the grant checked. A post never carries a built file: nothing
+  messages the grant wrote. A post never carries a built file: nothing
   in a grant can name one.
-- **`PostShape.footerJoin`**, a `FooterJoin` (optional; wire `footerJoin`):
-  bytes a shape signs off, such as `"\n\n"`, that join a post's text and
-  footer into one source a text slot is cut from. A platform with one
-  text slot per message, such as WhatsApp, can send a footed post as one
-  message; a run crosses from text to footer only through those bytes.
-  With no `footerJoin`, a slot is cut from the text or the footer, never
-  both, as before. A join is never empty, holds no `\r`, and is text JSON
-  can carry.
-- **`textSlotSources(shape, content)`**: the strings a text slot is cut
-  from, the same ones `GrantToPost.of` checks against, so a drawing
-  program never keeps its own copy of the rule (whatsapp_business_connector
-  asked).
 - **A shape names its driver** (Nick, 27 Dec 17:11): `PostShape.driver`, a
   `DriverName` from is_logbook_vocabulary, signed off with the shape, so
   the flight director addresses each grant to the driver the shape names.
@@ -47,22 +54,6 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   only the grant makes; `bodies`; and `postedAs(allow)`, the
   `PostedMessage` named by the allowing entry's id, as xflow's driver
   names the message, null unless the post is one body).
-- **Text slots name their source** (Nick, 27 Dec 17:11), for approval
-  cards: every `TextNode` has a `source`, a `TextSource` (`post`, `why`,
-  `whatItDoes`, `change`; wire `"source"`), and a shape uses `post` or the
-  card's three, never both. `GrantToPost.of` takes `ApprovedText`, sealed:
-  `PostContent`, or `ApprovalCardContent {why, whatItDoes, change}`. A slot
-  must hold the text its source names, so the agent's `why` can't fill the
-  slot meant for the flight director's `whatItDoes`. A card slot holds its
-  text WHOLE, never a run of it, since part of the account could say the
-  opposite of it; and a card shape is refused unless every body it allows
-  shows a non-empty `whatItDoes` and `change` (through objects, lists in order and
-  templates, and through a list only when it needs an item and every item
-  template shows them). A card is one message, since a tick names one: a
-  card shape's `maxRequestsPerPost` is exactly 1. A card's content is
-  granted only under a card shape.
-  `textSlotSources(shape, content, source)` takes the source and is null
-  when the content has no such text. `drawFromShape` draws no card.
 - **A card shows hidden characters** (teams_connector found the hole): text
   such as "Hello" plus variation selectors, which draw as nothing, could be
   approved unseen. `ApprovalCardContent.showing(...)`, the only way to
@@ -74,8 +65,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   in stored order in `whatItDoes` and `change` by U+200E marks around them (rule tested by slack_connector and teams_connector). A mark is longer than its character, so measure the card's texts.
 - **A card's buttons carry secrets** (Nick, 27 Dec, through the
   coordinator), so a stolen platform token alone can't forge a press.
-  `GrantToPost.of(cardSecrets:)` takes `ApprovalCardSecrets`, two different
-  `ApprovalCardSecret`s of 32 random bytes, for a card and nothing else. A
+  `ApprovalCardGrant.of` takes `ApprovalCardSecrets`, two different
+  `ApprovalCardSecret`s of 32 random bytes. A
   shape places them with `CardSecretNode` (wire `{"cardSecret":
   "approve"}` or `"refuse"`), and a card shape needs both in every body.
   Each is in a body exactly once, and nothing else in a card shape may use
@@ -84,16 +75,9 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   place. The grant's JSON holds them, so it must never reach the model. A
   relay records `ApprovalCardSecretSha256` instead, which
   `post_endpoint.dart` exports.
-- **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a list
-  of exactly that length, each place fitting its own template in order.
-  A card whose texts sit in a JSON list, as Teams' and Slack's do, needs
-  it: a `ListNode` lets items repeat or go missing, so it can't promise
-  that a text is shown (teams_connector asked). `drawFromShape` draws it.
-- **`drawLiveTextFromShape`**: `drawFromShape` for a reply still being
-  written, taking is_logbook_vocabulary's `LiveText`, which may be empty or
-  blank, so a driver can show it and take it back. A `nonEmpty` slot still
-  refuses empty text, and a noncharacter draws nothing, as `PostText.parse`
-  refuses it. `PostText` is unchanged, so no finished post can be blank.
+- **`ListInOrderNode`** (wire `{"listInOrder": [<template>, ...]}`): a
+  card's list of exactly that length, each place fitting its own template in
+  order, as Teams' and Slack's cards hold their texts.
 - **`LiveTextOutcome`** and its output, **`ReplacedLiveTexts`**: what a
   driver records for a live permission (Nick, 28 Dec): only the texts it
   showed and then replaced by one they aren't the start of, never an empty
@@ -103,22 +87,10 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   and `DrawnPost`'s and `RefusedToDraw`'s, is `drawingRequest` (wire too):
   the flight director asks for a drawing before it decides, so nothing has
   been granted when a connector answers.
-- Every shape's JSON changes: `driver` is required, `address` and
-  `response` move under `webRequests`, and each text node needs `source`.
 - **`ServerAssignedMessageId` is exported from `post_endpoint.dart`**, the
   library that reaches no decoder, from a file of its own, so the flight
   director's trusted reader can match a tick's message id to the card it
   posted.
-- **`PostShape.textSlots`** (never published as 0.16.1): see below. Each
-  slot now also carries its `source`.
-
-### From the unpublished 0.16.1
-
-- **`PostShape.textSlots`**: every text slot a body of the shape can hold,
-  each once, with its escape table, `maxLength` and `nonEmpty`, reached
-  through objects, lists and templates. A drawing program cuts its text
-  to fit these without knowing the node kinds, so a new `BodyNode` case
-  touches no connector (whatsapp_connector asked).
 
 ## 0.16.0
 

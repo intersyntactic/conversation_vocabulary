@@ -2,7 +2,6 @@
 // that could post from other numbers posts only from the ones signed off.
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
-import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
 import 'package:test/test.dart';
 
 import 'shapes.dart';
@@ -34,10 +33,10 @@ Map<String, Object?> _shapeJson(Map<String, Object?> segment) => {
   },
 };
 
-PostShape _shape(Map<String, Object?> segment) =>
-    PostShape.fromJson(JsonValue.parse(_shapeJson(segment)));
+OrdinaryPostShape _shape(Map<String, Object?> segment) =>
+    postShape(_shapeJson(segment));
 
-PostShape _limitedTo(List<String> numbers) =>
+OrdinaryPostShape _limitedTo(List<String> numbers) =>
     _shape({'pinned': 'phone_number_id', 'oneOf': numbers});
 
 PostEndpoint _from(String number) => PostEndpoint.of(
@@ -45,22 +44,7 @@ PostEndpoint _from(String number) => PostEndpoint.of(
   {...whatsAppEndpoint.pinMap, _number: number},
 )!;
 
-JsonObject? _draw(PostShape shape, PostEndpoint to) => drawFromShape(
-  shape: shape,
-  to: to,
-  trajectory: trajectory,
-  text: PostText.parse('hi')!,
-);
-
-GrantToPost? _grant(PostShape shape, PostEndpoint to, JsonObject body) =>
-    GrantToPost.of(
-      shape: shape,
-      to: to,
-      asAccount: hart,
-      trajectory: trajectory,
-      content: content('hi'),
-      drawn: drawn([body]),
-    );
+const _said = {'text': 'hi'};
 
 void main() {
   test('is written with its set in the order given, and reads back to the '
@@ -82,10 +66,9 @@ void main() {
   });
 
   test('a post from a number in the set is granted, and from any other is '
-      'refused, whoever drew it', () {
+      'refused', () {
     final shape = _limitedTo(['2', _pinned]);
-    final body = _draw(shape, whatsAppEndpoint)!;
-    expect(_grant(shape, whatsAppEndpoint, body), isNotNull);
+    expect(grantPost(shape, whatsAppEndpoint, [_said]), isNotNull);
 
     for (final number in [
       '3',
@@ -97,35 +80,19 @@ void main() {
     ]) {
       final elsewhere = _from(number);
       expect(shape.admitsPins(elsewhere.pinMap), isFalse, reason: number);
-      expect(_draw(shape, elsewhere), isNull, reason: number);
-      expect(_grant(shape, elsewhere, body), isNull, reason: number);
+      expect(grantPost(shape, elsewhere, [_said]), isNull, reason: number);
       expect(
-        _grant(whatsAppShape, elsewhere, body),
+        grantPost(whatsAppShape, elsewhere, [_said]),
         isNotNull,
         reason: 'only the set refuses $number',
       );
     }
   });
 
-  test('live text is drawn only for a number in the set', () {
-    JsonObject? live(PostEndpoint to) => drawLiveTextFromShape(
-      shape: _limitedTo([_pinned]),
-      to: to,
-      trajectory: trajectory,
-      live: LiveText.of('hi')!,
-    );
-    expect(live(whatsAppEndpoint), isNotNull);
-    expect(live(_from('3')), isNull);
-  });
-
   test('a grant whose number was changed after it was made is refused when '
       'read', () {
     final shape = _limitedTo([_pinned]);
-    final json = _grant(
-      shape,
-      whatsAppEndpoint,
-      _draw(shape, whatsAppEndpoint)!,
-    )!.toJson();
+    final json = grantPost(shape, whatsAppEndpoint, [_said])!.toJson();
     expect(GrantToPost.fromJson(json).toJson(), json);
     expect(
       () => GrantToPost.fromJson(

@@ -1,12 +1,11 @@
-/// How a platform's text field must escape a post's characters, and the
-/// check that a drawn slot is exactly an escaped run of approved text.
+/// How a card's text slot must escape its text.
 library;
 
-/// What each character of a post's text becomes in one kind of text slot,
+/// What each character of a card's text becomes in one kind of text slot,
 /// such as Slack's `&` to `&amp;`, `<` to `&lt;` and `>` to `&gt;`. A
 /// character the table doesn't list stays as it is, so the empty table
-/// leaves text unchanged, as WhatsApp's `text.body` takes it. JSON's own
-/// escaping is the wire's, never a table's.
+/// leaves text unchanged. JSON's own escaping is the wire's, never a
+/// table's.
 final class EscapeTable {
   const EscapeTable._(this._replacements);
 
@@ -36,19 +35,11 @@ final class EscapeTable {
     ];
   }
 
-  /// [text] escaped, and where each character of [text] starts in the
-  /// result, with the result's length last: the only places an escaped run
-  /// may start or end.
-  EscapedText escape(String text) {
-    final escaped = StringBuffer();
-    final boundaries = <int>{};
-    for (final rune in text.runes) {
-      boundaries.add(escaped.length);
-      escaped.write(_replacements[rune] ?? String.fromCharCode(rune));
-    }
-    boundaries.add(escaped.length);
-    return EscapedText._(escaped.toString(), boundaries);
-  }
+  /// [text] with each character replaced by what this table says.
+  String escape(String text) => [
+    for (final rune in text.runes)
+      _replacements[rune] ?? String.fromCharCode(rune),
+  ].join();
 
   @override
   bool operator ==(Object other) =>
@@ -62,38 +53,7 @@ final class EscapeTable {
   );
 }
 
-/// Approved text escaped by one [EscapeTable], with the places in it where
-/// a character of the text begins or ends.
-final class EscapedText {
-  const EscapedText._(this._text, this._boundaries);
-
-  final String _text;
-  final Set<int> _boundaries;
-
-  /// The whole text, escaped.
-  String get text => _text;
-
-  /// Whether [slot] is exactly the escaped form of a contiguous run of the
-  /// text: it occurs here starting and ending where characters of the text
-  /// begin or end, so it can never be part of one character's escape, such
-  /// as `amp;` of `&amp;`. The empty slot is the empty run.
-  bool holdsRun(String slot) {
-    if (slot.isEmpty) return true;
-    for (
-      var at = _text.indexOf(slot);
-      at >= 0;
-      at = _text.indexOf(slot, at + 1)
-    ) {
-      if (_boundaries.contains(at) && _boundaries.contains(at + slot.length)) {
-        return true;
-      }
-    }
-    return false;
-  }
-}
-
-/// [text] with each `\r\n` and lone `\r` read as `\n`, as a post's text is
-/// compared with what was drawn from it. A drawing program cuts its runs
-/// from this, so it and the check read line ends the same way.
+/// [text] with each `\r\n` and lone `\r` as `\n`, as a card's texts are
+/// compared with what was drawn from them.
 String withLineFeeds(String text) =>
     text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');

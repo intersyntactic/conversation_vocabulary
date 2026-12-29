@@ -10,7 +10,6 @@ import 'package:is_conversation_vocabulary/src/refused.dart' show WantedValue;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart' show LiveText;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart' show Ran;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show ActorId;
-import 'package:is_account_vocabulary/is_account_vocabulary.dart' show Account;
 import 'package:test/test.dart';
 
 import 'refusal_guard.dart';
@@ -53,12 +52,23 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     decodePostedMessage,
   ),
   'a post shape': (teamsShape.toJson(), PostShape.fromJson),
-  'a drawn post': (drawn([slackBody('hi')]).toJson(), DrawnPost.fromJson),
+  'a card shape': (cardShape.toJson(), PostShape.fromJson),
+  'a live text shape': (liveShape.toJson(), PostShape.fromJson),
+  'a drawn card': (
+    drawnCard(slackBody('hi')).toJson(),
+    AnswerToDrawingRequest.fromJson,
+  ),
+  'a drawn post': (
+    drawn([
+      {'text': 'hi'},
+    ]).toJson(),
+    DrawnPost.fromJson,
+  ),
   'a refusal to draw': (
     RefusedToDraw(
       trajectory: trajectory,
       drawingRequest: drawingRequest,
-      why: WhyNotDrawn.tooLong,
+      why: const UnknownShape(),
     ).toJson(),
     AnswerToDrawingRequest.fromJson,
   ),
@@ -74,14 +84,9 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     decodePostContent,
   ),
   'a granted post': (
-    GrantToPost.of(
-      shape: slackShape,
-      to: slackEndpoint,
-      asAccount: Account.parse('hart-bot')!,
-      trajectory: trajectory,
-      content: content('hi'),
-      drawn: drawn([slackBody('hi')]),
-    )!.toJson(),
+    grantPost(slackShape, slackEndpoint, [
+      {'text': 'hi'},
+    ])!.toJson(),
     GrantToPost.fromJson,
   ),
   'UserSaid': (
@@ -179,7 +184,7 @@ void main() {
       JsonValue.parse({
         'trajectory': trajectory.hex,
         'drawingRequest': drawingRequest.hex,
-        'refused': _secret,
+        'refused': {_secret: _secret},
       }),
     ),
     'a platform': () => decodePostEndpoint(
@@ -195,43 +200,71 @@ void main() {
       }),
     ),
     'a template name': () => PostShape.fromJson(
-      JsonValue.parse({
-        ...slackShapeJson(),
-        'templates': {'$_secret.x': literal(1)},
-      }),
+      JsonValue.parse(cardShapeJson(templates: {'$_secret.x': literal(1)})),
     ),
-    'a template a shape names but does not give': () => PostShape.fromJson(
-      JsonValue.parse({...slackShapeJson(), 'body': _secret}),
-    ),
+    'a template a shape names but does not give': () =>
+        PostShape.fromJson(JsonValue.parse(cardShapeJson(body: _secret))),
     'an escape table key': () => PostShape.fromJson(
       JsonValue.parse({
-        ...slackShapeJson(),
-        'escapeTables': {
-          'slack': {'$_secret$_secret': 'x'},
+        ...cardShapeJson(),
+        'approvalCard': {
+          'escapeTables': {
+            'slack': {'$_secret$_secret': 'x'},
+          },
+          'templates': <String, Object?>{},
+          'body': 'card',
         },
       }),
     ),
-    'a body node of no known kind': () => PostShape.fromJson(
+    'a card body node of no known kind': () => PostShape.fromJson(
+      JsonValue.parse(
+        cardShapeJson(
+          templates: {
+            'card': {_secret: 1},
+          },
+        ),
+      ),
+    ),
+    'a part of no known kind': () => PostShape.fromJson(
+      JsonValue.parse(
+        withBody(
+          slackShapeJson(),
+          object({
+            'a': {_secret: 1},
+          }),
+        ),
+      ),
+    ),
+    'a place\'s name': () => PostShape.fromJson(
+      JsonValue.parse(
+        withBody(slackShapeJson(), object({'a': place('$_secret!')})),
+      ),
+    ),
+    'a place a drawing names': () => DrawnPost.fromJson(
       JsonValue.parse({
-        ...slackShapeJson(),
-        'templates': {
-          'message': {_secret: 1},
-        },
+        ..._valid['a drawn post']!.$1,
+        'contents': [
+          {'$_secret!': 1},
+        ],
       }),
     ),
     'an address prefix': () => PostShape.fromJson(
       JsonValue.parse({
         ...slackShapeJson(),
-        'address': {
-          'base': {'literal': 'https://$_secret.example'},
-          'segments': <Object?>[],
+        'webRequests': {
+          'address': {
+            'base': {'literal': 'https://$_secret.example'},
+            'segments': <Object?>[],
+          },
         },
       }),
     ),
     'a drawn post that does not fit': () => GrantToPost.fromJson(
       JsonValue.parse({
         ..._valid['a granted post']!.$1,
-        'drawn': drawn([slackBody(_secret)]).toJson(),
+        'drawn': drawn([
+          {'text': 'hi', _secret: _secret},
+        ]).toJson(),
       }),
     ),
     'an unknown UserSaid shape': () =>

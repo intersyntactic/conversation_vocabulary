@@ -16,7 +16,9 @@ void main() {
     PinName.parse('channel')!: _hostile,
     PinName.parse('thread_ts')!: _hostile,
   })!;
-  final drawing = drawn([slackBody(_hostile)]);
+  final drawing = drawn([
+    {'text': _hostile},
+  ]);
 
   test('post text prints its length in code points', () {
     expect(text.toString(), 'PostText(code points: 16)');
@@ -43,6 +45,8 @@ void main() {
       '${PostContent(text: text, footer: text)}',
       '$hostileEndpoint',
       '$drawing',
+      '${drawing.contents.single}',
+      '${drawnCard(slackBody(_hostile))}',
       '$slackShape',
     ]) {
       expect(printed, matches(_printableAscii));
