@@ -301,8 +301,8 @@ final class NoticeGrant extends GrantToPost {
 
   /// [notice] granted as [asAccount] to tell [to], in [trajectory]. Null when
   /// [shape] doesn't admit [to], which [PostShape.admits] tells apart; when
-  /// the sentence, escaped, is longer than [shape] takes, so a shorter one is
-  /// needed; or when the grant is more than a logbook entry can hold.
+  /// the sentence, escaped, and with how to start again when it says so, is
+  /// longer than [shape] takes, so a shorter one is needed; or when the grant is more than a logbook entry can hold.
   static NoticeGrant? of({
     required NoticeShape shape,
     required PostEndpoint to,
@@ -313,8 +313,7 @@ final class NoticeGrant extends GrantToPost {
     final message = shape.message(
       to: to,
       trajectory: trajectory,
-      sentence: notice.sentence,
-      endsTurn: notice.endsTurn,
+      notice: notice,
     );
     if (message == null) return null;
     final sending = _sendingOf(shape, to, asAccount, [message]);
@@ -333,7 +332,7 @@ final class NoticeGrant extends GrantToPost {
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
   ///      "asAccount": <account>, "trajectory": <id>,
-  ///      "notice": {"sentence": <text>, "endsTurn": <bool>}}
+  ///      "notice": {"sentence": <text>, "turn": <turn>}}
   @override
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),

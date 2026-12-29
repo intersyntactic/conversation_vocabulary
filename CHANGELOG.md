@@ -34,7 +34,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   - The limits are the shape's: each text's, a list's and the whole card's.
 - **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
   a `RefusalNotice`, the flight director's sentence and whether the refusal
-  ends the turn, in a `NoticeShape`. No connector draws it.
+  ends the turn, in a `NoticeShape`. No connector draws it. When the agent was
+  stopped it adds the shape's own words for starting again.
 - **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
   **`WhyNotDrawn` is sealed**:
   `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.

@@ -172,7 +172,9 @@ driver, the place and the shape. A driver that shows live text must hold one.
   flight director's sentence, whole, escaped by the part's own table, and at
   most its `maxLength` once escaped) and `WhetherTurnEndsPart` at most once,
   for an app that must know whether a reply is still coming: the shape gives
-  the value for each, in the platform's own words. One shape serves both.
+  the value for each, in the platform's own words. One shape serves both. Its
+  `toStartAgain`, if any, says how a person starts again on that platform, and
+  follows the sentence when the agent was stopped.
 - `ApprovalCardShape`: `escapeTables`, a `body` and, if the platform has a
   limit, `mostBytes` for the whole card. Its parts are the ones any message
   has, and:
@@ -227,7 +229,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
     cardSecrets:)`: a `CardGranting`, either `CardGranted` or `CardNotGranted`
     with why. There is no drawing and no request for one.
   - `NoticeGrant.of(shape:, to:, asAccount:, trajectory:, notice:)`, whose
-    `RefusalNotice` is a `sentence` and whether the refusal `endsTurn`. There
+    `RefusalNotice` is a `sentence` and the `turn` after it: `goesOn`, `ends`
+    or `agentStopped`. There
     is no drawing and no request for one.
   - `sending`, sealed: `PostSentAsWebRequests` (`requests` that POST each
     message, following no redirect, and `outcomeOf(sent)` reading them as

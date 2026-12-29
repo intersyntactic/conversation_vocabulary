@@ -32,6 +32,7 @@ import 'platform_name.dart';
 import 'post_address.dart';
 import 'post_endpoint.dart';
 import 'post_text.dart';
+import 'refusal_notice.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 import 'shown_text.dart';
@@ -87,13 +88,22 @@ sealed class PostShape {
         ? decodeToConversation(r.value('toConversation'))
         : decodeWebRequests(r.value('webRequests'));
     if (r.has('notice')) {
+      final (body, toStartAgain) = r
+          .object('notice')
+          .strictly(
+            (n) => (
+              decodeNoticeBody(n.value('body')),
+              n.has('toStartAgain')
+                  ? decodePostText(n.value('toStartAgain'))
+                  : null,
+            ),
+          );
       return NoticeShape.of(
             platform: platform,
             driver: driver,
             delivery: delivery,
-            body: r
-                .object('notice')
-                .strictly((n) => decodeNoticeBody(n.value('body'))),
+            body: body,
+            toStartAgain: toStartAgain,
           ) ??
           refused(json.path, WantedValue.noticeShape);
     }
@@ -206,7 +216,7 @@ sealed class PostShape {
   ///                                             <string>, ...}, ...},
   ///                            "body": <part>, "mostBytes": <int>?},
   ///        or "liveText": {"body": <part>},
-  ///        or "notice": {"body": <part>}}
+  ///        or "notice": {"body": <part>, "toStartAgain": <text>?}}
   ///
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
@@ -449,8 +459,13 @@ final class LiveTextShape extends PostShape {
 /// a post of its own. Where people must be able to tell, whoever signs a
 /// shape gives a notice a look no post on that platform can have.
 final class NoticeShape extends PostShape {
-  NoticeShape._(super.platform, super.driver, super.delivery, this.body)
-    : super._();
+  NoticeShape._(
+    super.platform,
+    super.driver,
+    super.delivery,
+    this.body,
+    this.toStartAgain,
+  ) : super._();
 
   /// Null unless [body] says the sentence exactly once and whether the turn
   /// ends at most once, and something is pinned.
@@ -459,42 +474,54 @@ final class NoticeShape extends PostShape {
     required DriverName driver,
     required PostDelivery delivery,
     required ObjectPart<InANotice> body,
+    PostText? toStartAgain,
   }) {
     final parts = partsIn(body);
     if (parts.whereType<SentencePart>().length != 1 ||
         parts.whereType<WhetherTurnEndsPart>().length > 1) {
       return null;
     }
-    final shape = NoticeShape._(platform, driver, delivery, body);
+    final shape = NoticeShape._(platform, driver, delivery, body, toStartAgain);
     return shape.pinNames.isEmpty ? null : shape;
   }
 
   final ObjectPart<InANotice> body;
+
+  /// How a person starts again once the agent has stopped, in this platform's
+  /// terms, such as `Press Close, then ask me again.` Null when it has no way
+  /// to.
+  final PostText? toStartAgain;
 
   @override
   Iterable<PinName> get _bodyPins => _pinsInParts(body);
 
   @override
   Map<String, Object?> get _kindJson => {
-    'notice': {'body': encodeField(body)},
+    'notice': {'body': encodeField(body), 'toStartAgain': ?toStartAgain?.value},
   };
 
-  /// The message that says [sentence] at [to], and, where the shape has a
-  /// part for it, whether the refusal [endsTurn]. Null when this shape
-  /// doesn't admit [to]; when [sentence], escaped, is longer than its part
-  /// takes; or when the message is more than checked_json holds.
+  /// The message that says [notice] at [to]: its sentence, then
+  /// [toStartAgain] after a space when the agent stopped and this shape has
+  /// it; and, where the shape has a part for it, whether the turn ends.
+  ///
+  /// Null when this shape doesn't admit [to]; when all of what it says,
+  /// escaped, is longer than its part takes; or when the message is more than
+  /// checked_json holds.
   JsonObject? message({
     required PostEndpoint to,
     required TrajectoryId trajectory,
-    required PostText sentence,
-    required bool endsTurn,
+    required RefusalNotice notice,
   }) => admits(to)
       ? writeNotice(
           body,
           pinned: to.pinned,
           trajectory: trajectory,
-          sentence: sentence.value,
-          endsTurn: endsTurn,
+          sentence: [
+            notice.sentence.value,
+            if (notice.turn == TurnAfterRefusal.agentStopped)
+              ?toStartAgain?.value,
+          ].join(' '),
+          endsTurn: notice.turn.isOver,
         )
       : null;
 }
