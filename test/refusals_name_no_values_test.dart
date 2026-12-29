@@ -61,7 +61,10 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
       to: xflowEndpoint,
       asAccount: hart,
       trajectory: trajectory,
-      notice: RefusalNotice(sentence: PostText.parse('hi')!, endsTurn: true),
+      notice: RefusalNotice(
+        sentence: PostText.parse('hi')!,
+        turn: TurnAfterRefusal.ends,
+      ),
     )!.toJson(),
     GrantToPost.fromJson,
   ),
