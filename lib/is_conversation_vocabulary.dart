@@ -13,9 +13,8 @@
 /// the conversation pins. The connector answers with a `DrawnPost`, what goes
 /// in each place the shape names, and our side writes the messages, so the
 /// connector never says where one goes. Nothing checks what the places hold.
-/// An approval card is the exception: the connector draws all of it, and
-/// every part is checked. A notice that something was refused is all our
-/// side's, words included. What the flight director allows is a `GrantToPost`,
+/// An approval card, and a notice that something was refused, are all our
+/// side's: no connector draws either. What the flight director allows is a `GrantToPost`,
 /// and what was posted a `PostedMessage`. A post is never an HTTP response,
 /// and never a model's output until it is sent there; a reply shown while it
 /// is written is live text, which has a `LiveTextShape` and is no post.
@@ -27,17 +26,10 @@
 library;
 
 export 'src/address_in_external_system.dart';
+export 'src/approval_card_content.dart';
 export 'src/approval_card_secret.dart';
 export 'src/approval_card_secret_sha256.dart';
-export 'src/card_body_node.dart'
-    hide
-        decodeCardNode,
-        decodeEscapeTable,
-        encodeCardNode,
-        leastInEveryBody,
-        pinsInCard,
-        spellsCardSecretMark,
-        textSlotsFrom;
+export 'src/card_text_layout.dart' hide wholeText;
 export 'src/conversation_kind.dart';
 export 'src/drawn_post.dart';
 export 'src/escape_table.dart';
@@ -46,10 +38,14 @@ export 'src/input_field_id.dart';
 export 'src/live_text_outcome.dart';
 export 'src/message_parts.dart'
     hide
+        decodeCardBody,
+        decodeEscapeTable,
         decodeNoticeBody,
         decodePostBody,
+        encodeEscapeTable,
         encodeField,
         partsIn,
+        writeCard,
         writeNotice,
         writePost;
 export 'src/platform_name.dart';

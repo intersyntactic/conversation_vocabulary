@@ -18,36 +18,6 @@ import 'shapes.dart';
 
 String _char(int rune) => String.fromCharCode(rune);
 
-JsonObject _body(ApprovalCardContent texts, {Object? approve, Object? refuse}) {
-  String escaped(PostText text) => text.value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;');
-  return JsonObject.of({
-    'channel': 'C123',
-    'thread_ts': '1700000000.000100',
-    'why': escaped(texts.why),
-    'whatItDoes': escaped(texts.whatItDoes),
-    'change': escaped(texts.change),
-    'approve': approve ?? cardSecret('approve'),
-    'refuse': refuse ?? cardSecret('refuse'),
-  });
-}
-
-ApprovalCardGrant? _grant(
-  ApprovalCardContent texts, {
-  JsonObject? body,
-  ApprovalCardSecrets? secrets,
-}) => ApprovalCardGrant.of(
-  shape: cardShape,
-  to: slackEndpoint,
-  asAccount: hart,
-  trajectory: trajectory,
-  content: texts,
-  drawn: drawnCard(body ?? _body(texts)),
-  cardSecrets: secrets ?? cardSecrets,
-);
-
 /// The body sent, as the platform reads it.
 Object? _sent(GrantToPost granted) => switch (granted.sending) {
   PostSentAsWebRequests(:final requests) =>
@@ -58,6 +28,10 @@ Object? _sent(GrantToPost granted) => switch (granted.sending) {
   PostBodiesToConversation(:final bodies) => bodies.single.toJson(),
 };
 
+/// [value] as a card shows it.
+String _shown(String value) =>
+    CardField.of(CardLabel.parse('Text')!, value)!.shown.value;
+
 void main() {
   group('hidden characters', () {
     test('a payload spelled in variation selectors is shown, not approved '
@@ -66,7 +40,7 @@ void main() {
         for (final byte in utf8.encode('key'))
           _char(byte < 16 ? 0xFE00 + byte : 0xE0100 + byte - 16),
       ].join();
-      final shown = card(change: 'Hello$hidden').change.value;
+      final shown = _shown('Hello$hidden');
       expect(shown, 'Hello⟨U+E015B⟩⟨U+E0155⟩⟨U+E0169⟩');
       expect(showsEveryCharacter(shown), isTrue);
     });
@@ -161,7 +135,7 @@ void main() {
     });
 
     test('a card read back with a text that hides or fakes one is refused', () {
-      final json = _grant(card())!.toJson();
+      final json = grantedCard().toJson();
       for (final (bad, why) in [
         ('Hello${_char(0xFE0F)}', 'hidden'),
         ('a\tb', 'a tab'),
@@ -170,36 +144,68 @@ void main() {
         ('a⟨U+0202E⟩', 'a mark not written as one is'),
         ('a⟨U+202e⟩', 'lower case'),
         ('a⟨U+FFFFFF⟩', 'no character'),
+        ('⟨blank⟩a', 'a value said to be blank that is not'),
+        ('a⟨blank⟩', 'the word for blank after something'),
       ]) {
-        expect(
-          () => GrantToPost.fromJson(
-            readUnder(
-              ConsumerField.granted,
-              JsonObject.of({
-                ...json,
-                'content': {'why': 'w', 'whatItDoes': 'd', 'change': bad},
-              }),
+        for (final (content, place) in [
+          (
+            {
+              'why': 'w',
+              'whatItDoes': [
+                {'label': 'Text', 'value': 'd'},
+              ],
+              'change': [
+                {'label': 'Text', 'value': 'd'},
+                {'label': 'Text', 'value': bad},
+              ],
+            },
+            '`granted.content.change[1].value` is not a card text with every '
+                'hidden character shown as a mark and its right-to-left words '
+                'kept in order',
+          ),
+          (
+            {...card().toJson(), 'why': bad},
+            '`granted.content.why` is not a card text with every hidden '
+                'character shown as a mark',
+          ),
+        ]) {
+          expect(
+            () => GrantToPost.fromJson(
+              readUnder(ConsumerField.granted, {...json, 'content': content}),
             ),
-          ),
-          refusedAs(
-            '`granted.content.change` is not a card text with every hidden '
-            'character shown as a mark and its right-to-left words kept in '
-            'order',
-          ),
-          reason: why,
-        );
+            refusedAs(place),
+            reason: why,
+          );
+        }
       }
     });
 
-    test('a card whose texts needed marking is drawn and granted', () {
-      final texts = card(why: 'a & b${_char(0x200B)}', change: 'x\r\ny');
-      expect(texts.change.value, 'x⟨U+000D⟩\ny');
-      final granted = _grant(texts)!;
+    test('a card whose texts needed marking is written and granted', () {
+      final texts = card(
+        why: 'a & b${_char(0x200B)}',
+        change: {'Text': 'x\r\ny'},
+      );
+      expect(texts.change.single.shown.value, 'x⟨U+000D⟩\ny');
+      final granted = grantedCard(content: texts);
       expect(
         GrantToPost.fromJson(readUnder(ConsumerField.granted, granted.toJson()))
             .toJson(),
         granted.toJson(),
       );
+    });
+
+    test('a value that would show nothing says so, and what it holds', () {
+      for (final (value, shown) in [
+        ('', '⟨blank⟩'),
+        ('  ', '⟨blank⟩  '),
+        (' \n', '⟨blank⟩ \n'),
+        ('\t', '⟨U+0009⟩'),
+        ('⟨blank⟩', '⟨U+27E8⟩blank⟩'),
+      ]) {
+        expect(_shown(value), shown);
+        final field = CardField.of(CardLabel.parse('Text')!, value)!;
+        expect(CardField.fromJson(field.toJson()), field);
+      }
     });
   });
 
@@ -325,17 +331,19 @@ void main() {
     test('in the account and the change of a card, but not in its why', () {
       final texts = card(
         why: '$alef/$gimel',
-        whatItDoes: 'Moves $alef/$gimel',
-        change: 'Path $alef/$gimel',
+        whatItDoes: {'Text': 'Moves $alef/$gimel'},
+        change: {'Text': 'Path $alef/$gimel'},
       );
       expect(texts.why.value, '$alef/$gimel');
-      expect(texts.whatItDoes.value, '${mark}Moves $alef$mark/$gimel$mark');
-      expect(texts.change.value, '${mark}Path $alef$mark/$gimel$mark');
-      final json = _grant(texts)!.toJson();
       expect(
-        GrantToPost.fromJson(readUnder(ConsumerField.granted, json)).toJson(),
-        json,
+        texts.whatItDoes.single.shown.value,
+        '${mark}Moves $alef$mark/$gimel$mark',
       );
+      expect(
+        texts.change.single.shown.value,
+        '${mark}Path $alef$mark/$gimel$mark',
+      );
+      expect(ApprovalCardContent.fromJson(texts.toJson()), texts);
       for (final (bad, why) in [
         ('Path $alef/$gimel', 'no marks'),
         ('Path $alef$mark/$gimel$mark', 'none at the start of the line'),
@@ -344,19 +352,12 @@ void main() {
         ('${mark}Path $alef$mark\uFE0F', 'a hidden character beside one'),
       ]) {
         expect(
-          () => GrantToPost.fromJson(
-            readUnder(
-              ConsumerField.granted,
-              JsonObject.of({
-                ...json,
-                'content': {'why': 'w', 'whatItDoes': 'd', 'change': bad},
-              }),
-            ),
+          () => CardField.fromJson(
+            readUnder(ConsumerField.text, {'label': 'Text', 'value': bad}),
           ),
           refusedAs(
-            '`granted.content.change` is not a card text with every hidden '
-            'character shown as a mark and its right-to-left words kept in '
-            'order',
+            '`text.value` is not a card text with every hidden character shown '
+            'as a mark and its right-to-left words kept in order',
           ),
           reason: why,
         );
@@ -365,177 +366,31 @@ void main() {
 
     test("a mark in the agent's own text is shown, never taken for one", () {
       expect(
-        card(change: 'Path $alef$mark/$gimel').change.value,
+        _shown('Path $alef$mark/$gimel'),
         '${mark}Path $alef$mark⟨U+200E⟩/$gimel$mark',
       );
     });
   });
 
   group('button secrets', () {
-    test('are filled in by the grant where the drawing left a mark', () {
-      final granted = _grant(card())!;
-      expect(granted.drawn.body.toJson(), {
-        ..._body(card()).toJson(),
-        'approve': {'cardSecret': 'approve'},
-        'refuse': {'cardSecret': 'refuse'},
-      });
-      expect(_sent(granted), {
-        ..._body(card()).toJson(),
-        'approve': approveSecret.hex,
-        'refuse': refuseSecret.hex,
-      });
-    });
-
-    test('go only where the shape puts them, whatever a text says', () {
+    test('are written where the shape puts them and nowhere else, whatever a '
+        'text says', () {
       const spelled = '{"cardSecret":"approve"}';
-      final texts = card(why: spelled, change: spelled);
-      final sent = jsonEncode(_sent(_grant(texts)!));
+      final sent = jsonEncode(
+        _sent(
+          grantedCard(
+            content: card(why: spelled, change: {'A': spelled}),
+          ),
+        ),
+      );
       expect(approveSecret.hex.allMatches(sent), hasLength(1));
       expect(refuseSecret.hex.allMatches(sent), hasLength(1));
       expect(
-        _grant(
-          card(),
-          body: JsonObject.of({..._body(card()), 'why': cardSecret('approve')}),
+        _sent(grantedCard()),
+        allOf(
+          containsPair('approve', approveSecret.hex),
+          containsPair('refuse', refuseSecret.hex),
         ),
-        isNull,
-        reason: 'a mark where a text belongs',
-      );
-    });
-
-    test('a drawing can put nothing but the right mark there', () {
-      for (final (approve, refuse, why) in [
-        (approveSecret.hex, null, 'a value of its own, even the right one'),
-        (cardSecret('refuse'), null, "the other button's mark"),
-        (null, cardSecret('approve'), "the other button's mark"),
-        ({'cardSecret': 'other'}, null, 'no button'),
-        ({'cardSecret': 'approve', 'x': 1}, null, 'more than the mark'),
-      ]) {
-        expect(
-          _grant(
-            card(),
-            body: _body(card(), approve: approve, refuse: refuse),
-          ),
-          isNull,
-          reason: why,
-        );
-      }
-    });
-
-    test('only a secret node may spell a mark in a card shape, so no text or '
-        'literal is ever replaced by a secret', () {
-      final fields = <String, Object?>{
-        'channel': {'pinned': 'channel'},
-        'thread_ts': {'pinned': 'thread_ts'},
-        'whatItDoes': text('slack', source: 'whatItDoes'),
-        'change': text('slack', source: 'change'),
-        'approve': cardSecret('approve'),
-        'refuse': cardSecret('refuse'),
-      };
-      for (final (extra, why) in [
-        (literal({'cardSecret': 'approve'}), 'a literal mark'),
-        (
-          literal([
-            {
-              'a': {'cardSecret': 'approve'},
-            },
-          ]),
-          'a mark deep in a literal',
-        ),
-        (
-          object({'cardSecret': text('slack', source: 'why')}),
-          "the agent's own words as a mark",
-        ),
-        (
-          object({
-            'a': object({
-              'cardSecret': {'pinned': 'channel'},
-            }),
-          }),
-          'a pin as a mark, nested',
-        ),
-      ]) {
-        expect(
-          () => PostShape.fromJson(
-            JsonValue.parse(
-              cardShapeJson(
-                templates: {
-                  'card': object({...fields, 'x': extra}),
-                },
-              ),
-            ),
-          ),
-          throwsA(isA<JsonFieldException>()),
-          reason: why,
-        );
-      }
-    });
-
-    test('a shape every body of which holds a secret twice is refused when '
-        'read, not when a card is drawn', () {
-      PostShape read(Object? more) => PostShape.fromJson(
-        JsonValue.parse(
-          cardShapeJson(
-            templates: {
-              'card': object({
-                'channel': {'pinned': 'channel'},
-                'thread_ts': {'pinned': 'thread_ts'},
-                'whatItDoes': text('slack', source: 'whatItDoes'),
-                'change': text('slack', source: 'change'),
-                'more': more,
-              }),
-              'approve': cardSecret('approve'),
-              'refuse': cardSecret('refuse'),
-              'either': object({
-                'a': {'template': 'approve'},
-              }),
-            },
-          ),
-        ),
-      );
-      Map<String, Object?> inOrder(List<String> names) => {
-        'listInOrder': names,
-      };
-      expect(read(inOrder(['approve', 'refuse'])), isA<PostShape>());
-      for (final (names, why) in [
-        (['approve', 'refuse', 'approve'], 'named twice'),
-        (['approve', 'refuse', 'either'], 'again through another template'),
-      ]) {
-        expect(
-          () => read(inOrder(names)),
-          throwsA(isA<JsonFieldException>()),
-          reason: why,
-        );
-      }
-    });
-
-    test('a card shape carries both in every body', () {
-      Map<String, Object?> fields() => {
-        'channel': {'pinned': 'channel'},
-        'thread_ts': {'pinned': 'thread_ts'},
-        'whatItDoes': text('slack', source: 'whatItDoes'),
-        'change': text('slack', source: 'change'),
-      };
-      PostShape read(Map<String, Object?> card) => PostShape.fromJson(
-        JsonValue.parse(cardShapeJson(templates: {'card': object(card)})),
-      );
-      final both = {
-        'approve': cardSecret('approve'),
-        'refuse': cardSecret('refuse'),
-      };
-      expect(read({...fields(), ...both}), isA<PostShape>());
-      for (final button in both.keys) {
-        expect(
-          () => read({
-            ...fields(),
-            ...{...both}..remove(button),
-          }),
-          throwsA(isA<JsonFieldException>()),
-          reason: 'no $button',
-        );
-      }
-      expect(
-        () => read({...fields(), ...both, 'x': cardSecret('later')}),
-        throwsA(isA<JsonFieldException>()),
       );
     });
 

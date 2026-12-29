@@ -22,10 +22,11 @@ const _notAPost =
     'more places, each named once, and a maxRequestsPerPost of 1 or more';
 
 const _notACard =
-    '`granted` is not the shape of an approval card that pins something, '
-    'whose every name resolves, with no loop of bare template names, that '
-    'always shows whatItDoes and change and carries each button\'s value '
-    'exactly once';
+    '`granted` is not the shape of an approval card, which pins something, '
+    'names only the escape tables it gives, none of which hides a character, '
+    'shows the reason at most once, and '
+    'each field of whatItDoes and of change once with its label and value, and '
+    'has each button\'s value once';
 
 void main() {
   test('every kind of shape reads back to the same JSON, id and kind', () {
@@ -160,35 +161,120 @@ void main() {
         },
         _notAPost,
       ),
+      for (final (what, blocks) in [
+        ('not showing whatItDoes', [eachField('change'), why()]),
+        ('not showing the change', [eachField('whatItDoes'), why()]),
+        (
+          'showing the change twice',
+          [
+            eachField('whatItDoes'),
+            eachField('change'),
+            {
+              'list': [eachField('change')],
+            },
+          ],
+        ),
+        (
+          'showing the reason twice',
+          [eachField('whatItDoes'), eachField('change'), why(), why()],
+        ),
+        (
+          'with a third secret',
+          [eachField('whatItDoes'), eachField('change'), cardSecret('approve')],
+        ),
+        for (final (what, show) in [
+          ('no label', [value()]),
+          ('no value', [label]),
+          ('two labels', [label, label, value()]),
+          ('two values', [label, value(), value()]),
+          (
+            'a value whole and in blocks',
+            [
+              label,
+              value(),
+              {
+                'valueInBlocks': {'textBlock': style()},
+              },
+            ],
+          ),
+          (
+            'a value in blocks that hold none of it',
+            [
+              label,
+              {'valueInBlocks': fixed(1)},
+            ],
+          ),
+          (
+            'a value in blocks that hold each part twice',
+            [
+              label,
+              {
+                'valueInBlocks': object({
+                  'a': {'textBlock': style()},
+                  'b': {'textBlock': style()},
+                }),
+              },
+            ],
+          ),
+          ('an escape table not given', [label, value(style(escape: 'other'))]),
+        ])
+          (
+            'whose fields show $what',
+            [eachField('whatItDoes'), eachField('change', show)],
+          ),
+      ])
+        ('a card $what', cardShapeJson(blocks: blocks), _notACard),
       (
-        'a card whose body template is not given',
-        cardShapeJson(body: 'missing'),
-        _notACard,
-      ),
-      (
-        'a card naming a template not given',
+        'a card with one button',
         cardShapeJson(
-          templates: {
-            'card': {'template': 'missing'},
-          },
+          body: object({
+            'channel': {'pinned': 'channel'},
+            'blocks': {
+              'list': [eachField('whatItDoes'), eachField('change')],
+            },
+            'approve': cardSecret('approve'),
+          }),
         ),
         _notACard,
       ),
       (
-        'a card naming an escape table not given',
-        cardShapeJson(templates: {'card': text('missing', source: 'why')}),
-        _notACard,
-      ),
-      (
-        'a card that is a loop of bare template names',
+        'a card with nothing pinned',
         cardShapeJson(
-          templates: {
-            'card': {'template': 'other'},
-            'other': {'template': 'card'},
-          },
+          body: object({
+            'blocks': {
+              'list': [
+                eachField('whatItDoes'),
+                eachField('change'),
+                cardSecret('approve'),
+                cardSecret('refuse'),
+              ],
+            },
+          }),
         ),
         _notACard,
       ),
+      ('a card of no bytes', cardShapeJson(mostBytes: 0), _notACard),
+      for (final (character, hides) in [
+        ('*', ''),
+        ('*', '\u200B'),
+        ('*', ' \u200E'),
+        ('*', '\u00A0'),
+        ('*', '\u2800'),
+        (' ', ''),
+        ('\n', ''),
+        ('\u200E', ''),
+        ('\u200E', 'x'),
+      ])
+        (
+          'a card whose escapes hide ${character.codeUnits} as '
+              '${hides.codeUnits}',
+          cardShapeJson(
+            escapeTables: {
+              'slack': {character: hides},
+            },
+          ),
+          _notACard,
+        ),
     ]) {
       test(what, () {
         expect(
@@ -212,12 +298,65 @@ void main() {
           ...cardShape.escapeTables,
           EscapeTableName.parse('t')!: EscapeTable.of({'<': replacement})!,
         },
-        templates: cardShape.templates,
         body: cardShape.body,
       );
       expect(withTable('&lt;'), isNotNull);
       expect(withTable('\uD800'), isNull);
     });
+  });
+
+  test('a list with a most reads back in every kind of shape', () {
+    Map<String, Object?> atMost(List<Object?> items) => {
+      'listOfAtMost': {'most': 9, 'items': items},
+    };
+    for (final json in [
+      withBody(
+        conversationShapeJson(),
+        object({
+          'a': atMost([place('text')]),
+        }),
+      ),
+      withBody(
+        liveShapeJson(),
+        object({
+          'a': atMost([place('text', takes: 'text')]),
+        }),
+      ),
+      withBody(
+        noticeShapeJson(),
+        object({
+          'a': atMost([sentence]),
+        }),
+      ),
+      cardShapeJson(
+        blocks: [
+          eachField('whatItDoes', [
+            atMost([label]),
+            {
+              'valueInBlocks': atMost([
+                {'textBlock': style()},
+              ]),
+            },
+          ]),
+          eachField('change'),
+        ],
+      ),
+    ]) {
+      expect(_read(json).toJson(), json);
+    }
+  });
+
+  test('a card may space out its spaces and line ends', () {
+    expect(
+      _read(
+        cardShapeJson(
+          escapeTables: {
+            'slack': {' ': '\u00A0\u200B', '\n': '\n\u200E', '*': '∗\u200E'},
+          },
+        ),
+      ),
+      isA<ApprovalCardShape>(),
+    );
   });
 
   group('a malformed part of a post is refused where it is', () {
@@ -309,48 +448,86 @@ void main() {
   });
 
   group('a malformed part of a card is refused where it is', () {
-    for (final (what, node, wanted) in [
+    const notAPart =
+        'is not a part of a message: an object with one known field';
+    for (final (what, block, wanted) in [
+      for (final (what, part) in [
+        ('a place for a connector', place('x')),
+        ('a place for text', place('x', takes: 'text')),
+        ('a place that may be left out', place('x', mayBeLeftOut: true)),
+        ('a part for the last message', {'onLastMessageOnly': fixed(1)}),
+        ('a notice\'s sentence', sentence),
+        ('a label outside a field', label),
+        ('a value outside a field', value()),
+        ('a block outside a value', {'textBlock': style()}),
+        (
+          'a value in blocks outside a field',
+          {
+            'valueInBlocks': {'textBlock': style()},
+          },
+        ),
+      ])
+        (what, part, '`approvalCard.body.object{1}.list[0]` $notAPart'),
+      for (final (what, part) in [
+        ('a secret', cardSecret('approve')),
+        ('the reason', why()),
+        ('fields', eachField('change')),
+        ('a place for a connector', place('x')),
+      ])
+        (
+          '$what inside a field',
+          eachField('change', [part]),
+          '`approvalCard.body.object{1}.list[0].eachField.show[0]` $notAPart',
+        ),
       (
-        'a node with two fields',
-        {'literal': 1, 'pinned': 'channel'},
-        '`approvalCard.templates{0}` is not a card body node: an object with '
-            'one known field',
+        'an unknown list of fields',
+        eachField('why'),
+        '`approvalCard.body.object{1}.list[0].eachField.of` is not a card\'s '
+            'fields: whatItDoes or change',
       ),
       (
-        'a text slot with no room',
-        text('slack', source: 'why', maxLength: 0),
-        '`approvalCard.templates{0}.text` is not a text node with a maxLength '
-            'of 1 or more',
+        'fields outside a list',
+        object({'a': eachField('change')}),
+        '`approvalCard.body.object{1}.list[0].object{0}` $notAPart',
       ),
       (
-        'a trajectory node with fields',
+        'a text with no room',
+        why(style(maxLength: 0)),
+        '`approvalCard.body.object{1}.list[0].why` is not a text style with a '
+            'maxLength and any wrapEvery of 1 or more',
+      ),
+      (
+        'places to wrap after no characters',
+        why(style(wrapEvery: 0)),
+        '`approvalCard.body.object{1}.list[0].why` is not a text style with a '
+            'maxLength and any wrapEvery of 1 or more',
+      ),
+      (
+        'a list with less room than it names',
         {
-          'trajectory': {'x': 1},
+          'listOfAtMost': {
+            'most': 1,
+            'items': [fixed(1), fixed(2)],
+          },
         },
-        '`approvalCard.templates{0}.trajectory` is not a card body node: an '
-            'object with one known field',
+        '`approvalCard.body.object{1}.list[0].listOfAtMost` is not a list '
+            'whose most is no less than the entries it names',
       ),
     ]) {
       test(what, () {
-        expect(
-          () => _read(cardShapeJson(templates: {'card': node})),
-          refusedAs(wanted),
-        );
+        expect(() => _read(cardShapeJson(blocks: [block])), refusedAs(wanted));
       });
     }
 
     test('an escape table key that is not one character', () {
       expect(
-        () => _read({
-          ...cardShapeJson(),
-          'approvalCard': {
-            'escapeTables': {
+        () => _read(
+          cardShapeJson(
+            escapeTables: {
               'slack': {'&&': '&amp;&amp;'},
             },
-            'templates': <String, Object?>{},
-            'body': 'card',
-          },
-        }),
+          ),
+        ),
         refusedAs(
           '`approvalCard.escapeTables{0}` is not an escape table, each key '
           'exactly one character',

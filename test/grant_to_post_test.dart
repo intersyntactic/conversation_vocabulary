@@ -395,10 +395,7 @@ void main() {
       );
       expect(
         () => GrantToPost.fromJson(
-          JsonValue.parse({
-            ...post,
-            'drawn': drawnCard(slackBody('a')).toJson(),
-          }),
+          JsonValue.parse({...post, 'drawn': card().toJson()}),
         ),
         throwsA(isA<JsonFieldException>()),
       );

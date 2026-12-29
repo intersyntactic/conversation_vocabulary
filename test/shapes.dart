@@ -43,26 +43,30 @@ final teamsReadingRule = CreationReadingRule.of(
   createdAt: pathOf(['id']),
 )!;
 
-/// A card's text slot.
-Map<String, Object?> text(
-  String table, {
+/// How one of a card's texts is written.
+Map<String, Object?> style({
+  String escape = 'slack',
   int maxLength = 4000,
-  required String source,
-  bool nonEmpty = true,
-}) => {
-  'text': {
-    'escape': table,
-    'maxLength': maxLength,
-    'nonEmpty': nonEmpty,
-    'source': source,
+  int? wrapEvery,
+}) => {'escape': escape, 'maxLength': maxLength, 'wrapEvery': ?wrapEvery};
+
+/// The agent's reason, a field's label and its value, in a card.
+Map<String, Object?> why([Map<String, Object?>? as]) => {'why': as ?? style()};
+const label = {'fieldLabel': <String, Object?>{}};
+Map<String, Object?> value([Map<String, Object?>? as]) => {
+  'fieldValue': as ?? style(),
+};
+
+/// [show] for each of a card's fields in [of].
+Map<String, Object?> eachField(String of, [List<Object?>? show]) => {
+  'eachField': {
+    'of': of,
+    'show': show ?? [label, value()],
   },
 };
 
 /// The web driver, as a shape names the driver that carries its posts.
 const webDriver = 'web-driver';
-
-/// Exactly [value], in a card.
-Map<String, Object?> literal(Object? value) => {'literal': value};
 
 /// Exactly [value], in a message our side writes.
 Map<String, Object?> fixed(Object? value) => {'fixed': value};
@@ -291,13 +295,6 @@ DrawnPost drawn(List<Map<String, Object?>> messages, {TrajectoryId? by}) =>
       contents: messages.map(contents).toList(),
     )!;
 
-DrawnApprovalCard drawnCard(JsonObject body, {TrajectoryId? by}) =>
-    DrawnApprovalCard(
-      trajectory: by ?? trajectory,
-      drawingRequest: drawingRequest,
-      body: body,
-    );
-
 OrdinaryPostGrant? grantPost(
   OrdinaryPostShape shape,
   PostEndpoint to,
@@ -387,8 +384,7 @@ NoticeShape noticeShapeOf(Map<String, Object?> json) =>
 
 final noticeShape = noticeShapeOf(noticeShapeJson());
 
-/// The place a card's [button] secret goes, in a shape and, as the mark a
-/// drawing leaves, in a body: the two are written the same.
+/// The place a card's [button] secret goes.
 Map<String, Object?> cardSecret(String button) => {'cardSecret': button};
 
 final approveSecret = ApprovalCardSecret.parse('1' * 64)!;
@@ -398,12 +394,23 @@ final cardSecrets = ApprovalCardSecrets.of(
   refuse: refuseSecret,
 )!;
 
-/// An approval card: the agent's reason, the flight director's account
-/// and the change, each in its own slot, with Approve and Refuse buttons.
+/// A card's body: [blocks] in one list, as Slack's and Teams' are, and a
+/// button for each secret.
+Map<String, Object?> cardBody(List<Object?> blocks) => object({
+  'channel': {'pinned': 'channel'},
+  'thread_ts': {'pinned': 'thread_ts'},
+  'blocks': {'list': blocks},
+  'approve': cardSecret('approve'),
+  'refuse': cardSecret('refuse'),
+});
+
+/// An approval card: a heading, each field of the flight director's account
+/// and of the change, then the agent's reason.
 Map<String, Object?> cardShapeJson({
-  Map<String, Object?>? templates,
+  List<Object?>? blocks,
+  Map<String, Object?>? body,
   Map<String, Object?>? escapeTables,
-  String body = 'card',
+  int? mostBytes,
 }) => {
   'platform': 'slack',
   'driver': webDriver,
@@ -414,32 +421,67 @@ Map<String, Object?> cardShapeJson({
         {
           'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
         },
-    'templates':
-        templates ??
-        {
-          'card': object({
-            'channel': {'pinned': 'channel'},
-            'thread_ts': {'pinned': 'thread_ts'},
-            'why': text('slack', source: 'why'),
-            'whatItDoes': text('slack', source: 'whatItDoes'),
-            'change': text('slack', source: 'change'),
-            'approve': cardSecret('approve'),
-            'refuse': cardSecret('refuse'),
-          }),
-        },
-    'body': body,
+    'body':
+        body ??
+        cardBody(
+          blocks ??
+              [
+                fixed('What it does'),
+                eachField('whatItDoes'),
+                fixed('The change'),
+                eachField('change'),
+                why(),
+              ],
+        ),
+    'mostBytes': ?mostBytes,
   },
 };
 
 final cardShape = approvalCardShape(cardShapeJson());
 
-/// A card's three texts.
+List<CardField> fields(Map<String, String> values) => [
+  for (final MapEntry(:key, :value) in values.entries)
+    CardField.of(CardLabel.parse(key)!, value)!,
+];
+
 ApprovalCardContent card({
   String why = 'so I can answer the customer',
-  String whatItDoes = 'lets this agency post to WhatsApp',
-  String change = '{"row": "post-whatsapp"}',
+  Map<String, String> whatItDoes = const {
+    'Effect': 'lets this agency post to WhatsApp',
+  },
+  Map<String, String> change = const {'Row': 'post-whatsapp', 'Place': 'any'},
 }) => ApprovalCardContent.showing(
   why: PostText.parse(why)!,
-  whatItDoes: PostText.parse(whatItDoes)!,
-  change: PostText.parse(change)!,
+  whatItDoes: fields(whatItDoes),
+  change: fields(change),
+)!;
+
+/// What [shape] writes for [content] at Slack's conversation.
+CardWriting writeCard(ApprovalCardShape shape, ApprovalCardContent content) =>
+    shape.write(
+      to: slackEndpoint,
+      trajectory: trajectory,
+      content: content,
+      secrets: cardSecrets,
+    );
+
+CardGranting grantCard({
+  ApprovalCardShape? shape,
+  ApprovalCardContent? content,
+  PostEndpoint? to,
+}) => ApprovalCardGrant.of(
+  shape: shape ?? cardShape,
+  to: to ?? slackEndpoint,
+  asAccount: hart,
+  trajectory: trajectory,
+  content: content ?? card(),
+  cardSecrets: cardSecrets,
 );
+
+ApprovalCardGrant grantedCard({
+  ApprovalCardShape? shape,
+  ApprovalCardContent? content,
+}) => switch (grantCard(shape: shape, content: content)) {
+  CardGranted(:final grant) => grant,
+  CardNotGranted(:final why) => throw StateError('not granted: $why'),
+};

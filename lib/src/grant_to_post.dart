@@ -9,19 +9,17 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart'
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
+import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
-import 'card_body_node.dart';
+import 'message_parts.dart' show WholeCardIsTooLong;
 import 'drawn_post.dart';
-import 'escape_table.dart';
 import 'post_address.dart';
-import 'post_content.dart';
 import 'post_endpoint.dart';
 import 'post_shape.dart';
 import 'posted_message.dart';
 import 'server_assigned_message_id.dart';
 import 'refusal_notice.dart';
 import 'refused.dart';
-import 'shape_names.dart';
 
 /// The content type of every post request: JSON with its charset. One
 /// value, so whoever builds a post from its grant sends the same bytes.
@@ -63,17 +61,21 @@ sealed class GrantToPost {
             ) ??
             refused(json.path, WantedValue.ordinaryPostGrant);
       case final ApprovalCardShape shape:
-        final drawn = DrawnApprovalCard.fromJson(r.value('drawn'));
-        return ApprovalCardGrant.of(
-              shape: shape,
-              to: to,
-              asAccount: asAccount,
-              trajectory: drawn.trajectory,
-              content: decodeApprovalCardContent(r.value('content')),
-              drawn: drawn,
-              cardSecrets: ApprovalCardSecrets.fromJson(r.value('cardSecrets')),
-            ) ??
-            refused(json.path, WantedValue.approvalCardGrant);
+        return switch (ApprovalCardGrant.of(
+          shape: shape,
+          to: to,
+          asAccount: asAccount,
+          trajectory: parsedOrRefused(
+            r.value('trajectory'),
+            TrajectoryId.parse,
+            WantedValue.trajectoryId,
+          ),
+          content: ApprovalCardContent.fromJson(r.value('content')),
+          cardSecrets: ApprovalCardSecrets.fromJson(r.value('cardSecrets')),
+        )) {
+          CardGranted(:final grant) => grant,
+          CardNotGranted() => refused(json.path, WantedValue.approvalCardGrant),
+        };
       case final NoticeShape shape:
         return NoticeGrant.of(
               shape: shape,
@@ -180,8 +182,28 @@ final class OrdinaryPostGrant extends GrantToPost {
   });
 }
 
-/// An approval card granted under an [ApprovalCardShape]: one message, every
-/// part of it checked against [shape] and [content].
+/// What came of granting a card: [CardGranted], or [CardNotGranted] with why.
+sealed class CardGranting {
+  const CardGranting();
+}
+
+final class CardGranted extends CardGranting {
+  const CardGranted(this.grant);
+
+  final ApprovalCardGrant grant;
+}
+
+/// Nothing was granted: the content is too long for the shape, or the shape
+/// isn't for this conversation.
+final class CardNotGranted extends CardGranting {
+  const CardNotGranted(this.why);
+
+  final CardNotWritten why;
+}
+
+/// An approval card granted under an [ApprovalCardShape]: our side wrote all
+/// of it from [shape] and [content], so there is no drawing and no connector
+/// had a say in what a person approves.
 final class ApprovalCardGrant extends GrantToPost {
   const ApprovalCardGrant._(
     this.shape,
@@ -189,78 +211,67 @@ final class ApprovalCardGrant extends GrantToPost {
     super.asAccount,
     super.trajectory,
     this.content,
-    this.drawn,
     this.cardSecrets,
     super.sending,
   ) : super._();
 
-  /// [drawn] granted as [asAccount] to show [content] at [to], or null
-  /// unless every check holds:
-  ///
-  /// - [shape] admits [to]: its platform, and exactly the pins it needs, a
-  ///   pinned base within the shape's and a pinned segment one its `oneOf`
-  ///   lists, when it has one;
-  /// - [drawn] is for [trajectory];
-  /// - its body fits the shape's body template, with every pinned value
-  ///   equal to [to]'s and every trajectory id equal to [trajectory]'s hex;
-  /// - each text slot is no longer than its `maxLength` in UTF-16 code
-  ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
-  ///   table applied to the WHOLE of the one card text the slot names
-  ///   ([cardText]), so the agent's `why` never fills a slot meant for the
-  ///   flight director's, and no slot shows part of a text;
-  /// - it holds each button's mark exactly once, which that button's secret
-  ///   then replaces.
-  static ApprovalCardGrant? of({
+  /// The card that shows [content] at [to], granted as [asAccount] in
+  /// [trajectory], its buttons carrying [cardSecrets]; or why there is none.
+  static CardGranting of({
     required ApprovalCardShape shape,
     required PostEndpoint to,
     required Account asAccount,
     required TrajectoryId trajectory,
     required ApprovalCardContent content,
-    required DrawnApprovalCard drawn,
     required ApprovalCardSecrets cardSecrets,
   }) {
-    if (!shape.admits(to) || drawn.trajectory != trajectory) return null;
-    if (!_CardCheck(shape, to, trajectory, content).fits(drawn.body)) {
-      return null;
+    final JsonObject message;
+    switch (shape.write(
+      to: to,
+      trajectory: trajectory,
+      content: content,
+      secrets: cardSecrets,
+    )) {
+      case final CardNotWritten why:
+        return CardNotGranted(why);
+      case CardWritten(message: final written):
+        message = written;
     }
-    final sent = _withSecrets(drawn.body, cardSecrets);
-    if (sent == null) return null;
-    final sending = _sendingOf(shape, to, asAccount, [sent]);
-    if (sending == null) return null;
-    return _ifRecordable(
+    final sending = _sendingOf(shape, to, asAccount, [message]);
+    if (sending == null) {
+      return const CardNotGranted(CardNotForThisConversation());
+    }
+    final grant = _ifRecordable(
       ApprovalCardGrant._(
         shape,
         to,
         asAccount,
         trajectory,
         content,
-        drawn,
         cardSecrets,
         sending,
       ),
     );
+    return grant == null
+        ? const CardNotGranted(CardTooLong(WholeCardIsTooLong()))
+        : CardGranted(grant);
   }
 
   @override
   final ApprovalCardShape shape;
 
-  /// What the card shows: every text slot is the whole of the text its source
-  /// names.
+  /// What the card says, all of it shown.
   final ApprovalCardContent content;
 
-  /// What the connector drew, as [of] checked it.
-  final DrawnApprovalCard drawn;
-
   /// The secrets the card's buttons carry. They are in [sending]'s bodies and
-  /// in [toJson], since a reader rebuilds those bodies, and nowhere else:
-  /// [drawn] holds a mark in each one's place.
+  /// in [toJson], since a reader writes the card again.
   final ApprovalCardSecrets cardSecrets;
 
   /// This grant as the logbook holds it:
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
-  ///      "asAccount": <account>, "content": <card content>,
-  ///      "drawn": <drawn card>,
+  ///      "asAccount": <account>, "trajectory": <id>,
+  ///      "content": <card content>,
   ///      "cardSecrets": {"approve": <hex>, "refuse": <hex>}}
   ///
   /// It holds the card's secrets, so it must never reach the model or a log:
@@ -270,8 +281,8 @@ final class ApprovalCardGrant extends GrantToPost {
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
     'asAccount': encodeAccount(asAccount),
-    'content': encodeApprovedText(content),
-    'drawn': drawn.toJson(),
+    'trajectory': trajectory.hex,
+    'content': content.toJson(),
     'cardSecrets': cardSecrets.toJson(),
   });
 }
@@ -512,170 +523,6 @@ final class PinnedConversation {
   @override
   String toString() => value;
 }
-
-/// The card text [source] names, with `\r\n` and `\r` as `\n`: what a card's
-/// text slot must hold the whole of, escaped by the slot's table. A drawing
-/// program that draws from this draws what [ApprovalCardGrant.of] accepts.
-String cardText(ApprovalCardContent content, TextSource source) =>
-    withLineFeeds(
-      switch (source) {
-        TextSource.why => content.why,
-        TextSource.whatItDoes => content.whatItDoes,
-        TextSource.change => content.change,
-      }.value,
-    );
-
-/// [body], which fits a card shape, with each mark a [CardSecretNode] left
-/// replaced by its button's secret; null unless each button's is there
-/// exactly once. [ApprovalCardShape.of] lets nothing but that node spell a mark in a
-/// card, so no text or literal is ever replaced.
-JsonObject? _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
-  final marks = {
-    for (final button in CardButton.values)
-      CardSecretNode(button).mark: secrets[button].hex,
-  };
-  final placed = <String>[];
-  String? secretFor(JsonObject object) {
-    final secret = marks[object];
-    if (secret != null) placed.add(secret);
-    return secret;
-  }
-
-  Object? filled(JsonValue json) => switch (json) {
-    final JsonObject object =>
-      secretFor(object) ??
-          {
-            for (final (:key, :value, where: _) in object.decodedFields(filled))
-              key: value,
-          },
-    final JsonList list => [for (final item in list) filled(item)],
-    JsonString() ||
-    JsonNumber() ||
-    JsonBoolean() ||
-    JsonNull() => json.toJson(),
-  };
-  final sent = JsonObject.of({
-    for (final (:key, :value, where: _) in body.decodedFields(filled))
-      key: value,
-  });
-  return placed.length == marks.length && placed.toSet().length == marks.length
-      ? sent
-      : null;
-}
-
-/// Whether a drawn card fits its shape, for one grant.
-final class _CardCheck {
-  _CardCheck(this._shape, this._to, this._trajectory, this._content);
-
-  final ApprovalCardShape _shape;
-  final PostEndpoint _to;
-  final TrajectoryId _trajectory;
-
-  /// What every text slot holds one of the texts of.
-  final ApprovalCardContent _content;
-
-  /// Each node already asked about a place in the body, and the answer, so
-  /// every pair is worked out once.
-  final _answered = <(BodyNode, String), bool>{};
-
-  /// Whether [body], the whole card, fits the shape's body template.
-  bool fits(JsonObject body) => _fits(TemplateNode(_shape.body), body, '');
-
-  /// Whether [value], at [place] in the body, fits [node]. [place] names
-  /// the value's position from the body's top, a key by its length and
-  /// text so no two places share a name.
-  bool _fits(BodyNode node, JsonValue value, String place) =>
-      _answered[(node, place)] ??= switch (node) {
-        LiteralNode(value: final literal) => value == literal,
-        ObjectNode(:final fields) => switch (_objectOf(value)) {
-          final object? =>
-            object.length == fields.length &&
-                _literalsFirst(fields).every((field) {
-                  final found = object.valueAtKeyFromData(field.key);
-                  return found != null &&
-                      _fits(
-                        field.value,
-                        found,
-                        '$place/${field.key.length}:${field.key}',
-                      );
-                }),
-          null => false,
-        },
-        ListInOrderNode(:final items) => switch (_listOf(value)) {
-          final list? =>
-            list.length == items.length &&
-                list.indexed.every(
-                  (item) => _fits(
-                    _template(items[item.$1]),
-                    item.$2,
-                    '$place[${item.$1}]',
-                  ),
-                ),
-          null => false,
-        },
-        PinnedNode(:final name) => _stringOf(value) == _to.pinned(name),
-        TextNode() => switch (_stringOf(value)) {
-          final slot? => _holdsText(node, slot),
-          null => false,
-        },
-        TrajectoryNode() => _stringOf(value) == _trajectory.hex,
-        CardSecretNode(:final mark) => _objectOf(value) == mark,
-        TemplateNode(:final name) => _fits(_template(name), value, place),
-      };
-
-  BodyNode _template(TemplateName name) =>
-      _shape.templates[name]!; // ApprovalCardShape.of resolves every name
-
-  /// Whether [slot] is the whole of the text [node] names: a run of the
-  /// flight director's account could say the opposite of the account.
-  bool _holdsText(TextNode node, String slot) =>
-      slot.length <= node.maxLength &&
-      !(node.nonEmpty && slot.isEmpty) &&
-      _shape
-              .escapeTables[node.escape]! // ApprovalCardShape.of resolves it
-              .escape(cardText(_content, node.source)) ==
-          slot;
-}
-
-/// [value]'s text when it is a string.
-String? _stringOf(JsonValue value) => switch (value) {
-  JsonString(:final value) => value,
-  JsonNumber() ||
-  JsonBoolean() ||
-  JsonNull() ||
-  JsonList() ||
-  JsonObject() => null,
-};
-
-/// [value] when it is an object.
-JsonObject? _objectOf(JsonValue value) => switch (value) {
-  final JsonObject object => object,
-  JsonString() ||
-  JsonNumber() ||
-  JsonBoolean() ||
-  JsonNull() ||
-  JsonList() => null,
-};
-
-/// [value] when it is a list.
-JsonList? _listOf(JsonValue value) => switch (value) {
-  final JsonList list => list,
-  JsonString() ||
-  JsonNumber() ||
-  JsonBoolean() ||
-  JsonNull() ||
-  JsonObject() => null,
-};
-
-/// [fields] with literal ones first, so a body of the wrong kind, such as a
-/// card element of another `type`, is turned away before its text is
-/// searched.
-Iterable<MapEntry<String, BodyNode>> _literalsFirst(
-  Map<String, BodyNode> fields,
-) => [
-  ...fields.entries.where((f) => f.value is LiteralNode),
-  ...fields.entries.where((f) => f.value is! LiteralNode),
-];
 
 /// [created] with each id turned into a message by [posted]. An id [posted]
 /// refuses (null) was still posted, so it turns [Ran] into [StoppedPartway]

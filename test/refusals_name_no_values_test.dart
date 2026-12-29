@@ -65,10 +65,8 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     )!.toJson(),
     GrantToPost.fromJson,
   ),
-  'a drawn card': (
-    drawnCard(slackBody('hi')).toJson(),
-    AnswerToDrawingRequest.fromJson,
-  ),
+  'a granted card': (grantedCard().toJson(), GrantToPost.fromJson),
+  'a card\'s content': (card().toJson(), ApprovalCardContent.fromJson),
   'a drawn post': (
     drawn([
       {'text': 'hi'},
@@ -210,31 +208,47 @@ void main() {
         'pinned': {'$_secret.x': 'a'},
       }),
     ),
-    'a template name': () => PostShape.fromJson(
-      JsonValue.parse(cardShapeJson(templates: {'$_secret.x': literal(1)})),
+    'an escape table name': () => PostShape.fromJson(
+      JsonValue.parse(
+        cardShapeJson(escapeTables: {'$_secret.x': <String, Object?>{}}),
+      ),
     ),
-    'a template a shape names but does not give': () =>
-        PostShape.fromJson(JsonValue.parse(cardShapeJson(body: _secret))),
+    'an escape table a shape names but does not give': () => PostShape.fromJson(
+      JsonValue.parse(cardShapeJson(blocks: [why(style(escape: _secret))])),
+    ),
     'an escape table key': () => PostShape.fromJson(
-      JsonValue.parse({
-        ...cardShapeJson(),
-        'approvalCard': {
-          'escapeTables': {
-            'slack': {'$_secret$_secret': 'x'},
-          },
-          'templates': <String, Object?>{},
-          'body': 'card',
-        },
-      }),
-    ),
-    'a card body node of no known kind': () => PostShape.fromJson(
       JsonValue.parse(
         cardShapeJson(
-          templates: {
-            'card': {_secret: 1},
+          escapeTables: {
+            'slack': {'$_secret$_secret': 'x'},
           },
         ),
       ),
+    ),
+    'a card\'s part of no known kind': () => PostShape.fromJson(
+      JsonValue.parse(
+        cardShapeJson(
+          blocks: [
+            {_secret: 1},
+          ],
+        ),
+      ),
+    ),
+    'a card\'s label': () => ApprovalCardContent.fromJson(
+      JsonValue.parse({
+        ...card().toJson(),
+        'change': [
+          {'label': '$_secret!', 'value': 'x'},
+        ],
+      }),
+    ),
+    'a card\'s value that hides something': () => ApprovalCardContent.fromJson(
+      JsonValue.parse({
+        ...card().toJson(),
+        'change': [
+          {'label': 'Text', 'value': '$_secret\u200B'},
+        ],
+      }),
     ),
     'a part of no known kind': () => PostShape.fromJson(
       JsonValue.parse(

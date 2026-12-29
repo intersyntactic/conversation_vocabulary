@@ -1,5 +1,5 @@
 /// The names a post shape gives its parts: the values a conversation pins,
-/// the places a connector fills, and a card's templates and escape tables.
+/// the places a connector fills, and a card's escape tables.
 library;
 
 /// A letter or `_`, then up to 63 letters, digits or `_`: narrower than
@@ -46,30 +46,6 @@ final class PlaceName implements Comparable<PlaceName> {
 
   @override
   bool operator ==(Object other) => other is PlaceName && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
-
-  @override
-  String toString() => value;
-}
-
-/// The name of one of an approval card shape's templates.
-final class TemplateName implements Comparable<TemplateName> {
-  const TemplateName._(this.value);
-
-  /// [s] as a template name; null unless it fits the alphabet.
-  static TemplateName? parse(String s) =>
-      _name.hasMatch(s) ? TemplateName._(s) : null;
-
-  final String value;
-
-  @override
-  int compareTo(TemplateName other) => value.compareTo(other.value);
-
-  @override
-  bool operator ==(Object other) =>
-      other is TemplateName && other.value == value;
 
   @override
   int get hashCode => value.hashCode;
