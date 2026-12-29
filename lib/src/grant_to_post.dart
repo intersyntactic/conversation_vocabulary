@@ -10,8 +10,10 @@ import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
 import 'approval_card_secret.dart';
+import 'card_body_node.dart';
 import 'drawn_post.dart';
 import 'escape_table.dart';
+import 'post_address.dart';
 import 'post_content.dart';
 import 'post_endpoint.dart';
 import 'post_shape.dart';
@@ -19,216 +21,301 @@ import 'posted_message.dart';
 import 'server_assigned_message_id.dart';
 import 'refused.dart';
 import 'shape_names.dart';
-import 'stream_position.dart';
 
 /// The content type of every post request: JSON with its charset. One
 /// value, so whoever builds a post from its grant sends the same bytes.
 final postContentType = ContentType.parse('application/json; charset=utf-8')!;
 // a well-formed media type
 
-/// A post the flight director granted: [drawn]'s bodies, carried by the
-/// shape's [driver] as [sending] says, as web requests to the address
-/// [shape] and [to] fill in, as [asAccount], or as bodies to the
-/// conversation [to] pins.
+/// A message the flight director granted, a post ([OrdinaryPostGrant]) or
+/// an approval card ([ApprovalCardGrant]): carried by the shape's [driver]
+/// as [sending] says, as web requests to the address [shape] and [to] fill
+/// in, as [asAccount], or as bodies to the conversation [to] pins.
 ///
-/// Made only by [of], which is the check, and the logbook keeps only what
-/// [of] was given, so whoever reads it back builds the same requests
-/// through the same check.
-final class GrantToPost {
-  GrantToPost._(
-    this.shape,
-    this.to,
-    this.asAccount,
-    this.content,
-    this.drawn,
-    this.streamPosition,
-    this.cardSecrets,
-    this.sending,
-  );
+/// Each kind is made only by its own `of`, and the logbook keeps only what
+/// that was given, so whoever reads a grant back builds the same requests the
+/// same way.
+sealed class GrantToPost {
+  const GrantToPost._(this.to, this.asAccount, this.sending);
 
-  /// [drawn] granted as [asAccount] to post [content] to [to], or null
-  /// unless every check holds:
-  ///
-  /// - [content] is a card only when [shape] is a card shape, and has
-  ///   [cardSecrets] exactly when it is a card, each body then holding
-  ///   each button's secret exactly once;
-  /// - [to] is an endpoint of [shape]'s platform, and its pins are exactly
-  ///   the ones [shape] needs, a pinned base within the shape's
-  ///   and a pinned segment one its `oneOf` lists, when it has one;
-  /// - [drawn] is for [trajectory], and has at most the shape's
-  ///   [PostShape.maxRequestsPerPost] bodies;
-  /// - each body fits the shape's body template, with every pinned value
-  ///   equal to [to]'s and every trajectory id equal to [trajectory]'s hex;
-  /// - each text slot is no longer than its `maxLength` in UTF-16 code
-  ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
-  ///   table applied to a contiguous run of one of the strings
-  ///   [textSlotSources] gives for the slot's source: a post's text or
-  ///   footer, never straddling the two unless [shape] has a
-  ///   [PostShape.footerJoin]; or, for a card, the WHOLE of the one card
-  ///   text the slot names, so the agent's `why` never fills a slot meant
-  ///   for the flight director's, and no slot shows part of a text.
-  ///
-  /// There is no rule about order or fidelity: a drawing may drop, reorder
-  /// or repeat text, which the connector's own tests answer for.
-  static GrantToPost? of({
-    required PostShape shape,
-    required PostEndpoint to,
-    required Account asAccount,
-    required TrajectoryId trajectory,
-    required ApprovedText content,
-    required DrawnPost drawn,
-    StreamPosition? streamPosition,
-    ApprovalCardSecrets? cardSecrets,
-  }) {
-    if (to.platform != shape.platform ||
-        !shape.admitsPins(to.pinMap) ||
-        drawn.trajectory != trajectory ||
-        drawn.bodies.length > shape.maxRequestsPerPost) {
-      return null;
-    }
-    // A card goes only under a card shape, which PostShape.of makes show
-    // its account and change in every body.
-    if (content is ApprovalCardContent &&
-        !shape.textSlots.any((slot) => slot.source != TextSource.post)) {
-      return null;
-    }
-    if ((content is ApprovalCardContent) != (cardSecrets != null)) return null;
-    final check = _BodyCheck(shape, to, trajectory, streamPosition, content);
-    final body = shape.templates[shape.body]!; // PostShape.of resolves it
-    if (!drawn.bodies.every((b) => check.fitsBody(body, b))) return null;
-    final bodies = <JsonObject>[];
-    for (final b in drawn.bodies) {
-      final sent = cardSecrets == null ? b : _withSecrets(b, cardSecrets);
-      if (sent == null) return null;
-      bodies.add(sent);
-    }
-    final PostSending sending;
-    switch (shape.delivery) {
-      case PostAsWebRequests(:final address, :final response):
-        final filled = address.filledIn(to.pinned);
-        if (filled == null) return null;
-        final requests = <GrantedRequest>[];
-        for (final b in bodies) {
-          // Never null: a fitting body holds only the shape's checked
-          // literals and approved text, all interchange text.
-          final text = TextRequestBody.of(jsonEncode(b), postContentType);
-          if (text == null) return null;
-          requests.add(
-            GrantedRequest.under(
-              ProposedRequest.change(
-                filled.origin,
-                method: ChangingMethod.post,
-                path: filled.path,
-                account: asAccount,
-                body: text,
-                keep: BodyToKeep.text,
-              ),
-              const FollowsNoRedirect(),
-              keeps: response.keeps,
-            )!, // FollowsNoRedirect is granted to any request, and a rule's
-            // KeepsJsonFields to any that keeps text, as this one does.
-          );
-        }
-        sending = PostSentAsWebRequests._(to, requests, response);
-      case BodiesToPinnedConversation(:final conversation):
-        sending = PostBodiesToConversation._(
-          to,
-          PinnedConversation._(to.pinned(conversation)!), // admitsPins: there
-          bodies,
-        );
-    }
-    return GrantToPost._(
-      shape,
-      to,
-      asAccount,
-      content,
-      drawn,
-      streamPosition,
-      cardSecrets,
-      sending,
-    );
-  }
-
-  /// [json] read back as [toJson] wrote it, through [of], so a reader builds
-  /// exactly the requests the flight director granted. A
-  /// [JsonFieldException] naming the path to the fault for anything
-  /// [toJson] doesn't write, or for a grant [of] refuses.
+  /// [json] read back as [toJson] wrote it, through the `of` its shape's kind
+  /// calls for, so a reader builds exactly the requests the flight director
+  /// granted. A [JsonFieldException] naming the path to the fault for
+  /// anything [toJson] doesn't write, or for a grant `of` refuses.
   factory GrantToPost.fromJson(JsonValue json) => json.asObject().strictly((r) {
-    final drawn = DrawnPost.fromJson(r.value('drawn'));
-    return GrantToPost.of(
-          shape: PostShape.fromJson(r.value('shape')),
-          to: decodePostEndpoint(r.value('to')),
-          asAccount: parsedOrRefused(
-            r.value('asAccount'),
-            Account.parse,
-            WantedValue.account,
-          ),
-          trajectory: drawn.trajectory,
-          content: decodeApprovedText(r.value('content')),
-          drawn: drawn,
-          streamPosition: r.has('streamPosition')
-              ? _decodeStreamPosition(r.value('streamPosition'))
-              : null,
-          cardSecrets: r.has('cardSecrets')
-              ? ApprovalCardSecrets.fromJson(r.value('cardSecrets'))
-              : null,
-        ) ??
-        refused(json.path, WantedValue.grantToPost);
+    final shapeJson = r.value('shape');
+    final to = decodePostEndpoint(r.value('to'));
+    final asAccount = parsedOrRefused(
+      r.value('asAccount'),
+      Account.parse,
+      WantedValue.account,
+    );
+    switch (PostShape.fromJson(shapeJson)) {
+      case final OrdinaryPostShape shape:
+        final drawn = DrawnPost.fromJson(r.value('drawn'));
+        return OrdinaryPostGrant.of(
+              shape: shape,
+              to: to,
+              asAccount: asAccount,
+              trajectory: drawn.trajectory,
+              drawn: drawn,
+            ) ??
+            refused(json.path, WantedValue.ordinaryPostGrant);
+      case final ApprovalCardShape shape:
+        final drawn = DrawnApprovalCard.fromJson(r.value('drawn'));
+        return ApprovalCardGrant.of(
+              shape: shape,
+              to: to,
+              asAccount: asAccount,
+              trajectory: drawn.trajectory,
+              content: decodeApprovalCardContent(r.value('content')),
+              drawn: drawn,
+              cardSecrets: ApprovalCardSecrets.fromJson(r.value('cardSecrets')),
+            ) ??
+            refused(json.path, WantedValue.approvalCardGrant);
+      case LiveTextShape():
+        refused(shapeJson.path, WantedValue.shapeOfAPostOrCard);
+    }
   });
 
-  /// The shape the post was granted under: the one the agency's rules name
-  /// for [to]'s platform.
-  final PostShape shape;
+  /// The shape the message was granted under: the one the agency's rules
+  /// name for [to]'s platform.
+  PostShape get shape;
 
   /// The trajectory's own endpoint, never one a proposal names.
   final PostEndpoint to;
 
-  /// The account the rules let a post to [to] go as.
+  /// The account the rules let a message to [to] go as.
   final Account asAccount;
 
-  /// What was approved: every text slot is a run of the part its source
-  /// names.
-  final ApprovedText content;
+  /// What the connector drew.
+  AnswerToDrawingRequest get drawn;
 
-  /// What the connector drew, as [of] checked it.
-  final DrawnPost drawn;
-
-  /// The streamed piece's position every `streamPosition` slot holds; null
-  /// for a post that isn't a streamed piece, whose shape then may have no
-  /// such slot.
-  final StreamPosition? streamPosition;
-
-  /// The secrets an approval card's buttons carry; null for a post. They are
-  /// in [sending]'s bodies and in [toJson], since a reader rebuilds those
-  /// bodies, and nowhere else: [drawn] holds a mark in each one's place.
-  final ApprovalCardSecrets? cardSecrets;
-
-  /// How the post leaves: the only requests, or bodies, its driver may
+  /// How the message leaves: the only requests, or bodies, its driver may
   /// send.
   final PostSending sending;
 
-  /// The driver the post is addressed to: the shape's.
+  /// The driver the message is addressed to: the shape's.
   DriverName get driver => shape.driver;
 
   /// This grant as the logbook holds it, never the requests built from it,
-  /// which [GrantToPost.fromJson] builds again through [of]:
+  /// which [GrantToPost.fromJson] builds again.
+  JsonObject toJson();
+}
+
+/// A post granted under an [OrdinaryPostShape]: our side wrote each message
+/// from [shape], [to] and the contents [drawn] gives by place.
+///
+/// What a grant settles is where the post goes and what is fixed in it. It
+/// says nothing about what the places hold, which nobody checks against what
+/// the agent wrote, so it doesn't hold the agent's text.
+final class OrdinaryPostGrant extends GrantToPost {
+  const OrdinaryPostGrant._(
+    this.shape,
+    super.to,
+    super.asAccount,
+    this.drawn,
+    super.sending,
+  ) : super._();
+
+  /// [drawn] granted as [asAccount] to post to [to], or null unless [shape]
+  /// admits [to] (its platform, and exactly the pins it needs, a pinned base
+  /// within the shape's and a pinned segment one its `oneOf` lists, when it
+  /// has one); [drawn] is for [trajectory]; and it has at most the shape's
+  /// [OrdinaryPostShape.maxRequestsPerPost] messages, each filling exactly
+  /// the places its message has, one that takes text with a string. Null too
+  /// when the grant is deeper or larger than a logbook entry can hold.
+  static OrdinaryPostGrant? of({
+    required OrdinaryPostShape shape,
+    required PostEndpoint to,
+    required Account asAccount,
+    required TrajectoryId trajectory,
+    required DrawnPost drawn,
+  }) {
+    if (drawn.trajectory != trajectory) return null;
+    final messages = shape.messages(
+      to: to,
+      trajectory: trajectory,
+      contents: drawn.contents,
+    );
+    if (messages == null) return null;
+    final sending = _sendingOf(shape, to, asAccount, messages);
+    if (sending == null) return null;
+    return _ifRecordable(
+      OrdinaryPostGrant._(shape, to, asAccount, drawn, sending),
+    );
+  }
+
+  @override
+  final OrdinaryPostShape shape;
+
+  @override
+  final DrawnPost drawn;
+
+  /// This grant as the logbook holds it:
   ///
   ///     {"shape": <post shape>, "to": <post endpoint>,
-  ///      "asAccount": <account>, "content": <approved text>,
-  ///      "drawn": <drawn post>, "streamPosition": <position>?,
-  ///      "cardSecrets": {"approve": <hex>, "refuse": <hex>}?}
+  ///      "asAccount": <account>, "drawn": <drawn post>}
+  @override
+  JsonObject toJson() => JsonObject.of({
+    'shape': shape.toJson(),
+    'to': encodePostEndpoint(to),
+    'asAccount': encodeAccount(asAccount),
+    'drawn': drawn.toJson(),
+  });
+}
+
+/// An approval card granted under an [ApprovalCardShape]: one message, every
+/// part of it checked against [shape] and [content].
+final class ApprovalCardGrant extends GrantToPost {
+  const ApprovalCardGrant._(
+    this.shape,
+    super.to,
+    super.asAccount,
+    this.content,
+    this.drawn,
+    this.cardSecrets,
+    super.sending,
+  ) : super._();
+
+  /// [drawn] granted as [asAccount] to show [content] at [to], or null
+  /// unless every check holds:
   ///
-  /// A card's JSON holds its secrets, so it must never reach the model or a
-  /// log: see [ApprovalCardSecret].
+  /// - [shape] admits [to]: its platform, and exactly the pins it needs, a
+  ///   pinned base within the shape's and a pinned segment one its `oneOf`
+  ///   lists, when it has one;
+  /// - [drawn] is for [trajectory];
+  /// - its body fits the shape's body template, with every pinned value
+  ///   equal to [to]'s and every trajectory id equal to [trajectory]'s hex;
+  /// - each text slot is no longer than its `maxLength` in UTF-16 code
+  ///   units, not empty when it says `nonEmpty`, and EQUAL to its escape
+  ///   table applied to the WHOLE of the one card text the slot names
+  ///   ([cardText]), so the agent's `why` never fills a slot meant for the
+  ///   flight director's, and no slot shows part of a text;
+  /// - it holds each button's mark exactly once, which that button's secret
+  ///   then replaces.
+  static ApprovalCardGrant? of({
+    required ApprovalCardShape shape,
+    required PostEndpoint to,
+    required Account asAccount,
+    required TrajectoryId trajectory,
+    required ApprovalCardContent content,
+    required DrawnApprovalCard drawn,
+    required ApprovalCardSecrets cardSecrets,
+  }) {
+    if (!shape.admits(to) || drawn.trajectory != trajectory) return null;
+    if (!_CardCheck(shape, to, trajectory, content).fits(drawn.body)) {
+      return null;
+    }
+    final sent = _withSecrets(drawn.body, cardSecrets);
+    if (sent == null) return null;
+    final sending = _sendingOf(shape, to, asAccount, [sent]);
+    if (sending == null) return null;
+    return _ifRecordable(
+      ApprovalCardGrant._(
+        shape,
+        to,
+        asAccount,
+        content,
+        drawn,
+        cardSecrets,
+        sending,
+      ),
+    );
+  }
+
+  @override
+  final ApprovalCardShape shape;
+
+  /// What the card shows: every text slot is the whole of the text its source
+  /// names.
+  final ApprovalCardContent content;
+
+  @override
+  final DrawnApprovalCard drawn;
+
+  /// The secrets the card's buttons carry. They are in [sending]'s bodies and
+  /// in [toJson], since a reader rebuilds those bodies, and nowhere else:
+  /// [drawn] holds a mark in each one's place.
+  final ApprovalCardSecrets cardSecrets;
+
+  /// This grant as the logbook holds it:
+  ///
+  ///     {"shape": <post shape>, "to": <post endpoint>,
+  ///      "asAccount": <account>, "content": <card content>,
+  ///      "drawn": <drawn card>,
+  ///      "cardSecrets": {"approve": <hex>, "refuse": <hex>}}
+  ///
+  /// It holds the card's secrets, so it must never reach the model or a log:
+  /// see [ApprovalCardSecret].
+  @override
   JsonObject toJson() => JsonObject.of({
     'shape': shape.toJson(),
     'to': encodePostEndpoint(to),
     'asAccount': encodeAccount(asAccount),
     'content': encodeApprovedText(content),
     'drawn': drawn.toJson(),
-    'streamPosition': ?streamPosition?.toJson(),
-    'cardSecrets': ?cardSecrets?.toJson(),
+    'cardSecrets': cardSecrets.toJson(),
   });
+}
+
+/// [grant], or null when a logbook entry couldn't hold its JSON within
+/// checked_json's limits, with room left for what the entry puts around it:
+/// what a connector drew may fit them alone and not inside a grant.
+G? _ifRecordable<G extends GrantToPost>(G grant) {
+  try {
+    Object? entry = [grant.toJson(), for (var i = 0; i < 1000; i++) null];
+    for (var level = 0; level < 10; level++) {
+      entry = [entry];
+    }
+    JsonObject.of({'entry': entry});
+    return grant;
+  } on JsonFieldException {
+    return null;
+  }
+}
+
+/// How [bodies] leave under [shape], which admits [to]: null when the
+/// address [to] fills in isn't one.
+PostSending? _sendingOf(
+  PostShape shape,
+  PostEndpoint to,
+  Account asAccount,
+  List<JsonObject> bodies,
+) {
+  switch (shape.delivery) {
+    case PostAsWebRequests(:final address, :final response):
+      final filled = address.filledIn(to.pinned);
+      if (filled == null) return null;
+      final requests = <GrantedRequest>[];
+      for (final b in bodies) {
+        // Never null: a JsonObject holds only interchange text.
+        final text = TextRequestBody.of(jsonEncode(b), postContentType);
+        if (text == null) return null;
+        requests.add(
+          GrantedRequest.under(
+            ProposedRequest.change(
+              filled.origin,
+              method: ChangingMethod.post,
+              path: filled.path,
+              account: asAccount,
+              body: text,
+              keep: BodyToKeep.text,
+            ),
+            const FollowsNoRedirect(),
+            keeps: response.keeps,
+          )!, // FollowsNoRedirect is granted to any request, and a rule's
+          // KeepsJsonFields to any that keeps text, as this one does.
+        );
+      }
+      return PostSentAsWebRequests._(to, requests, response);
+    case BodiesToPinnedConversation(:final conversation):
+      return PostBodiesToConversation._(
+        to,
+        PinnedConversation._(to.pinned(conversation)!), // admits: there
+        bodies,
+      );
+  }
 }
 
 /// How a granted post leaves: as web requests ([PostSentAsWebRequests]), or
@@ -333,7 +420,7 @@ final class PostBodiesToConversation extends PostSending {
 }
 
 /// A conversation as an endpoint pins it, for a post handed to it with no
-/// web request. Made only by [GrantToPost.of], from the endpoint the relay
+/// web request. Made only for a [GrantToPost], from the endpoint the relay
 /// vouched for, so it names nothing a drawing chose.
 final class PinnedConversation {
   const PinnedConversation._(this.value);
@@ -352,64 +439,21 @@ final class PinnedConversation {
   String toString() => value;
 }
 
-/// [json] read back as [StreamPosition.toJson] wrote it.
-StreamPosition _decodeStreamPosition(JsonValue json) =>
-    json.asObject().strictly(
-      (r) =>
-          StreamPosition.of(
-            parsedOrRefused(
-              r.value('call'),
-              EntryId.parse,
-              WantedValue.entryId,
-            ),
-            r.integer('seq'),
-          ) ??
-          refused(json.path, WantedValue.streamPosition),
+/// The card text [source] names, with `\r\n` and `\r` as `\n`: what a card's
+/// text slot must hold the whole of, escaped by the slot's table. A drawing
+/// program that draws from this draws what [ApprovalCardGrant.of] accepts.
+String cardText(ApprovalCardContent content, TextSource source) =>
+    withLineFeeds(
+      switch (source) {
+        TextSource.why => content.why,
+        TextSource.whatItDoes => content.whatItDoes,
+        TextSource.change => content.change,
+      }.value,
     );
-
-/// The strings a text slot of [shape] whose source is [source] is cut from,
-/// for [content], each read with `\r\n` and `\r` as `\n`; null when
-/// [content] has no such text, as a card has no post text.
-///
-/// For a post's [TextSource.post]: the text and the footer as two, so no
-/// run straddles them; or, when [shape] has a [PostShape.footerJoin], the
-/// text, the join and the footer as one; or the text alone when there is
-/// no footer. For a card's: the one text the source names.
-/// [GrantToPost.of] checks every slot against these, so a drawing program
-/// that cuts from them cuts what the check accepts.
-List<String>? textSlotSources(
-  PostShape shape,
-  ApprovedText content,
-  TextSource source,
-) => switch ((source, content)) {
-  (TextSource.post, PostContent(:final text, :final footer)) => switch ((
-    footer,
-    shape.footerJoin,
-  )) {
-    (final footer?, final join?) => [
-      withLineFeeds(text.value) + join.text + withLineFeeds(footer.value),
-    ],
-    (final footer?, null) => [
-      withLineFeeds(text.value),
-      withLineFeeds(footer.value),
-    ],
-    (null, _) => [withLineFeeds(text.value)],
-  },
-  (TextSource.why, ApprovalCardContent(:final why)) => [
-    withLineFeeds(why.value),
-  ],
-  (TextSource.whatItDoes, ApprovalCardContent(:final whatItDoes)) => [
-    withLineFeeds(whatItDoes.value),
-  ],
-  (TextSource.change, ApprovalCardContent(:final change)) => [
-    withLineFeeds(change.value),
-  ],
-  _ => null,
-};
 
 /// [body], which fits a card shape, with each mark a [CardSecretNode] left
 /// replaced by its button's secret; null unless each button's is there
-/// exactly once. [PostShape.of] lets nothing but that node spell a mark in a
+/// exactly once. [ApprovalCardShape.of] lets nothing but that node spell a mark in a
 /// card, so no text or literal is ever replaced.
 JsonObject? _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
   final marks = {
@@ -445,39 +489,23 @@ JsonObject? _withSecrets(JsonObject body, ApprovalCardSecrets secrets) {
       : null;
 }
 
-/// Whether a drawn body fits a shape, for one grant.
-final class _BodyCheck {
-  _BodyCheck(
-    this._shape,
-    this._to,
-    this._trajectory,
-    this._position,
-    this._content,
-  );
+/// Whether a drawn card fits its shape, for one grant.
+final class _CardCheck {
+  _CardCheck(this._shape, this._to, this._trajectory, this._content);
 
-  final PostShape _shape;
+  final ApprovalCardShape _shape;
   final PostEndpoint _to;
   final TrajectoryId _trajectory;
-  final StreamPosition? _position;
 
-  /// What every text slot is cut from: see [textSlotSources].
-  final ApprovedText _content;
+  /// What every text slot holds one of the texts of.
+  final ApprovalCardContent _content;
 
-  /// The strings each source gives, escaped by each table, made when a slot
-  /// first needs them.
-  final _escaped = <(EscapeTableName, TextSource), List<EscapedText>>{};
-
-  /// Each node already asked about a place in the body being checked, and
-  /// the answer, so every pair is worked out once: a list item tried against
-  /// every template, nested, would otherwise cost time exponential in its
-  /// depth.
+  /// Each node already asked about a place in the body, and the answer, so
+  /// every pair is worked out once.
   final _answered = <(BodyNode, String), bool>{};
 
-  /// Whether [value], one whole request body, fits [node].
-  bool fitsBody(BodyNode node, JsonValue value) {
-    _answered.clear();
-    return _fits(node, value, '');
-  }
+  /// Whether [body], the whole card, fits the shape's body template.
+  bool fits(JsonObject body) => _fits(TemplateNode(_shape.body), body, '');
 
   /// Whether [value], at [place] in the body, fits [node]. [place] names
   /// the value's position from the body's top, a key by its length and
@@ -499,20 +527,6 @@ final class _BodyCheck {
                 }),
           null => false,
         },
-        ListNode(:final items, :final min, :final max) => switch (_listOf(
-          value,
-        )) {
-          final list? =>
-            list.length >= min &&
-                list.length <= max &&
-                list.indexed.every(
-                  (item) => items.any(
-                    (name) =>
-                        _fits(_template(name), item.$2, '$place[${item.$1}]'),
-                  ),
-                ),
-          null => false,
-        },
         ListInOrderNode(:final items) => switch (_listOf(value)) {
           final list? =>
             list.length == items.length &&
@@ -532,37 +546,21 @@ final class _BodyCheck {
         },
         TrajectoryNode() => _stringOf(value) == _trajectory.hex,
         CardSecretNode(:final mark) => _objectOf(value) == mark,
-        StreamPositionNode() => switch ((_position, _objectOf(value))) {
-          (final position?, final object?) => object == position.toJson(),
-          _ => false,
-        },
         TemplateNode(:final name) => _fits(_template(name), value, place),
       };
 
   BodyNode _template(TemplateName name) =>
-      _shape.templates[name]!; // PostShape.of resolves every name
+      _shape.templates[name]!; // ApprovalCardShape.of resolves every name
 
-  bool _holdsText(TextNode node, String slot) {
-    if (slot.length > node.maxLength || (node.nonEmpty && slot.isEmpty)) {
-      return false;
-    }
-    final escaped = _escaped.putIfAbsent((node.escape, node.source), () {
-      final table = _shape.escapeTables[node.escape]!; // resolved by of
-      return [
-        for (final source
-            in textSlotSources(_shape, _content, node.source) ?? <String>[])
-          table.escape(source),
-      ];
-    });
-    return switch (node.source) {
-      TextSource.post => escaped.any((source) => source.holdsRun(slot)),
-      // A card shows each of its texts whole: a run of the flight
-      // director's account could say the opposite of the account.
-      TextSource.why ||
-      TextSource.whatItDoes ||
-      TextSource.change => escaped.any((source) => source.text == slot),
-    };
-  }
+  /// Whether [slot] is the whole of the text [node] names: a run of the
+  /// flight director's account could say the opposite of the account.
+  bool _holdsText(TextNode node, String slot) =>
+      slot.length <= node.maxLength &&
+      !(node.nonEmpty && slot.isEmpty) &&
+      _shape
+              .escapeTables[node.escape]! // ApprovalCardShape.of resolves it
+              .escape(cardText(_content, node.source)) ==
+          slot;
 }
 
 /// [value]'s text when it is a string.

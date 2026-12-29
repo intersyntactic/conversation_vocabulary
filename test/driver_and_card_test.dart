@@ -4,7 +4,8 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_node_vocabulary/is_node_vocabulary.dart' show EntryId;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart'
+    show EntryId, TrajectoryId;
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
 import 'package:test/test.dart';
 
@@ -14,15 +15,10 @@ import 'shapes.dart';
 JsonObject _posted(String text) =>
     JsonObject.of({'kind': 'posted', 'text': text});
 
-GrantToPost? _toConversation(String text, {String approved = 'all done'}) =>
-    GrantToPost.of(
-      shape: conversationShape,
-      to: xflowEndpoint,
-      asAccount: hart,
-      trajectory: trajectory,
-      content: content(approved),
-      drawn: drawn([_posted(text)]),
-    );
+OrdinaryPostGrant _toConversation(String text) =>
+    grantPost(conversationShape, xflowEndpoint, [
+      {'text': text},
+    ])!;
 
 JsonObject _cardBody({
   String why = 'so I can answer the customer',
@@ -38,21 +34,20 @@ JsonObject _cardBody({
   'refuse': cardSecret('refuse'),
 });
 
-GrantToPost? _card(JsonObject body, {ApprovedText? approved}) => GrantToPost.of(
+ApprovalCardGrant? _card(JsonObject body) => ApprovalCardGrant.of(
   shape: cardShape,
   to: slackEndpoint,
   asAccount: hart,
   trajectory: trajectory,
-  content: approved ?? card(),
-  drawn: drawn([body]),
-  cardSecrets: approved is PostContent ? null : cardSecrets,
+  content: card(),
+  drawn: drawnCard(body),
+  cardSecrets: cardSecrets,
 );
 
 /// A card whose texts sit in a JSON list, as a Teams Adaptive Card's body
 /// does: [body] says which templates the list holds.
-Map<String, Object?> _listCardJson(Map<String, Object?> body) => {
-  ...cardShapeJson(),
-  'templates': {
+Map<String, Object?> _listCardJson(Map<String, Object?> body) => cardShapeJson(
+  templates: {
     'card': object({
       'channel': {'pinned': 'channel'},
       'thread_ts': {'pinned': 'thread_ts'},
@@ -69,26 +64,24 @@ Map<String, Object?> _listCardJson(Map<String, Object?> body) => {
     'change': text('slack', source: 'change'),
     'why': object({'text': text('slack', source: 'why')}),
   },
-};
+);
 
 const _inOrder = ['what_heading', 'what', 'change_heading', 'change', 'why'];
 
-GrantToPost? _listCard(List<Object?> body) => GrantToPost.of(
-  shape: PostShape.fromJson(
-    JsonValue.parse(_listCardJson({'listInOrder': _inOrder})),
-  ),
+ApprovalCardGrant? _listCard(List<Object?> body) => ApprovalCardGrant.of(
+  shape: approvalCardShape(_listCardJson({'listInOrder': _inOrder})),
   to: slackEndpoint,
   asAccount: hart,
   trajectory: trajectory,
   content: card(),
-  drawn: drawn([
+  drawn: drawnCard(
     JsonObject.of({
       'channel': 'C123',
       'thread_ts': '1700000000.000100',
       'body': body,
       'buttons': [cardSecret('approve'), cardSecret('refuse')],
     }),
-  ]),
+  ),
   cardSecrets: cardSecrets,
 );
 
@@ -100,7 +93,7 @@ void main() {
 
     test('lets a card keep its texts in a list, each always there', () {
       final json = _listCardJson({'listInOrder': _inOrder});
-      final shape = PostShape.fromJson(JsonValue.parse(json));
+      final shape = approvalCardShape(json);
       final back = PostShape.fromJson(
         JsonValue.parse(jsonDecode(jsonEncode(shape.toJson()))),
       );
@@ -128,8 +121,8 @@ void main() {
       }
     });
 
-    test('is what a card needs: a list that lets items repeat or go missing '
-        'is refused', () {
+    test('is the only list a card has, and one that shows no change is '
+        'refused', () {
       expect(
         () => PostShape.fromJson(
           JsonValue.parse(
@@ -159,7 +152,7 @@ void main() {
           JsonValue.parse(_listCardJson({'listInOrder': <Object?>[]})),
         ),
         refusedAs(
-          '`templates{1}.object{0}.listInOrder` is not a list of one or more '
+          '`approvalCard.templates{1}.object{0}.listInOrder` is not a list of one or more '
           'template names',
         ),
       );
@@ -172,43 +165,6 @@ void main() {
           ),
         ),
         throwsA(isA<JsonFieldException>()),
-      );
-    });
-
-    test('is drawn from a post\'s shape alone, and the drawing is granted', () {
-      final shape = PostShape.fromJson(
-        JsonValue.parse({
-          ...conversationShapeJson(),
-          'templates': {
-            'posted': object({
-              'blocks': {
-                'listInOrder': ['heading', 'said'],
-              },
-            }),
-            'heading': literal('Agent'),
-            'said': text('none'),
-          },
-        }),
-      );
-      final body = drawFromShape(
-        shape: shape,
-        to: xflowEndpoint,
-        trajectory: trajectory,
-        text: PostText.parse('all done')!,
-      )!;
-      expect(body.toJson(), {
-        'blocks': ['Agent', 'all done'],
-      });
-      expect(
-        GrantToPost.of(
-          shape: shape,
-          to: xflowEndpoint,
-          asAccount: hart,
-          trajectory: trajectory,
-          content: content('all done'),
-          drawn: drawn([body]),
-        ),
-        isNotNull,
       );
     });
   });
@@ -283,7 +239,7 @@ void main() {
 
     test('are granted as the checked bodies for the pinned conversation, '
         'with no web request, to the shape\'s driver', () {
-      final granted = _toConversation('all done')!;
+      final granted = _toConversation('all done');
       expect(granted.driver.name, 'xflow-driver');
       expect(
         granted.sending,
@@ -300,7 +256,7 @@ void main() {
     test('become the message named by the entry that allowed them, when '
         'the post is one body', () {
       final allow = EntryId.parse('e' * 64)!;
-      final sending = _toConversation('all done')!.sending;
+      final sending = _toConversation('all done').sending;
       expect(
         (sending as PostBodiesToConversation).postedAs(allow),
         PostedMessage.answering(
@@ -308,16 +264,18 @@ void main() {
           ServerAssignedMessageId.parse('e' * 64)!,
         ),
       );
-      final shape = PostShape.fromJson(
-        JsonValue.parse({...conversationShapeJson(), 'maxRequestsPerPost': 2}),
-      );
-      final two = GrantToPost.of(
-        shape: shape,
-        to: xflowEndpoint,
-        asAccount: hart,
-        trajectory: trajectory,
-        content: content('all done'),
-        drawn: drawn([_posted('all'), _posted('done')]),
+      final two = grantPost(
+        postShape(
+          withBody(
+            conversationShapeJson(),
+            object({'text': place('text', takes: 'text')}),
+          ),
+        ),
+        xflowEndpoint,
+        [
+          {'text': 'all'},
+          {'text': 'done'},
+        ],
       )!;
       expect(
         (two.sending as PostBodiesToConversation).postedAs(allow),
@@ -326,24 +284,8 @@ void main() {
       );
     });
 
-    test('are checked as any post is', () {
-      expect(_toConversation('not approved'), isNull);
-      expect(
-        GrantToPost.of(
-          shape: conversationShape,
-          to: slackEndpoint,
-          asAccount: hart,
-          trajectory: trajectory,
-          content: content('all done'),
-          drawn: drawn([_posted('all done')]),
-        ),
-        isNull,
-        reason: 'an endpoint of another platform',
-      );
-    });
-
     test('read back as the grant they were', () {
-      final granted = _toConversation('all done')!;
+      final granted = _toConversation('all done');
       final json = granted.toJson();
       final back = GrantToPost.fromJson(readUnder(ConsumerField.granted, json));
       expect(back.toJson(), json);
@@ -360,6 +302,101 @@ void main() {
         GrantToPost.fromJson(readUnder(ConsumerField.granted, json)).toJson(),
         json,
       );
+    });
+
+    test('is refused when drawn for another trajectory, or to an endpoint its '
+        'shape does not admit', () {
+      ApprovalCardGrant? grant({PostEndpoint? to, TrajectoryId? by}) =>
+          ApprovalCardGrant.of(
+            shape: cardShape,
+            to: to ?? slackEndpoint,
+            asAccount: hart,
+            trajectory: trajectory,
+            content: card(),
+            drawn: drawnCard(_cardBody(), by: by),
+            cardSecrets: cardSecrets,
+          );
+      expect(grant(), isNotNull);
+      expect(grant(by: otherTrajectory), isNull);
+      expect(
+        grant(
+          to: PostEndpoint.of(
+            PlatformName.parse('teams')!,
+            slackEndpoint.pinMap,
+          ),
+        ),
+        isNull,
+        reason: 'another platform, whose pins are the same',
+      );
+    });
+
+    test('is refused when a text is empty, once escaped, in a slot that may '
+        'not be', () {
+      ApprovalCardGrant? grant({required bool nonEmpty}) {
+        final json = cardShapeJson(
+          templates: {
+            'card': object({
+              'channel': {'pinned': 'channel'},
+              'why': text('gone', source: 'why', nonEmpty: nonEmpty),
+              'whatItDoes': text('slack', source: 'whatItDoes'),
+              'change': text('slack', source: 'change'),
+              'approve': cardSecret('approve'),
+              'refuse': cardSecret('refuse'),
+            }),
+          },
+          escapeTables: {
+            'slack': <String, Object?>{},
+            'gone': {'x': ''},
+          },
+        );
+        return ApprovalCardGrant.of(
+          shape: approvalCardShape(json),
+          to: PostEndpoint.of(slackEndpoint.platform, {
+            PinName.parse('channel')!: 'C123',
+          })!,
+          asAccount: hart,
+          trajectory: trajectory,
+          content: card(why: 'x'),
+          drawn: drawnCard(
+            JsonObject.of({
+              ...{..._cardBody(why: '')}..remove('thread_ts'),
+            }),
+          ),
+          cardSecrets: cardSecrets,
+        );
+      }
+
+      expect(grant(nonEmpty: false), isNotNull);
+      expect(grant(nonEmpty: true), isNull);
+    });
+
+    test('is refused when a text is longer than its slot, counted in UTF-16 '
+        'code units', () {
+      ApprovalCardGrant? grant(int maxLength) => ApprovalCardGrant.of(
+        shape: approvalCardShape(
+          cardShapeJson(
+            templates: {
+              'card': object({
+                'channel': {'pinned': 'channel'},
+                'thread_ts': {'pinned': 'thread_ts'},
+                'why': text('slack', source: 'why', maxLength: maxLength),
+                'whatItDoes': text('slack', source: 'whatItDoes'),
+                'change': text('slack', source: 'change'),
+                'approve': cardSecret('approve'),
+                'refuse': cardSecret('refuse'),
+              }),
+            },
+          ),
+        ),
+        to: slackEndpoint,
+        asAccount: hart,
+        trajectory: trajectory,
+        content: card(why: '\u{1f600}&'),
+        drawn: drawnCard(_cardBody(why: '\u{1f600}&amp;')),
+        cardSecrets: cardSecrets,
+      );
+      expect(grant(7), isNotNull, reason: 'escaped, it is 7 code units');
+      expect(grant(6), isNull);
     });
 
     test('never lets one card text stand in another\'s slot', () {
@@ -388,7 +425,7 @@ void main() {
     test('a card shape must show a non-empty whatItDoes and change in every '
         'body', () {
       PostShape read(Map<String, Object?> templates) => PostShape.fromJson(
-        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
+        JsonValue.parse(cardShapeJson(templates: templates)),
       );
       Map<String, Object?> cardWith(Map<String, Object?> fields) => {
         'card': object({
@@ -427,43 +464,19 @@ void main() {
         reason: 'a slot that may be empty',
       );
       expect(
-        () => read({
-          ...cardWith({
-            'change': change,
-            'more': {
-              'list': {
-                'of': ['account'],
-                'min': 0,
-                'max': 1,
-              },
-            },
-          }),
-          'account': object({'whatItDoes': whatItDoes}),
-        }),
-        throwsA(isA<JsonFieldException>()),
-        reason: 'a list that may hold no item',
-      );
-      expect(
         read({
           ...cardWith({
             'change': change,
-            'more': {
-              'list': {
-                'of': ['account'],
-                'min': 1,
-                'max': 1,
-              },
-            },
+            'more': {'template': 'account'},
           }),
           'account': object({'whatItDoes': whatItDoes}),
         }),
-        isA<PostShape>(),
-        reason: 'a list that must hold an item that shows it',
+        isA<ApprovalCardShape>(),
+        reason: 'shown through another template',
       );
     });
 
     test('is one message, so a tick names all of it', () {
-      expect(cardShape.maxRequestsPerPost, 1);
       expect(
         () => PostShape.fromJson(
           JsonValue.parse({...cardShapeJson(), 'maxRequestsPerPost': 2}),
@@ -472,37 +485,45 @@ void main() {
       );
     });
 
-    test('goes only under a card shape, never one that shows no text', () {
-      final buttonsOnly = PostShape.fromJson(
-        JsonValue.parse({
-          ...cardShapeJson(),
-          'templates': {
-            'card': object({
-              'channel': {'pinned': 'channel'},
-              'thread_ts': {'pinned': 'thread_ts'},
-              'buttons': literal(['approve', 'refuse']),
-            }),
+    test('has no place for a connector\'s contents, nor any list whose items '
+        'may repeat or go missing', () {
+      for (final node in [
+        place('anything'),
+        place('anything', takes: 'text'),
+        {'onLastMessageOnly': literal(1)},
+        {
+          'list': {
+            'of': ['card'],
+            'min': 0,
+            'max': 1,
           },
-        }),
-      );
-      expect(
-        GrantToPost.of(
-          shape: buttonsOnly,
-          to: slackEndpoint,
-          asAccount: hart,
-          trajectory: trajectory,
-          content: card(),
-          cardSecrets: cardSecrets,
-          drawn: drawn([
-            JsonObject.of({
-              'channel': 'C123',
-              'thread_ts': '1700000000.000100',
-              'buttons': ['approve', 'refuse'],
-            }),
-          ]),
-        ),
-        isNull,
-      );
+        },
+      ]) {
+        expect(
+          () => PostShape.fromJson(
+            JsonValue.parse(
+              cardShapeJson(
+                templates: {
+                  'card': object({
+                    'channel': {'pinned': 'channel'},
+                    'thread_ts': {'pinned': 'thread_ts'},
+                    'whatItDoes': text('slack', source: 'whatItDoes'),
+                    'change': text('slack', source: 'change'),
+                    'approve': cardSecret('approve'),
+                    'refuse': cardSecret('refuse'),
+                    'x': node,
+                  }),
+                },
+              ),
+            ),
+          ),
+          refusedAs(
+            '`approvalCard.templates{0}.object{6}` is not a card body node: an '
+            'object with one known field',
+          ),
+          reason: '$node',
+        );
+      }
     });
 
     test('a card shape whose templates are used in many places is read '
@@ -525,9 +546,7 @@ void main() {
         't40': literal(null),
       };
       final watch = Stopwatch()..start();
-      PostShape.fromJson(
-        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
-      );
+      PostShape.fromJson(JsonValue.parse(cardShapeJson(templates: templates)));
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
@@ -550,135 +569,67 @@ void main() {
         't$length': literal(null),
       };
       final watch = Stopwatch()..start();
-      PostShape.fromJson(
-        JsonValue.parse({...cardShapeJson(), 'templates': templates}),
-      );
+      PostShape.fromJson(JsonValue.parse(cardShapeJson(templates: templates)));
       expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
     });
 
     test('whether a card shape shows its texts does not depend on what its '
         'fields are named', () {
-      Map<String, Object?> shape(String first, String second) => {
-        ...cardShapeJson(),
-        'templates': {
-          'card': object({
-            'channel': {'pinned': 'channel'},
-            'thread_ts': {'pinned': 'thread_ts'},
-            'approve': cardSecret('approve'),
-            'refuse': cardSecret('refuse'),
-            first: {
-              'list': {
-                'of': ['x', 'y'],
-                'min': 1,
-                'max': 1,
-              },
-            },
-            second: {'template': 't'},
-          }),
-          'x': object({
-            't': {'template': 't'},
-            'w': text('slack', source: 'whatItDoes'),
-            'c': text('slack', source: 'change'),
-          }),
-          'y': literal(null),
-          't': {
-            'list': {
-              'of': ['l', 'x'],
-              'min': 1,
-              'max': 1,
-            },
-          },
-          'l': object({
-            'w': text('slack', source: 'whatItDoes'),
-            'c': text('slack', source: 'change'),
-          }),
-        },
-      };
       for (final (first, second) in [('a', 'b'), ('b', 'a')]) {
+        final shape = cardShapeJson(
+          templates: {
+            'card': object({
+              'channel': {'pinned': 'channel'},
+              'thread_ts': {'pinned': 'thread_ts'},
+              'approve': cardSecret('approve'),
+              'refuse': cardSecret('refuse'),
+              first: {'template': 'x'},
+              second: {'template': 't'},
+            }),
+            'x': object({
+              't': {'template': 't'},
+            }),
+            't': object({
+              'w': text('slack', source: 'whatItDoes'),
+              'c': text('slack', source: 'change'),
+            }),
+          },
+        );
         expect(
-          PostShape.fromJson(JsonValue.parse(shape(first, second))),
-          isA<PostShape>(),
-          reason: 'every value of t shows both, named $first then $second',
+          PostShape.fromJson(JsonValue.parse(shape)),
+          isA<ApprovalCardShape>(),
+          reason: 't shows both, named $first then $second',
         );
       }
     });
 
-    test('needs a card\'s texts, and a post needs a post\'s', () {
-      expect(
-        _card(_cardBody(), approved: content('so I can answer the customer')),
-        isNull,
-      );
-      expect(
-        GrantToPost.of(
-          shape: slackShape,
-          to: slackEndpoint,
-          asAccount: hart,
-          trajectory: trajectory,
-          content: card(),
-          cardSecrets: cardSecrets,
-          drawn: drawn([slackBody('so I can answer the customer')]),
-        ),
-        isNull,
-      );
-      expect(textSlotSources(cardShape, content('x'), TextSource.why), isNull);
-      expect(textSlotSources(slackShape, card(), TextSource.post), isNull);
-      expect(textSlotSources(cardShape, card(), TextSource.change), [
-        '{"row": "post-whatsapp"}',
-      ]);
+    test('gives each text with its line ends read as \\n', () {
+      final texts = card(why: 'a\nb');
+      expect(cardText(texts, TextSource.why), 'a\nb');
+      expect(cardText(card(), TextSource.change), '{"row": "post-whatsapp"}');
     });
 
-    test(
-      'a shape is refused when its slots mix a post\'s text and a card\'s',
-      () {
+    test('a text source a card has none of is refused', () {
+      for (final source in ['post', 'reason']) {
         expect(
           () => PostShape.fromJson(
-            JsonValue.parse({
-              ...cardShapeJson(),
-              'templates': {
-                'card': object({
-                  'channel': {'pinned': 'channel'},
-                  'thread_ts': {'pinned': 'thread_ts'},
-                  'approve': cardSecret('approve'),
-                  'refuse': cardSecret('refuse'),
-                  'why': text('slack', source: 'why'),
-                  'text': text('slack'),
-                }),
-              },
-            }),
+            JsonValue.parse(
+              cardShapeJson(
+                templates: {
+                  'card': object({'why': text('slack', source: source)}),
+                },
+              ),
+            ),
           ),
           refusedAs(
-            'the value is not a post shape that pins something, whose every '
-            'name resolves, with no loop of bare template names, a '
-            'maxRequestsPerPost of 1 or more, and slots of a post\'s text or '
-            'a card\'s, a card being one body that always shows whatItDoes and '
-            'change and carries each button\'s value exactly once',
+            '`approvalCard.templates{0}.object{0}.text.source` is not a text '
+            'source: why, whatItDoes or change',
           ),
         );
-        expect(
-          () => PostShape.fromJson(
-            JsonValue.parse({
-              ...cardShapeJson(),
-              'templates': {
-                'card': object({
-                  'channel': {'pinned': 'channel'},
-                  'thread_ts': {'pinned': 'thread_ts'},
-                  'approve': cardSecret('approve'),
-                  'refuse': cardSecret('refuse'),
-                  'why': text('slack', source: 'reason'),
-                }),
-              },
-            }),
-          ),
-          refusedAs(
-            '`templates{0}.object{4}.text.source` is not a text source: post, '
-            'why, whatItDoes or change',
-          ),
-        );
-      },
-    );
+      }
+    });
 
-    test('lists each slot with its source, and is never drawn from a shape '
-        'alone', () {
+    test('lists each slot with its source', () {
       expect(
         [for (final s in cardShape.textSlots) s.source],
         unorderedEquals([
@@ -686,15 +637,6 @@ void main() {
           TextSource.whatItDoes,
           TextSource.change,
         ]),
-      );
-      expect(
-        drawFromShape(
-          shape: cardShape,
-          to: slackEndpoint,
-          trajectory: trajectory,
-          text: PostText.parse('anything')!,
-        ),
-        isNull,
       );
     });
   });

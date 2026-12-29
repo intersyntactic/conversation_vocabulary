@@ -43,10 +43,11 @@ final teamsReadingRule = CreationReadingRule.of(
   createdAt: pathOf(['id']),
 )!;
 
+/// A card's text slot.
 Map<String, Object?> text(
   String table, {
   int maxLength = 4000,
-  String source = 'post',
+  required String source,
   bool nonEmpty = true,
 }) => {
   'text': {
@@ -60,7 +61,56 @@ Map<String, Object?> text(
 /// The web driver, as a shape names the driver that carries its posts.
 const webDriver = 'web-driver';
 
+/// Exactly [value], in a card.
 Map<String, Object?> literal(Object? value) => {'literal': value};
+
+/// Exactly [value], in a message our side writes.
+Map<String, Object?> fixed(Object? value) => {'fixed': value};
+
+/// A place for a connector's contents.
+Map<String, Object?> place(
+  String name, {
+  String takes = 'json',
+  bool mayBeLeftOut = false,
+}) => {
+  'place': {'name': name, 'takes': takes, 'mayBeLeftOut': mayBeLeftOut},
+};
+
+/// [json], a post's or live text's shape, with [body] for its body.
+Map<String, Object?> withBody(
+  Map<String, Object?> json,
+  Map<String, Object?> body,
+) => {
+  ...json,
+  if (json.containsKey('liveText'))
+    'liveText': {'body': body}
+  else
+    'post': {'body': body, 'maxRequestsPerPost': 3},
+};
+
+OrdinaryPostShape postShape(Map<String, Object?> json) =>
+    switch (PostShape.fromJson(JsonValue.parse(json))) {
+      final OrdinaryPostShape shape => shape,
+      ApprovalCardShape() ||
+      LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a post'),
+    };
+
+ApprovalCardShape approvalCardShape(Map<String, Object?> json) =>
+    switch (PostShape.fromJson(JsonValue.parse(json))) {
+      final ApprovalCardShape shape => shape,
+      OrdinaryPostShape() ||
+      LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a card'),
+    };
+
+LiveTextShape liveTextShape(Map<String, Object?> json) =>
+    switch (PostShape.fromJson(JsonValue.parse(json))) {
+      final LiveTextShape shape => shape,
+      OrdinaryPostShape() || ApprovalCardShape() => throw ArgumentError.value(
+        json,
+        'json',
+        'not live text',
+      ),
+    };
 
 Map<String, Object?> object(Map<String, Object?> fields) => {'object': fields};
 
@@ -76,22 +126,18 @@ Map<String, Object?> slackShapeJson() => {
     },
     'response': slackReadingRule.toJson(),
   },
-  'escapeTables': {
-    'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
-  },
-  'templates': {
-    'message': object({
+  'post': {
+    'body': object({
       'channel': {'pinned': 'channel'},
       'thread_ts': {'pinned': 'thread_ts'},
-      'text': text('slack'),
-      'unfurl_links': literal(false),
+      'text': place('text', takes: 'text'),
+      'unfurl_links': fixed(false),
     }),
+    'maxRequestsPerPost': 3,
   },
-  'body': 'message',
-  'maxRequestsPerPost': 3,
 };
 
-final slackShape = PostShape.fromJson(JsonValue.parse(slackShapeJson()));
+final slackShape = postShape(slackShapeJson());
 
 final slackEndpoint = PostEndpoint.of(PlatformName.parse('slack')!, {
   PinName.parse('channel')!: 'C123',
@@ -115,24 +161,22 @@ Map<String, Object?> whatsAppShapeJson() => {
       createdAt: pathOf(['messages', 0, 'id']),
     )!.toJson(),
   },
-  'escapeTables': {'none': <String, Object?>{}},
-  'templates': {
-    'message': object({
-      'messaging_product': literal('whatsapp'),
+  'post': {
+    'body': object({
+      'messaging_product': fixed('whatsapp'),
       'recipient_type': {'pinned': 'recipient_type'},
       'to': {'pinned': 'to'},
-      'type': literal('text'),
+      'type': fixed('text'),
       'text': object({
-        'body': text('none', maxLength: 4096),
-        'preview_url': literal(false),
+        'body': place('text', takes: 'text'),
+        'preview_url': fixed(false),
       }),
     }),
+    'maxRequestsPerPost': 10,
   },
-  'body': 'message',
-  'maxRequestsPerPost': 10,
 };
 
-final whatsAppShape = PostShape.fromJson(JsonValue.parse(whatsAppShapeJson()));
+final whatsAppShape = postShape(whatsAppShapeJson());
 
 final whatsAppEndpoint = PostEndpoint.of(PlatformName.parse('whatsapp')!, {
   PinName.parse('phone_number_id')!: '106540352242922',
@@ -140,14 +184,8 @@ final whatsAppEndpoint = PostEndpoint.of(PlatformName.parse('whatsapp')!, {
   PinName.parse('to')!: '61400000001',
 })!;
 
-Map<String, Object?> textBlock({Map<String, Object?> also = const {}}) =>
-    object({
-      'type': literal('TextBlock'),
-      'text': text('teams'),
-      'wrap': literal(true),
-      ...also,
-    });
-
+/// Teams': one card, whose blocks are the connector's, with a button that
+/// closes the trajectory on the last message.
 Map<String, Object?> teamsShapeJson() => {
   'platform': 'teams',
   'driver': webDriver,
@@ -166,61 +204,47 @@ Map<String, Object?> teamsShapeJson() => {
     },
     'response': teamsReadingRule.toJson(),
   },
-  'escapeTables': {'teams': <String, Object?>{}},
-  'templates': {
-    'activity': object({
-      'type': literal('message'),
+  'post': {
+    'body': object({
+      'type': fixed('message'),
       'attachments': {
-        'list': {
-          'of': ['card'],
-          'min': 1,
-          'max': 1,
-        },
+        'list': [
+          object({
+            'contentType': fixed('application/vnd.microsoft.card.adaptive'),
+            'content': object({
+              'type': fixed('AdaptiveCard'),
+              'version': fixed('1.5'),
+              'body': place('blocks'),
+              'actions': {
+                'onLastMessageOnly': {
+                  'list': [
+                    object({
+                      'type': fixed('Action.Execute'),
+                      'title': fixed('Close trajectory'),
+                      'data': object({
+                        'trajectory': {'trajectory': <String, Object?>{}},
+                      }),
+                    }),
+                  ],
+                },
+              },
+            }),
+          }),
+        ],
       },
     }),
-    'card': object({
-      'contentType': literal('application/vnd.microsoft.card.adaptive'),
-      'content': object({
-        'type': literal('AdaptiveCard'),
-        'version': literal('1.5'),
-        'body': {
-          'list': {
-            'of': ['prose', 'heading'],
-            'min': 1,
-            'max': 5,
-          },
-        },
-        'actions': {
-          'list': {
-            'of': ['close'],
-            'min': 0,
-            'max': 1,
-          },
-        },
-      }),
-    }),
-    'prose': textBlock(),
-    'heading': textBlock(also: {'weight': literal('Bolder')}),
-    'close': object({
-      'type': literal('Action.Execute'),
-      'title': literal('Close trajectory'),
-      'data': object({
-        'trajectory': {'trajectory': <String, Object?>{}},
-      }),
-    }),
+    'maxRequestsPerPost': 10,
   },
-  'body': 'activity',
-  'maxRequestsPerPost': 10,
 };
 
-final teamsShape = PostShape.fromJson(JsonValue.parse(teamsShapeJson()));
+final teamsShape = postShape(teamsShapeJson());
 
 final teamsEndpoint = PostEndpoint.of(PlatformName.parse('teams')!, {
   PinName.parse('serviceUrl')!: 'https://smba.trafficmanager.net/au/',
   PinName.parse('conversation')!: '19:abc@thread.v2',
 })!;
 
-/// A Slack message body for [text], to the conversation on record.
+/// A Slack message whose text is [text], to the conversation on record.
 JsonObject slackBody(String text) => JsonObject.of({
   'channel': 'C123',
   'thread_ts': '1700000000.000100',
@@ -228,85 +252,68 @@ JsonObject slackBody(String text) => JsonObject.of({
   'unfurl_links': false,
 });
 
-/// A Teams activity whose card holds [blocks], each `(text, heading?)`,
-/// and the close menu when [closes].
-JsonObject teamsBody(
-  List<(String, {bool heading})> blocks, {
-  bool closes = false,
-  TrajectoryId? closing,
-}) => JsonObject.of({
-  'type': 'message',
-  'attachments': [
-    {
-      'contentType': 'application/vnd.microsoft.card.adaptive',
-      'content': {
-        'type': 'AdaptiveCard',
-        'version': '1.5',
-        'body': [
-          for (final (text, :heading) in blocks)
-            {
-              'type': 'TextBlock',
-              'text': text,
-              'wrap': true,
-              if (heading) 'weight': 'Bolder',
-            },
-        ],
-        'actions': [
-          if (closes)
-            {
-              'type': 'Action.Execute',
-              'title': 'Close trajectory',
-              'data': {'trajectory': (closing ?? trajectory).hex},
-            },
-        ],
-      },
-    },
-  ],
+/// A Teams message whose card holds [blocks], and the close menu when it is
+/// the [last].
+JsonObject teamsBody(List<Object?> blocks, {required bool last}) =>
+    JsonObject.of({
+      'type': 'message',
+      'attachments': [
+        {
+          'contentType': 'application/vnd.microsoft.card.adaptive',
+          'content': {
+            'type': 'AdaptiveCard',
+            'version': '1.5',
+            'body': blocks,
+            if (last)
+              'actions': [
+                {
+                  'type': 'Action.Execute',
+                  'title': 'Close trajectory',
+                  'data': {'trajectory': trajectory.hex},
+                },
+              ],
+          },
+        },
+      ],
+    });
+
+/// What goes in each place of one message.
+MessageContents contents(Map<String, Object?> places) => MessageContents({
+  for (final MapEntry(:key, :value) in places.entries)
+    PlaceName.parse(key)!: JsonValue.parse(value),
 });
 
-DrawnPost drawn(List<JsonObject> bodies, {TrajectoryId? by}) => DrawnPost.of(
-  trajectory: by ?? trajectory,
-  drawingRequest: drawingRequest,
-  bodies: bodies,
-)!;
+DrawnPost drawn(List<Map<String, Object?>> messages, {TrajectoryId? by}) =>
+    DrawnPost.of(
+      trajectory: by ?? trajectory,
+      drawingRequest: drawingRequest,
+      contents: messages.map(contents).toList(),
+    )!;
+
+DrawnApprovalCard drawnCard(JsonObject body, {TrajectoryId? by}) =>
+    DrawnApprovalCard(
+      trajectory: by ?? trajectory,
+      drawingRequest: drawingRequest,
+      body: body,
+    );
+
+OrdinaryPostGrant? grantPost(
+  OrdinaryPostShape shape,
+  PostEndpoint to,
+  List<Map<String, Object?>> messages, {
+  TrajectoryId? drawnBy,
+}) => OrdinaryPostGrant.of(
+  shape: shape,
+  to: to,
+  asAccount: hart,
+  trajectory: trajectory,
+  drawn: drawn(messages, by: drawnBy),
+);
 
 PostContent content(String text, {String? footer}) => PostContent(
   text: PostText.parse(text)!,
   footer: footer == null ? null : PostText.parse(footer),
 );
-
-/// A streamed piece to an xflow-like server: the piece's text and its
-/// position, under the conversation.
-Map<String, Object?> pieceShapeJson() => {
-  'platform': 'xflow',
-  'driver': webDriver,
-  'webRequests': {
-    'address': {
-      'base': {'literal': 'https://xflow.example/'},
-      'segments': [
-        {'literal': 'conversations'},
-        {'pinned': 'conversation'},
-        {'literal': 'pieces'},
-      ],
-    },
-    'response': CreationReadingRule.of(
-      refusingStatuses: [RefusingStatus.parse(400)!],
-      createdAt: pathOf(['id']),
-    )!.toJson(),
-  },
-  'escapeTables': {'none': <String, Object?>{}},
-  'templates': {
-    'piece': object({
-      'kind': literal('piece'),
-      'text': text('none', maxLength: 20),
-      'position': {'streamPosition': <String, Object?>{}},
-    }),
-  },
-  'body': 'piece',
-  'maxRequestsPerPost': 1,
-};
-
-final pieceShape = PostShape.fromJson(JsonValue.parse(pieceShapeJson()));
 
 final xflowEndpoint = PostEndpoint.of(PlatformName.parse('xflow')!, {
   PinName.parse('conversation')!: '7d9f2c4e-1b3a-4c5d-9e8f-0a1b2c3d4e5f',
@@ -318,17 +325,32 @@ Map<String, Object?> conversationShapeJson() => {
   'platform': 'xflow',
   'driver': 'xflow-driver',
   'toConversation': {'pinned': 'conversation'},
-  'escapeTables': {'none': <String, Object?>{}},
-  'templates': {
-    'posted': object({'kind': literal('posted'), 'text': text('none')}),
+  'post': {
+    'body': object({
+      'kind': fixed('posted'),
+      'text': place('text', takes: 'text'),
+      'footer': place('footer', takes: 'text', mayBeLeftOut: true),
+    }),
+    'maxRequestsPerPost': 1,
   },
-  'body': 'posted',
-  'maxRequestsPerPost': 1,
 };
 
-final conversationShape = PostShape.fromJson(
-  JsonValue.parse(conversationShapeJson()),
-);
+final conversationShape = postShape(conversationShapeJson());
+
+/// A reply while it is written, to the same conversation.
+Map<String, Object?> liveShapeJson() => {
+  'platform': 'xflow',
+  'driver': 'xflow-driver',
+  'toConversation': {'pinned': 'conversation'},
+  'liveText': {
+    'body': object({
+      'kind': fixed('liveText'),
+      'text': place('text', takes: 'text'),
+    }),
+  },
+};
+
+final liveShape = liveTextShape(liveShapeJson());
 
 /// The place a card's [button] secret goes, in a shape and, as the mark a
 /// drawing leaves, in a body: the two are written the same.
@@ -343,29 +365,38 @@ final cardSecrets = ApprovalCardSecrets.of(
 
 /// An approval card: the agent's reason, the flight director's account
 /// and the change, each in its own slot, with Approve and Refuse buttons.
-Map<String, Object?> cardShapeJson() => {
+Map<String, Object?> cardShapeJson({
+  Map<String, Object?>? templates,
+  Map<String, Object?>? escapeTables,
+  String body = 'card',
+}) => {
   'platform': 'slack',
   'driver': webDriver,
   'webRequests': slackShapeJson()['webRequests'],
-  'escapeTables': {
-    'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
+  'approvalCard': {
+    'escapeTables':
+        escapeTables ??
+        {
+          'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
+        },
+    'templates':
+        templates ??
+        {
+          'card': object({
+            'channel': {'pinned': 'channel'},
+            'thread_ts': {'pinned': 'thread_ts'},
+            'why': text('slack', source: 'why'),
+            'whatItDoes': text('slack', source: 'whatItDoes'),
+            'change': text('slack', source: 'change'),
+            'approve': cardSecret('approve'),
+            'refuse': cardSecret('refuse'),
+          }),
+        },
+    'body': body,
   },
-  'templates': {
-    'card': object({
-      'channel': {'pinned': 'channel'},
-      'thread_ts': {'pinned': 'thread_ts'},
-      'why': text('slack', source: 'why'),
-      'whatItDoes': text('slack', source: 'whatItDoes'),
-      'change': text('slack', source: 'change'),
-      'approve': cardSecret('approve'),
-      'refuse': cardSecret('refuse'),
-    }),
-  },
-  'body': 'card',
-  'maxRequestsPerPost': 1,
 };
 
-final cardShape = PostShape.fromJson(JsonValue.parse(cardShapeJson()));
+final cardShape = approvalCardShape(cardShapeJson());
 
 /// A card's three texts.
 ApprovalCardContent card({

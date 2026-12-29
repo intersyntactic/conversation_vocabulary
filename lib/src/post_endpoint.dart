@@ -18,7 +18,7 @@ import 'shape_names.dart';
 /// each agency's choice, named in its rules. The values come only from the
 /// relay's vouched admission, recorded when the trajectory starts; a drawing
 /// program never supplies them, so it can't aim a post at another
-/// conversation. `GrantToPost.of` checks them against the shape before
+/// conversation. A grant checks them against the shape before
 /// anything is sent: the same platform, and exactly the shape's pins.
 final class PostEndpoint {
   PostEndpoint._(this.platform, Map<PinName, String> pins)

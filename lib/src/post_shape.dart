@@ -1,22 +1,18 @@
-/// A post shape: how one platform's posts look on the wire, as data a
-/// connector declares and Nick signs off, so no core program links a
-/// connector's code.
+/// A post shape: how one platform's messages of one kind look on the wire,
+/// as data a connector declares and Nick signs off, so no core program links
+/// a connector's code.
 ///
-/// A shape says which driver carries a post and how (as web requests to an
-/// address, or as bodies to a pinned conversation), and what its JSON body
-/// may be: fixed literals, values the conversation pins, the trajectory's
-/// id, a streamed piece's position, and text slots, each naming the
-/// approved text it is cut from. The flight director grants a drawn
-/// post only when each body fits the shape and each text slot is exactly an
-/// escaped run of the approved text its source names (see `GrantToPost.of`). So every byte
-/// that leaves is a part of a signed-off shape, approved text, a pinned
-/// value the relay vouched for, or a value the flight director fills in
-/// from its own records: the trajectory's id and a piece's position.
+/// A shape says which driver carries a message and how (as a web request to
+/// an address, or as a body to a pinned conversation), and what its JSON body
+/// is. What a connector may decide differs by kind:
 ///
-/// A known limit, accepted: which templates a drawing uses, and in what
-/// order, is a covert channel. Only a tampered drawing program could use
-/// it; it carries a few bits a post and no new bytes, and closing it would
-/// need the connector's parser in the core.
+/// - [OrdinaryPostShape], an agent's post: everything is fixed or pinned but
+///   named places. The connector hands back what goes in each place, our side
+///   writes the message, and nothing checks what the places hold.
+/// - [ApprovalCardShape], a card a person approves an action with: no places.
+///   The connector draws the whole card, and it is granted only when every
+///   part is exactly what the shape and the card's texts say.
+/// - [LiveTextShape], a reply while it is written: one place, for the text.
 library;
 
 import 'dart:convert' show jsonEncode, utf8;
@@ -24,343 +20,18 @@ import 'dart:convert' show jsonEncode, utf8;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_content_id/is_content_id.dart' show Sha256Name, sha256;
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
-    show DriverName;
-import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
-    show AddressPrefix, HttpsOrigin, Origin, PathPrefix, WebPath;
-import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show CreationReadingRule;
+    show DriverName, LiveText;
+import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 import 'approval_card_secret.dart';
-import 'platform_name.dart';
+import 'card_body_node.dart';
 import 'escape_table.dart';
+import 'platform_name.dart';
+import 'post_address.dart';
+import 'post_endpoint.dart';
+import 'post_message_parts.dart';
 import 'refused.dart';
 import 'shape_names.dart';
-
-/// How a shape's bodies leave, by the shape's driver: as web requests to an
-/// address ([PostAsWebRequests]), or as bodies to the conversation a pin
-/// names ([BodiesToPinnedConversation]).
-sealed class PostDelivery {
-  const PostDelivery();
-}
-
-/// Each body sent as one HTTPS POST to [address], following no redirect,
-/// and each response read by [response].
-final class PostAsWebRequests extends PostDelivery {
-  PostAsWebRequests._(this.address, this.response);
-
-  /// Posts to [base] then [segments], read by [response]; null when a
-  /// literal segment holds text JSON can't carry.
-  static PostAsWebRequests? of({
-    required AddressBase base,
-    required List<PathSegment> segments,
-    required CreationReadingRule response,
-  }) =>
-      segments.every(
-        (segment) => switch (segment) {
-          LiteralSegment(:final text) => isInterchangeText(text),
-          PinnedSegment() => true,
-        },
-      )
-      ? PostAsWebRequests._(PostAddress._(base, segments), response)
-      : null;
-
-  final PostAddress address;
-  final CreationReadingRule response;
-}
-
-/// Each body handed to the shape's driver for the conversation the pin
-/// [conversation] names, such as xflow's margin thread; no web request.
-final class BodiesToPinnedConversation extends PostDelivery {
-  const BodiesToPinnedConversation(this.conversation);
-
-  final PinName conversation;
-}
-
-/// Where a shape's posts are sent: a [base] address and [segments] after it.
-final class PostAddress {
-  PostAddress._(this.base, Iterable<PathSegment> segments)
-    : segments = List.unmodifiable(segments);
-
-  final AddressBase base;
-  final List<PathSegment> segments;
-
-  /// The address [pins] fill in: the base, then each segment percent-encoded
-  /// as one segment, so a pinned value can't add a `/`, `?` or `#`. Null
-  /// when a pin is missing, a pinned segment doesn't admit its value, or the
-  /// result isn't a path the address vocabulary takes, such as one holding a
-  /// `..` segment.
-  ({Origin origin, WebPath path})? filledIn(String? Function(PinName) pins) {
-    final prefix = switch (base) {
-      LiteralBase(:final prefix) => prefix,
-      PinnedBase(:final name) => switch (pins(name)) {
-        final text? => addressPrefixFromText(text),
-        null => null,
-      },
-    };
-    if (prefix == null) return null;
-    final encoded = <String>[];
-    for (final segment in segments) {
-      final text = switch (segment) {
-        LiteralSegment(:final text) => text,
-        PinnedSegment(:final name, :final admits) => switch (pins(name)) {
-          final pinned? when admits(pinned) => pinned,
-          _ => null,
-        },
-      };
-      if (text == null || text.isEmpty) return null;
-      encoded.add(Uri.encodeComponent(text));
-    }
-    final path = WebPath.parse(
-      '${prefix.pathPrefix.value}${encoded.join('/')}',
-    );
-    return path == null ? null : (origin: prefix.origin, path: path);
-  }
-}
-
-/// The start of a shape's address: fixed, or pinned within signed-off
-/// prefixes.
-sealed class AddressBase {
-  const AddressBase();
-}
-
-/// An address that starts at one fixed https [prefix], such as
-/// `https://slack.com/api/`.
-final class LiteralBase extends AddressBase {
-  const LiteralBase._(this.prefix);
-
-  /// [prefix] as a base; null unless its origin is https.
-  static LiteralBase? of(AddressPrefix prefix) =>
-      HttpsOrigin.of(prefix.origin) == null ? null : LiteralBase._(prefix);
-
-  final AddressPrefix prefix;
-}
-
-/// An address that starts at the conversation's pinned [name], such as
-/// Teams' `serviceUrl`, which must lie within one of [within].
-final class PinnedBase extends AddressBase {
-  PinnedBase._(this.name, Iterable<AddressPrefix> within)
-    : within = List.unmodifiable(within);
-
-  /// A base pinned at [name] within [within]; null when [within] is empty or
-  /// one of them isn't https.
-  static PinnedBase? of(PinName name, List<AddressPrefix> within) =>
-      within.isEmpty || within.any((p) => HttpsOrigin.of(p.origin) == null)
-      ? null
-      : PinnedBase._(name, within);
-
-  final PinName name;
-  final List<AddressPrefix> within;
-
-  /// Whether [prefix] lies within one of [within], compared as parsed
-  /// addresses, never as text: `https://a.example.evil/` is not within
-  /// `https://a.example/`.
-  bool admits(AddressPrefix prefix) => within.any(
-    (w) => w.covers(
-      prefix.origin,
-      WebPath.parse(prefix.pathPrefix.value)!, // a path prefix is a path
-    ),
-  );
-}
-
-/// One segment of a shape's path after its base.
-sealed class PathSegment {
-  const PathSegment();
-}
-
-/// A fixed segment, such as `chat.postMessage`, sent percent-encoded.
-final class LiteralSegment extends PathSegment {
-  const LiteralSegment._(this.text);
-
-  /// [text] as a segment; null when it is empty.
-  static LiteralSegment? of(String text) =>
-      text.isEmpty ? null : LiteralSegment._(text);
-
-  final String text;
-}
-
-/// The conversation's pinned [name] as one segment, such as Teams'
-/// conversation id: any value, or one of a signed-off set ([limitedTo]).
-final class PinnedSegment extends PathSegment {
-  /// The value pinned at [name], whatever it is.
-  const PinnedSegment(this.name) : oneOf = null;
-
-  PinnedSegment._limited(this.name, Iterable<String> oneOf)
-    : oneOf = List.unmodifiable(oneOf);
-
-  /// The value pinned at [name], which must be one of [oneOf], such as the
-  /// numbers an agency posts from when its token could post from others.
-  /// Null when [oneOf] is empty, repeats a value, or holds an empty string
-  /// or text JSON can't carry, neither of which a pin can fill a segment
-  /// with.
-  static PinnedSegment? limitedTo(PinName name, List<String> oneOf) =>
-      oneOf.isEmpty ||
-          oneOf.toSet().length != oneOf.length ||
-          oneOf.any((value) => value.isEmpty || !isInterchangeText(value))
-      ? null
-      : PinnedSegment._limited(name, oneOf);
-
-  final PinName name;
-
-  /// The only values this segment takes; null when it takes any. Never
-  /// empty.
-  final List<String>? oneOf;
-
-  /// Whether this segment takes [value], compared exactly.
-  bool admits(String value) => oneOf?.contains(value) ?? true;
-}
-
-/// What a part of a post's JSON body may be.
-sealed class BodyNode {
-  const BodyNode();
-}
-
-/// Exactly [value], such as WhatsApp's `"messaging_product": "whatsapp"`
-/// or `"preview_url": false`.
-final class LiteralNode extends BodyNode {
-  const LiteralNode(this.value);
-
-  final JsonValue value;
-}
-
-/// An object with exactly [fields]' keys, each fitting its node.
-final class ObjectNode extends BodyNode {
-  ObjectNode(Map<String, BodyNode> fields) : fields = Map.unmodifiable(fields);
-
-  final Map<String, BodyNode> fields;
-}
-
-/// A list of [min] to [max] items, each fitting any one of [items], such as
-/// a Teams post's paragraphs and headings. A drawing may repeat them, put
-/// them in any order or leave one out, so this is for a layout that depends
-/// on the text; a [ListInOrderNode] signs off a fixed one.
-final class ListNode extends BodyNode {
-  ListNode._(Iterable<TemplateName> items, this.min, this.max)
-    : items = List.unmodifiable(items);
-
-  /// Null when [items] is empty, [min] is negative or [max] is below [min].
-  static ListNode? of(
-    List<TemplateName> items, {
-    required int min,
-    required int max,
-  }) => items.isEmpty || min < 0 || max < min
-      ? null
-      : ListNode._(items, min, max);
-
-  /// The templates an item may fit.
-  final List<TemplateName> items;
-  final int min;
-  final int max;
-}
-
-/// A list of exactly [items]' length, each place fitting its own template in
-/// order, such as a Teams approval card's heading, account, heading,
-/// change. Unlike a [ListNode], every item is always there, so what it
-/// shows, and in what order, is signed off.
-final class ListInOrderNode extends BodyNode {
-  ListInOrderNode._(Iterable<TemplateName> items)
-    : items = List.unmodifiable(items);
-
-  /// Null when [items] is empty.
-  static ListInOrderNode? of(List<TemplateName> items) =>
-      items.isEmpty ? null : ListInOrderNode._(items);
-
-  /// The template each place fits, first to last.
-  final List<TemplateName> items;
-}
-
-/// The string the conversation pins at [name].
-final class PinnedNode extends BodyNode {
-  const PinnedNode(this.name);
-
-  final PinName name;
-}
-
-/// Which approved text a [TextNode] is cut from. A shape's slots are all
-/// [post], or all from a card's three texts, never both.
-enum TextSource {
-  /// A post's text and footer, as `textSlotSources` gives them.
-  post('post'),
-
-  /// An approval card's reason: the agent's own words.
-  why('why'),
-
-  /// An approval card's account of the action, made by the flight director.
-  whatItDoes('whatItDoes'),
-
-  /// An approval card's action, exactly as it will be granted.
-  change('change');
-
-  const TextSource(this.wire);
-
-  /// The source as a shape's JSON writes it.
-  final String wire;
-
-  /// The source whose [wire] is [s]; null unless one is.
-  static TextSource? parse(String s) {
-    for (final source in values) {
-      if (source.wire == s) return source;
-    }
-    return null;
-  }
-}
-
-/// A string that is a run of the approved text [source] names, escaped by
-/// [escape], at most [maxLength] UTF-16 code units, and not empty when
-/// [nonEmpty].
-final class TextNode extends BodyNode {
-  const TextNode._(this.escape, this.maxLength, this.nonEmpty, this.source);
-
-  /// Null when [maxLength] is below 1.
-  static TextNode? of(
-    EscapeTableName escape, {
-    required int maxLength,
-    required bool nonEmpty,
-    required TextSource source,
-  }) => maxLength < 1 ? null : TextNode._(escape, maxLength, nonEmpty, source);
-
-  final EscapeTableName escape;
-  final int maxLength;
-  final bool nonEmpty;
-  final TextSource source;
-}
-
-/// The posting trajectory's id in hex, such as the data of Teams' button
-/// that closes it.
-final class TrajectoryNode extends BodyNode {
-  const TrajectoryNode();
-}
-
-/// The piece's [StreamPosition] as `{"call": <hex>, "seq": <int>}`, which
-/// the flight director fills in from its checked grant, never a drawing.
-final class StreamPositionNode extends BodyNode {
-  const StreamPositionNode();
-}
-
-/// The secret an approval card's [button] carries. A drawing never sees it:
-/// it puts [mark] here, and nothing else fits, and the grant sends the
-/// secret in its place, a string.
-///
-/// A body holds each button's secret exactly once. This package can't tell
-/// what a button is, so whoever signs a shape checks that each secret sits
-/// in its own button's data and nowhere else: in data both buttons send, or
-/// anywhere a person sees, a refusal would carry the secret that approves.
-final class CardSecretNode extends BodyNode {
-  const CardSecretNode(this.button);
-
-  final CardButton button;
-
-  /// What a drawing puts here: `{"cardSecret": "approve"}` or
-  /// `{"cardSecret": "refuse"}`. An object, so no text, pin or id, each a
-  /// string, can ever stand for one.
-  JsonObject get mark => JsonObject.of({'cardSecret': button.wire});
-}
-
-/// Whatever template [name] allows.
-final class TemplateNode extends BodyNode {
-  const TemplateNode(this.name);
-
-  final TemplateName name;
-}
 
 /// A shape's name: the sha256 of its JSON as [PostShape.toJson] writes it,
 /// keys in RFC 8785's order, so the same shape always has the same name.
@@ -374,238 +45,127 @@ final class PostShapeId extends Sha256Name {
   };
 }
 
-/// The bytes a shape signs off to join a post's text and footer in one
-/// text slot, such as `"\n\n"`: text JSON can carry, never empty, with no
-/// carriage return, since the check reads line ends as `\n`.
-final class FooterJoin {
-  const FooterJoin._(this.text);
-
-  /// [s] as a footer join; null when it is empty, holds a `\r`, or holds
-  /// text JSON can't carry.
-  static FooterJoin? parse(String s) =>
-      s.isEmpty || s.contains('\r') || !isInterchangeText(s)
-      ? null
-      : FooterJoin._(s);
-
-  final String text;
-
-  @override
-  bool operator ==(Object other) => other is FooterJoin && other.text == text;
-
-  @override
-  int get hashCode => text.hashCode;
-}
-
-/// How one [platform]'s posts look: which [driver] carries them and how
-/// ([delivery]), what each body may be ([templates], starting at [body]),
-/// how its text slots escape ([escapeTables]), how many bodies one post
-/// may take ([maxRequestsPerPost]), and whether a post's text and footer
-/// may share a slot ([footerJoin]).
+/// How one [platform]'s messages of one kind look: which [driver] carries
+/// them, how ([delivery]), and what their JSON body is.
 ///
 /// It names no headers: the request's content type is set where it is
-/// granted, and its account by the web driver.
-final class PostShape {
-  PostShape._(
-    this.platform,
-    this.driver,
-    this.delivery,
-    Map<EscapeTableName, EscapeTable> escapeTables,
-    Map<TemplateName, BodyNode> templates,
-    this.body,
-    this.maxRequestsPerPost,
-    this.footerJoin,
-  ) : escapeTables = Map.unmodifiable(escapeTables),
-      templates = Map.unmodifiable(templates);
+/// granted, and its account by the web driver. It always pins something,
+/// since a shape that pins nothing would send every conversation's messages
+/// to one place.
+sealed class PostShape {
+  PostShape._(this.platform, this.driver, this.delivery);
 
-  /// A shape, or null when it is incomplete: a template or escape table
-  /// named but not given, [body] not among [templates], a template that is
-  /// only another template's name round a loop, [maxRequestsPerPost] below
-  /// 1, a string JSON can't carry, text slots cut from both a post's text
-  /// and a card's, a card some body of which could leave out a non-empty
-  /// `whatItDoes` or `change` slot, since a person must see what they
-  /// approve, a card some body of which could leave out either button's
-  /// secret, or every body of which holds one twice, or that could spell a
-  /// secret's mark in anything but a [CardSecretNode], a secret in anything
-  /// but a card, a card whose [maxRequestsPerPost] isn't 1, since a tick
-  /// names one message, or nothing pinned, since a shape that pins nothing
-  /// would send every conversation's posts to one place.
-  static PostShape? of({
-    required PlatformName platform,
-    required DriverName driver,
-    required PostDelivery delivery,
-    required Map<EscapeTableName, EscapeTable> escapeTables,
-    required Map<TemplateName, BodyNode> templates,
-    required TemplateName body,
-    required int maxRequestsPerPost,
-    FooterJoin? footerJoin,
-  }) {
-    if (maxRequestsPerPost < 1 || !templates.containsKey(body)) return null;
-    final escapesCarried = escapeTables.values.every(
-      (table) => table.replacements.every(
-        (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
-      ),
-    );
-    if (!escapesCarried) return null;
-    bool resolves(BodyNode node) => switch (node) {
-      LiteralNode() ||
-      PinnedNode() ||
-      TrajectoryNode() ||
-      StreamPositionNode() ||
-      CardSecretNode() => true,
-      ObjectNode(:final fields) =>
-        fields.keys.every(isInterchangeText) && fields.values.every(resolves),
-      ListNode(:final items) ||
-      ListInOrderNode(:final items) => items.every(templates.containsKey),
-      TextNode(:final escape) => escapeTables.containsKey(escape),
-      TemplateNode(:final name) => templates.containsKey(name),
-    };
-    if (!templates.values.every(resolves)) return null;
-    final sources = {
-      for (final node in templates.values) ..._textSourcesIn(node),
-    };
-    if (sources.contains(TextSource.post) && sources.length > 1) return null;
-    if (sources.isNotEmpty && !sources.contains(TextSource.post)) {
-      // A tick names one message, so a card is one message.
-      if (maxRequestsPerPost != 1) return null;
-      if (templates.values.any(_spellsCardSecretMark)) return null;
-      final held = _leastInEveryBody(TemplateNode(body), templates);
-      if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
-        return null;
-      }
-      // A body without a button's secret has a button nobody can press, and
-      // GrantToPost.of sends each exactly once, so a shape that must hold
-      // one twice could never be used.
-      if (CardButton.values.any((button) => held[button] != 1)) return null;
-    } else if (templates.values.any(_usesCardSecret)) {
-      return null;
-    }
-    for (final start in templates.keys) {
-      final seen = {start};
-      var node = templates[start];
-      while (node is TemplateNode) {
-        if (!seen.add(node.name)) return null;
-        node = templates[node.name];
-      }
-    }
-    final shape = PostShape._(
-      platform,
-      driver,
-      delivery,
-      escapeTables,
-      templates,
-      body,
-      maxRequestsPerPost,
-      footerJoin,
-    );
-    return shape.pinNames.isEmpty ? null : shape;
-  }
-
-  /// [json] read back as [toJson] wrote it. A [JsonFieldException] naming
-  /// the path to the fault for anything it doesn't write, or for a shape
-  /// [of] refuses.
+  /// [json] read back as [toJson] wrote it. A [JsonFieldException] naming the
+  /// path to the fault for anything it doesn't write, and one naming the
+  /// whole shape when its parts don't make one.
   factory PostShape.fromJson(JsonValue json) => json.asObject().strictly((r) {
-    return PostShape.of(
-          platform: parsedOrRefused(
-            r.value('platform'),
-            PlatformName.parse,
-            WantedValue.platformName,
-          ),
-          driver: parsedOrRefused(
-            r.value('driver'),
-            DriverName.parse,
-            WantedValue.driverName,
-          ),
-          delivery: r.has('webRequests')
-              ? _decodeWebRequests(r.value('webRequests'))
-              : _decodeToConversation(r.value('toConversation')),
-          escapeTables: {
-            for (final (:where, :key, :value)
-                in r.object('escapeTables').decodedFields(_decodeEscapeTable))
-              EscapeTableName.parse(key) ??
-                      refused(where, WantedValue.escapeTableName):
-                  value,
-          },
-          templates: {
-            for (final (:where, :key, :value)
-                in r.object('templates').decodedFields(_decodeNode))
-              TemplateName.parse(key) ??
-                      refused(where, WantedValue.templateName):
-                  value,
-          },
-          body: parsedOrRefused(
-            r.value('body'),
-            TemplateName.parse,
-            WantedValue.templateName,
-          ),
-          maxRequestsPerPost: r.integer('maxRequestsPerPost'),
-          footerJoin: r.has('footerJoin')
-              ? parsedOrRefused(
-                  r.value('footerJoin'),
-                  FooterJoin.parse,
-                  WantedValue.footerJoin,
-                )
-              : null,
-        ) ??
-        refused(json.path, WantedValue.postShape);
+    final platform = parsedOrRefused(
+      r.value('platform'),
+      PlatformName.parse,
+      WantedValue.platformName,
+    );
+    final driver = parsedOrRefused(
+      r.value('driver'),
+      DriverName.parse,
+      WantedValue.driverName,
+    );
+    if (r.has('liveText')) {
+      return LiveTextShape.of(
+            platform: platform,
+            driver: driver,
+            delivery: decodeToConversation(r.value('toConversation')),
+            body: r
+                .object('liveText')
+                .strictly((t) => decodeMessageBody(t.value('body'))),
+          ) ??
+          refused(json.path, WantedValue.liveTextShape);
+    }
+    final delivery = r.has('toConversation')
+        ? decodeToConversation(r.value('toConversation'))
+        : decodeWebRequests(r.value('webRequests'));
+    if (r.has('approvalCard')) {
+      return r
+          .object('approvalCard')
+          .strictly(
+            (c) =>
+                ApprovalCardShape.of(
+                  platform: platform,
+                  driver: driver,
+                  delivery: delivery,
+                  escapeTables: {
+                    for (final (:where, :key, :value)
+                        in c
+                            .object('escapeTables')
+                            .decodedFields(decodeEscapeTable))
+                      EscapeTableName.parse(key) ??
+                              refused(where, WantedValue.escapeTableName):
+                          value,
+                  },
+                  templates: {
+                    for (final (:where, :key, :value)
+                        in c.object('templates').decodedFields(decodeCardNode))
+                      TemplateName.parse(key) ??
+                              refused(where, WantedValue.templateName):
+                          value,
+                  },
+                  body: parsedOrRefused(
+                    c.value('body'),
+                    TemplateName.parse,
+                    WantedValue.templateName,
+                  ),
+                ) ??
+                refused(json.path, WantedValue.approvalCardShape),
+          );
+    }
+    return r
+        .object('post')
+        .strictly(
+          (p) =>
+              OrdinaryPostShape.of(
+                platform: platform,
+                driver: driver,
+                delivery: delivery,
+                body: decodeMessageBody(p.value('body')),
+                maxRequestsPerPost: p.integer('maxRequestsPerPost'),
+              ) ??
+              refused(json.path, WantedValue.ordinaryPostShape),
+        );
   });
 
   /// The platform whose conversations this shape posts to. A platform may
   /// have several shapes, such as Slack's with link previews and without,
-  /// and each agency's rules name the one it signed; a post is granted
+  /// and each agency's rules name the one it signed; a message is granted
   /// under a shape only to an endpoint of the same platform.
   final PlatformName platform;
 
-  /// The driver that carries this shape's posts, as signed-off data: the
+  /// The driver that carries this shape's messages, as signed-off data: the
   /// flight director addresses each grant under this shape to it.
   final DriverName driver;
 
   final PostDelivery delivery;
-  final Map<EscapeTableName, EscapeTable> escapeTables;
-  final Map<TemplateName, BodyNode> templates;
-
-  /// The template every request's body must fit.
-  final TemplateName body;
-
-  final int maxRequestsPerPost;
-
-  /// When set, a post's text, these bytes and its footer are one source a
-  /// text slot is cut from, so a platform with one text slot per message
-  /// can send a footed post as one message. When null, a slot is cut from
-  /// the text or from the footer, never both.
-  final FooterJoin? footerJoin;
 
   /// This shape's name.
   late final PostShapeId id = PostShapeId._(
     sha256(utf8.encode(jsonEncode(toJson()))),
   );
 
-  /// Every text slot a body of this shape can hold, each once, with its
-  /// escape table, its `maxLength` in UTF-16 code units, whether it must
-  /// be non-empty, and the approved text it is cut from, in the order a
-  /// walk from [body] first reaches them, through objects, lists and
-  /// templates. A drawing program cuts its text to fit these, knowing
-  /// nothing of the node kinds.
-  late final List<TextSlot> textSlots = List.unmodifiable(_textSlotsFrom(this));
-
-  /// Every name a conversation must pin for a post of this shape.
+  /// Every name a conversation must pin for a message of this shape.
   late final Set<PinName> pinNames = Set.unmodifiable({
-    ...switch (delivery) {
-      PostAsWebRequests(:final address) => [
-        if (address.base case PinnedBase(:final name)) name,
-        for (final segment in address.segments)
-          if (segment case PinnedSegment(:final name)) name,
-      ],
-      BodiesToPinnedConversation(:final conversation) => [conversation],
-    },
-    for (final node in templates.values) ..._pinsIn(node),
+    ...pinsOfDelivery(delivery),
+    ..._bodyPins,
   });
+
+  Iterable<PinName> get _bodyPins;
+
+  /// The field that says which kind of shape this is, and its body.
+  Map<String, Object?> get _kindJson;
 
   /// Whether [pins] are exactly what a conversation needs for this shape:
   /// one value for each of [pinNames] and no other, each one JSON can
   /// carry; for web requests, a pinned base an https address prefix within
   /// the shape's, each pinned segment one its `oneOf` lists when it has one,
-  /// and an address they fill in; for a pinned conversation, a
-  /// conversation that isn't empty.
+  /// and an address they fill in; for a pinned conversation, a conversation
+  /// that isn't empty.
   bool admitsPins(Map<PinName, String> pins) {
     if (pins.length != pinNames.length ||
         !pinNames.every(pins.containsKey) ||
@@ -624,6 +184,11 @@ final class PostShape {
     }
   }
 
+  /// Whether a message of this shape may go to [to]: an endpoint of the same
+  /// platform, whose pins it admits.
+  bool admits(PostEndpoint to) =>
+      to.platform == platform && admitsPins(to.pinMap);
+
   /// This shape as JSON:
   ///
   ///     {"platform": <platform name>,
@@ -632,75 +197,48 @@ final class PostShape {
   ///                                  "segments": [<segment>, ...]},
   ///                      "response": <creation reading rule>},
   ///        or "toConversation": {"pinned": <name>},
-  ///      "escapeTables": {<name>: {<character>: <string>, ...}, ...},
-  ///      "templates": {<name>: <node>, ...},
-  ///      "body": <template name>,
-  ///      "maxRequestsPerPost": <int>,
-  ///      "footerJoin": <text>?}
+  ///      "post": {"body": <part>, "maxRequestsPerPost": <int>},
+  ///        or "approvalCard": {"escapeTables": {<name>: {<character>:
+  ///                                             <string>, ...}, ...},
+  ///                            "templates": {<name>: <node>, ...},
+  ///                            "body": <template name>},
+  ///        or "liveText": {"body": <part>}}
   ///
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
   /// prefix written as text such as `"https://slack.com/api/"`. A
   /// `<segment>` is `{"literal": <text>}` or
-  /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`. A `<node>` is an object
-  /// with one field:
+  /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`.
+  ///
+  /// A `<part>` is an object with one field, and a body is always the
+  /// `object` one. The last two may only be a value in an `object`:
+  ///
+  ///     {"fixed": <any JSON>}
+  ///     {"pinned": <name>}
+  ///     {"trajectory": {}}
+  ///     {"object": {<key>: <part>, ...}}
+  ///     {"list": [<part>, ...]}
+  ///     {"place": {"name": <place name>, "takes": "json" or "text",
+  ///                "mayBeLeftOut": false}}
+  ///     {"place": {..., "mayBeLeftOut": true}}
+  ///     {"onLastMessageOnly": <part>}
+  ///
+  /// A card's `<node>` is an object with one field:
   ///
   ///     {"literal": <any JSON>}
   ///     {"object": {<key>: <node>, ...}}
-  ///     {"list": {"of": [<template name>, ...], "min": <int>, "max": <int>}}
   ///     {"listInOrder": [<template name>, ...]}
   ///     {"pinned": <name>}
   ///     {"text": {"escape": <table name>, "maxLength": <int>,
   ///               "nonEmpty": <bool>, "source": <text source>}}
   ///     {"trajectory": {}}
-  ///     {"streamPosition": {}}
   ///     {"cardSecret": "approve"} or {"cardSecret": "refuse"}
   ///     {"template": <template name>}
   JsonObject toJson() => JsonObject.of({
     'platform': platform.value,
     'driver': driver.name,
-    ...switch (delivery) {
-      PostAsWebRequests(:final address, :final response) => {
-        'webRequests': {
-          'address': {
-            'base': switch (address.base) {
-              LiteralBase(:final prefix) => {
-                'literal': addressPrefixText(prefix),
-              },
-              PinnedBase(:final name, :final within) => {
-                'pinned': name.value,
-                'within': [for (final p in within) addressPrefixText(p)],
-              },
-            },
-            'segments': [
-              for (final segment in address.segments)
-                switch (segment) {
-                  LiteralSegment(:final text) => {'literal': text},
-                  PinnedSegment(:final name, :final oneOf) => {
-                    'pinned': name.value,
-                    'oneOf': ?oneOf,
-                  },
-                },
-            ],
-          },
-          'response': response.toJson(),
-        },
-      },
-      BodiesToPinnedConversation(:final conversation) => {
-        'toConversation': {'pinned': conversation.value},
-      },
-    },
-    'escapeTables': {
-      for (final MapEntry(:key, :value) in escapeTables.entries)
-        key.value: {for (final (from, to) in value.replacements) from: to},
-    },
-    'templates': {
-      for (final MapEntry(:key, :value) in templates.entries)
-        key.value: _encodeNode(value),
-    },
-    'body': body.value,
-    'maxRequestsPerPost': maxRequestsPerPost,
-    'footerJoin': ?footerJoin?.text,
+    ...encodeDelivery(delivery),
+    ..._kindJson,
   });
 
   @override
@@ -713,492 +251,285 @@ final class PostShape {
   String toString() => 'PostShape(${id.hex})';
 }
 
-/// [shape]'s text slots, each node once, walking from its body template.
-/// A text slot as [PostShape.textSlots] lists it.
-typedef TextSlot = ({
-  EscapeTable escape,
-  int maxLength,
-  bool nonEmpty,
-  TextSource source,
-});
-
-List<TextSlot> _textSlotsFrom(PostShape shape) {
-  final slots = <TextSlot>[];
-  final seenSlots = Set<TextNode>.identity();
-  final seenTemplates = <TemplateName>{};
-  void walk(BodyNode node) {
-    switch (node) {
-      case TextNode(
-        :final escape,
-        :final maxLength,
-        :final nonEmpty,
-        :final source,
-      ):
-        if (seenSlots.add(node)) {
-          slots.add((
-            escape: shape.escapeTables[escape]!, // PostShape.of resolves it
-            maxLength: maxLength,
-            nonEmpty: nonEmpty,
-            source: source,
-          ));
-        }
-      case ObjectNode(:final fields):
-        fields.values.forEach(walk);
-      case ListNode(:final items) || ListInOrderNode(:final items):
-        for (final name in items) {
-          walk(TemplateNode(name));
-        }
-      case TemplateNode(:final name):
-        if (seenTemplates.add(name)) walk(shape.templates[name]!);
-      case LiteralNode() ||
-          PinnedNode() ||
-          TrajectoryNode() ||
-          StreamPositionNode() ||
-          CardSecretNode() ||
-          CardSecretNode():
-        break;
-    }
-  }
-
-  walk(TemplateNode(shape.body));
-  return slots;
-}
-
-/// Every pinned name [node] uses, not following templates.
-Iterable<PinName> _pinsIn(BodyNode node) sync* {
-  switch (node) {
-    case PinnedNode(:final name):
-      yield name;
-    case ObjectNode(:final fields):
-      for (final field in fields.values) {
-        yield* _pinsIn(field);
-      }
-    case LiteralNode() ||
-        ListNode() ||
-        ListInOrderNode() ||
-        TextNode() ||
-        TrajectoryNode() ||
-        StreamPositionNode() ||
-        CardSecretNode() ||
-        TemplateNode():
-      break;
-  }
-}
-
-int _fewer(int a, int b) => a < b ? a : b;
-
-/// How many times, at the least, a finite value fitting [node] holds each
-/// thing: a non-empty text slot of each [TextSource], and the secret of each
-/// [CardButton]. Counted up to two, which stands for two or more: through
-/// objects, lists in order and templates, and through any other list as its
-/// least number of items, each of the template that holds fewest. It says a
-/// text is in the body, not that a client displays it: a signer checks that
-/// no required text sits in a field people don't see.
+/// The shape of an agent's post: up to [maxRequestsPerPost] messages, each
+/// [body] with the connector's contents in its places.
 ///
-/// Templates may refer to each other round a loop, so their counts are
-/// worked out together: every one starts at two of everything, and each
-/// shrinks to what its node holds given the others, until none changes. A
-/// finite value bottoms out in a template with no loop, so it holds at least
-/// what this keeps; and the answer is the same whatever the order of
-/// templates or fields. Templates are worked out after the ones they use,
-/// so with no loop each is worked out once; one is worked out again only
-/// when one it uses shrinks, which each count does at most twice.
-Map<Enum, int> _leastInEveryBody(
-  BodyNode node,
-  Map<TemplateName, BodyNode> templates,
-) {
-  const things = <Enum>[...TextSource.values, ...CardButton.values];
-  Map<Enum, int> counts(int Function(Enum thing) count) => {
-    for (final thing in things) thing: _fewer(2, count(thing)),
-  };
-  final least = {for (final name in templates.keys) name: counts((_) => 2)};
-  Map<Enum, int> holds(BodyNode node) {
-    switch (node) {
-      case TextNode(:final nonEmpty, :final source):
-        return counts((thing) => nonEmpty && thing == source ? 1 : 0);
-      case CardSecretNode(:final button):
-        return counts((thing) => thing == button ? 1 : 0);
-      case ObjectNode(:final fields):
-        final held = [for (final field in fields.values) holds(field)];
-        return counts((thing) => held.fold(0, (sum, h) => sum + h[thing]!));
-      case ListInOrderNode(:final items):
-        return counts(
-          (thing) => items.fold(0, (sum, name) => sum + least[name]![thing]!),
-        );
-      case ListNode(:final items, min: final fewest):
-        return counts(
-          (thing) =>
-              _fewer(2, fewest) *
-              [for (final name in items) least[name]![thing]!].reduce(_fewer),
-        );
-      case TemplateNode(:final name):
-        return least[name]!; // of resolves every name
-      case LiteralNode() ||
-          PinnedNode() ||
-          TrajectoryNode() ||
-          StreamPositionNode():
-        return counts((_) => 0);
+/// **Nothing checks what a place holds**, neither its wording nor its
+/// layout. What holds a post to its conversation is that a connector hands
+/// back contents by place and never a message. So whoever signs a shape
+/// checks that every field which says where a message goes, who sees it, who
+/// it is from or what kind of message it is, is fixed, pinned or not there
+/// at all.
+final class OrdinaryPostShape extends PostShape {
+  OrdinaryPostShape._(
+    super.platform,
+    super.driver,
+    super.delivery,
+    this.body,
+    this.maxRequestsPerPost,
+  ) : super._();
+
+  /// Null when [maxRequestsPerPost] is below 1, [body] has no place or the
+  /// same place twice, or nothing is pinned.
+  static OrdinaryPostShape? of({
+    required PlatformName platform,
+    required DriverName driver,
+    required PostDelivery delivery,
+    required ObjectPart body,
+    required int maxRequestsPerPost,
+  }) {
+    final places = _placesIn(body);
+    if (maxRequestsPerPost < 1 ||
+        places.isEmpty ||
+        places.map((place) => place.name).toSet().length != places.length) {
+      return null;
     }
-  }
-
-  final uses = {
-    for (final MapEntry(:key, :value) in templates.entries)
-      key: _templatesUsedBy(value).where(templates.containsKey).toSet(),
-  };
-  final usedBy = {for (final name in templates.keys) name: <TemplateName>{}};
-  for (final MapEntry(key: user, value: used) in uses.entries) {
-    for (final name in used) {
-      usedBy[name]!.add(user);
-    }
-  }
-  final pending = _usedFirst(uses);
-  final queued = pending.toSet();
-  for (var next = 0; next < pending.length; next++) {
-    final name = pending[next];
-    queued.remove(name);
-    final now = holds(templates[name]!);
-    final before = least[name]!;
-    if (things.every((thing) => now[thing] == before[thing])) continue;
-    least[name] = now;
-    for (final user in usedBy[name]!) {
-      if (queued.add(user)) pending.add(user);
-    }
-  }
-  return holds(node);
-}
-
-/// Whether [node] could put an object with a mark's key in a body without
-/// being a [CardSecretNode], not following templates: the grant fills in a
-/// secret wherever it finds a mark, so only that node may leave one.
-bool _spellsCardSecretMark(BodyNode node) {
-  bool inLiteral(JsonValue json) => switch (json) {
-    final JsonObject object =>
-      object.has('cardSecret') ||
-          object.decodedFields(inLiteral).any((field) => field.value),
-    final JsonList list => list.any(inLiteral),
-    JsonString() || JsonNumber() || JsonBoolean() || JsonNull() => false,
-  };
-  return switch (node) {
-    LiteralNode(:final value) => inLiteral(value),
-    ObjectNode(:final fields) =>
-      fields.containsKey('cardSecret') ||
-          fields.values.any(_spellsCardSecretMark),
-    CardSecretNode() ||
-    ListNode() ||
-    ListInOrderNode() ||
-    PinnedNode() ||
-    TextNode() ||
-    TrajectoryNode() ||
-    StreamPositionNode() ||
-    TemplateNode() => false,
-  };
-}
-
-/// Whether [node] holds a card secret, not following templates.
-bool _usesCardSecret(BodyNode node) => switch (node) {
-  CardSecretNode() => true,
-  ObjectNode(:final fields) => fields.values.any(_usesCardSecret),
-  LiteralNode() ||
-  ListNode() ||
-  ListInOrderNode() ||
-  PinnedNode() ||
-  TextNode() ||
-  TrajectoryNode() ||
-  StreamPositionNode() ||
-  TemplateNode() => false,
-};
-
-/// The names of the templates [node] uses directly, through its objects.
-Iterable<TemplateName> _templatesUsedBy(BodyNode node) sync* {
-  switch (node) {
-    case TemplateNode(:final name):
-      yield name;
-    case ListNode(:final items) || ListInOrderNode(:final items):
-      yield* items;
-    case ObjectNode(:final fields):
-      for (final field in fields.values) {
-        yield* _templatesUsedBy(field);
-      }
-    case LiteralNode() ||
-        PinnedNode() ||
-        TextNode() ||
-        TrajectoryNode() ||
-        StreamPositionNode() ||
-        CardSecretNode():
-      break;
-  }
-}
-
-/// Every name in [uses], each after the names it uses unless they loop
-/// back to it, without recursion, so a long chain can't run out of stack.
-List<TemplateName> _usedFirst(Map<TemplateName, Set<TemplateName>> uses) {
-  final order = <TemplateName>[];
-  final seen = <TemplateName>{};
-  for (final start in uses.keys) {
-    if (!seen.add(start)) continue;
-    final stack = [(start, uses[start]!.iterator)];
-    while (stack.isNotEmpty) {
-      final (name, next) = stack.last;
-      if (next.moveNext()) {
-        final used = next.current;
-        if (seen.add(used)) stack.add((used, uses[used]!.iterator));
-      } else {
-        stack.removeLast();
-        order.add(name);
-      }
-    }
-  }
-  return order;
-}
-
-/// Every text source [node] uses, not following templates.
-Iterable<TextSource> _textSourcesIn(BodyNode node) sync* {
-  switch (node) {
-    case TextNode(:final source):
-      yield source;
-    case ObjectNode(:final fields):
-      for (final field in fields.values) {
-        yield* _textSourcesIn(field);
-      }
-    case LiteralNode() ||
-        ListNode() ||
-        ListInOrderNode() ||
-        PinnedNode() ||
-        TrajectoryNode() ||
-        StreamPositionNode() ||
-        CardSecretNode() ||
-        TemplateNode():
-      break;
-  }
-}
-
-PostDelivery _decodeWebRequests(JsonValue json) =>
-    json.asObject().strictly((r) {
-      final (base, segments) = r
-          .object('address')
-          .strictly(
-            (a) => (
-              _decodeBase(a.value('base')),
-              [for (final s in a.value('segments').asList()) _decodeSegment(s)],
-            ),
-          );
-      return PostAsWebRequests.of(
-            base: base,
-            segments: segments,
-            response: CreationReadingRule.fromJson(r.value('response')),
-          ) ??
-          refused(json.path, WantedValue.postShape);
-    });
-
-PostDelivery _decodeToConversation(JsonValue json) => json.asObject().strictly(
-  (r) => BodiesToPinnedConversation(
-    parsedOrRefused(r.value('pinned'), PinName.parse, WantedValue.pinName),
-  ),
-);
-
-/// [text] as an address prefix: an origin, then a path prefix that starts
-/// and ends with `/`, such as `https://smba.trafficmanager.net/au/`. Null
-/// for anything else.
-AddressPrefix? addressPrefixFromText(String text) {
-  final afterScheme = text.indexOf('://');
-  if (afterScheme < 0) return null;
-  final pathAt = text.indexOf('/', afterScheme + 3);
-  if (pathAt < 0) return null;
-  final origin = Origin.parse(text.substring(0, pathAt));
-  final path = PathPrefix.parse(text.substring(pathAt));
-  return origin == null || path == null ? null : AddressPrefix.of(origin, path);
-}
-
-/// [prefix] as [addressPrefixFromText] reads it.
-String addressPrefixText(AddressPrefix prefix) =>
-    '${prefix.origin.value.origin}${prefix.pathPrefix.value}';
-
-AddressBase _decodeBase(JsonValue json) => json.asObject().strictly((r) {
-  if (r.has('literal')) {
-    final at = r.value('literal');
-    final prefix = parsedOrRefused(
-      at,
-      addressPrefixFromText,
-      WantedValue.addressPrefix,
+    final shape = OrdinaryPostShape._(
+      platform,
+      driver,
+      delivery,
+      body,
+      maxRequestsPerPost,
     );
-    return LiteralBase.of(prefix) ??
-        refused(at.path, WantedValue.httpsAddressPrefix);
+    return shape.pinNames.isEmpty ? null : shape;
   }
-  final within = r.value('within');
-  return PinnedBase.of(
-        parsedOrRefused(r.value('pinned'), PinName.parse, WantedValue.pinName),
-        [
-          for (final p in within.asList())
-            parsedOrRefused(
-              p,
-              addressPrefixFromText,
-              WantedValue.addressPrefix,
-            ),
-        ],
-      ) ??
-      refused(within.path, WantedValue.httpsAddressPrefixes);
-});
 
-PathSegment _decodeSegment(JsonValue json) => json.asObject().strictly((r) {
-  if (r.has('literal')) {
-    final at = r.value('literal');
-    return LiteralSegment.of(at.asString()) ??
-        refused(at.path, WantedValue.pathSegment);
+  final ObjectPart body;
+  final int maxRequestsPerPost;
+
+  @override
+  Iterable<PinName> get _bodyPins => _pinsInParts(body);
+
+  @override
+  Map<String, Object?> get _kindJson => {
+    'post': {
+      'body': encodeField(body),
+      'maxRequestsPerPost': maxRequestsPerPost,
+    },
+  };
+
+  /// The messages a post of [contents] to [to] is, in order, as our side
+  /// writes them. Null when this shape doesn't admit [to], when there are no
+  /// contents or more than [maxRequestsPerPost], or when one of them doesn't
+  /// fit the places its message has.
+  List<JsonObject>? messages({
+    required PostEndpoint to,
+    required TrajectoryId trajectory,
+    required List<MessageContents> contents,
+  }) {
+    if (!admits(to) ||
+        contents.isEmpty ||
+        contents.length > maxRequestsPerPost) {
+      return null;
+    }
+    final written = <JsonObject>[];
+    for (final (index, one) in contents.indexed) {
+      final message = writeMessage(
+        body,
+        pinned: to.pinned,
+        trajectory: trajectory,
+        contents: one,
+        isLast: index == contents.length - 1,
+      );
+      if (message == null) return null;
+      written.add(message);
+    }
+    return List.unmodifiable(written);
   }
-  final name = parsedOrRefused(
-    r.value('pinned'),
-    PinName.parse,
-    WantedValue.pinName,
+}
+
+/// The shape of a reply shown while the model is still writing it: [body]
+/// with the whole reply so far in its one place, which takes text, an empty
+/// one too. It goes only to a pinned conversation, where each message
+/// replaces the one before; a web request would post another.
+final class LiveTextShape extends PostShape {
+  LiveTextShape._(
+    super.platform,
+    super.driver,
+    BodiesToPinnedConversation super.delivery,
+    this.body,
+    this._place,
+  ) : super._();
+
+  /// Null unless [body] has exactly one place, which takes text, and every
+  /// part of it is in every message.
+  static LiveTextShape? of({
+    required PlatformName platform,
+    required DriverName driver,
+    required BodiesToPinnedConversation delivery,
+    required ObjectPart body,
+  }) {
+    if (_fieldsIn(body).any((field) => field is! PostPart)) return null;
+    return switch (_placesIn(body)) {
+      [PlacePart(:final name, takes: PlaceTakes.text)] => LiveTextShape._(
+        platform,
+        driver,
+        delivery,
+        body,
+        name,
+      ),
+      _ => null,
+    };
+  }
+
+  final ObjectPart body;
+  final PlaceName _place;
+
+  @override
+  Iterable<PinName> get _bodyPins => _pinsInParts(body);
+
+  @override
+  Map<String, Object?> get _kindJson => {
+    'liveText': {'body': encodeField(body)},
+  };
+
+  /// The message that shows [live], the whole reply so far, at [to]. An
+  /// empty [live] takes back what was shown. Its line ends are written as
+  /// `\n`.
+  ///
+  /// Null when this shape doesn't admit [to], or when [live] holds a
+  /// noncharacter, which JSON can't carry and `PostText.parse` refuses: a
+  /// caller that would rather show the rest calls checked_json's
+  /// `replaceNonInterchangeCharacters` first, which never makes a text longer
+  /// in UTF-8.
+  ///
+  /// It is shown while a reply is being written and is not a post: nothing
+  /// allows it but the live permission the flight director writes.
+  JsonObject? message({
+    required PostEndpoint to,
+    required TrajectoryId trajectory,
+    required LiveText live,
+  }) {
+    final text = withLineFeeds(live.text);
+    if (!admits(to) || !isInterchangeText(text)) return null;
+    return writeMessage(
+      body,
+      pinned: to.pinned,
+      trajectory: trajectory,
+      contents: MessageContents({_place: JsonValue.parse(text)}),
+      isLast: true,
+    );
+  }
+}
+
+/// The shape of a card a person approves an action with: one message, whose
+/// every part is a [BodyNode]. None of those is a place for a connector's
+/// contents, so no card shape can have one.
+final class ApprovalCardShape extends PostShape {
+  ApprovalCardShape._(
+    super.platform,
+    super.driver,
+    super.delivery,
+    Map<EscapeTableName, EscapeTable> escapeTables,
+    Map<TemplateName, BodyNode> templates,
+    this.body,
+  ) : escapeTables = Map.unmodifiable(escapeTables),
+      templates = Map.unmodifiable(templates),
+      super._();
+
+  /// Null when the shape couldn't be granted as a person must see it: a
+  /// template or escape table it names isn't given, [body] isn't a template,
+  /// a template is only another template's name round a loop, a string JSON
+  /// can't carry, a card some body of which could leave out a non-empty
+  /// `whatItDoes` or `change` slot, since a person must see what they
+  /// approve, a card some body of which could leave out either button's
+  /// secret, or every body of which holds one twice, or that could spell a
+  /// secret's mark in anything but a [CardSecretNode], or nothing pinned.
+  static ApprovalCardShape? of({
+    required PlatformName platform,
+    required DriverName driver,
+    required PostDelivery delivery,
+    required Map<EscapeTableName, EscapeTable> escapeTables,
+    required Map<TemplateName, BodyNode> templates,
+    required TemplateName body,
+  }) {
+    if (!templates.containsKey(body)) return null;
+    final escapesCarried = escapeTables.values.every(
+      (table) => table.replacements.every(
+        (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
+      ),
+    );
+    if (!escapesCarried) return null;
+    bool resolves(BodyNode node) => switch (node) {
+      LiteralNode() ||
+      PinnedNode() ||
+      TrajectoryNode() ||
+      CardSecretNode() => true,
+      ObjectNode(:final fields) =>
+        fields.keys.every(isInterchangeText) && fields.values.every(resolves),
+      ListInOrderNode(:final items) => items.every(templates.containsKey),
+      TextNode(:final escape) => escapeTables.containsKey(escape),
+      TemplateNode(:final name) => templates.containsKey(name),
+    };
+    if (!templates.values.every(resolves)) return null;
+    if (templates.values.any(spellsCardSecretMark)) return null;
+    final held = leastInEveryBody(TemplateNode(body), templates);
+    if (held[TextSource.whatItDoes] == 0 || held[TextSource.change] == 0) {
+      return null;
+    }
+    // A body without a button's secret has a button nobody can press, and
+    // ApprovalCardGrant.of sends each exactly once, so a shape that must hold
+    // one twice could never be used.
+    if (CardButton.values.any((button) => held[button] != 1)) return null;
+    for (final start in templates.keys) {
+      final seen = {start};
+      var node = templates[start];
+      while (node is TemplateNode) {
+        if (!seen.add(node.name)) return null;
+        node = templates[node.name];
+      }
+    }
+    final shape = ApprovalCardShape._(
+      platform,
+      driver,
+      delivery,
+      escapeTables,
+      templates,
+      body,
+    );
+    return shape.pinNames.isEmpty ? null : shape;
+  }
+
+  final Map<EscapeTableName, EscapeTable> escapeTables;
+  final Map<TemplateName, BodyNode> templates;
+
+  /// The template the card's body must fit.
+  final TemplateName body;
+
+  /// Every text slot the card can hold, each once, with its escape table, its
+  /// `maxLength` in UTF-16 code units, whether it must be non-empty, and the
+  /// card text it holds, in the order a walk from [body] first reaches them.
+  late final List<TextSlot> textSlots = List.unmodifiable(
+    textSlotsFrom(body, templates, escapeTables),
   );
-  if (!r.has('oneOf')) return PinnedSegment(name);
-  final oneOf = r.value('oneOf');
-  return PinnedSegment.limitedTo(name, [
-        for (final value in oneOf.asList()) value.asString(),
-      ]) ??
-      refused(oneOf.path, WantedValue.pinnedSegmentValues);
-});
 
-EscapeTable _decodeEscapeTable(JsonValue json) {
-  final table = json.asObject();
-  return EscapeTable.of({
-        for (final (:key, :value, where: _) in table.decodedFields(
-          (v) => v.asString(),
-        ))
-          key: value,
-      }) ??
-      refused(json.path, WantedValue.escapeTable);
+  @override
+  Iterable<PinName> get _bodyPins => templates.values.expand(pinsInCard);
+
+  @override
+  Map<String, Object?> get _kindJson => {
+    'approvalCard': {
+      'escapeTables': {
+        for (final MapEntry(:key, :value) in escapeTables.entries)
+          key.value: {for (final (from, to) in value.replacements) from: to},
+      },
+      'templates': {
+        for (final MapEntry(:key, :value) in templates.entries)
+          key.value: encodeCardNode(value),
+      },
+      'body': body.value,
+    },
+  };
 }
 
-BodyNode _decodeNode(JsonValue json) {
-  final node = json.asObject();
-  if (node.length != 1) refused(json.path, WantedValue.bodyNode);
-  return node.strictly((r) {
-    if (r.has('literal')) return LiteralNode(r.value('literal'));
-    if (r.has('object')) {
-      return ObjectNode({
-        for (final (:key, :value, where: _)
-            in r.object('object').decodedFields(_decodeNode))
-          key: value,
-      });
-    }
-    if (r.has('list')) {
-      final list = r.value('list');
-      return list.asObject().strictly(
-        (l) =>
-            ListNode.of(
-              [
-                for (final name in l.value('of').asList())
-                  parsedOrRefused(
-                    name,
-                    TemplateName.parse,
-                    WantedValue.templateName,
-                  ),
-              ],
-              min: l.integer('min'),
-              max: l.integer('max'),
-            ) ??
-            refused(list.path, WantedValue.listNode),
-      );
-    }
-    if (r.has('listInOrder')) {
-      final items = r.value('listInOrder');
-      return ListInOrderNode.of([
-            for (final name in items.asList())
-              parsedOrRefused(
-                name,
-                TemplateName.parse,
-                WantedValue.templateName,
-              ),
-          ]) ??
-          refused(items.path, WantedValue.listInOrderNode);
-    }
-    if (r.has('pinned')) {
-      return PinnedNode(
-        parsedOrRefused(r.value('pinned'), PinName.parse, WantedValue.pinName),
-      );
-    }
-    if (r.has('text')) {
-      final text = r.value('text');
-      return text.asObject().strictly(
-        (t) =>
-            TextNode.of(
-              parsedOrRefused(
-                t.value('escape'),
-                EscapeTableName.parse,
-                WantedValue.escapeTableName,
-              ),
-              maxLength: t.integer('maxLength'),
-              nonEmpty: t.boolean('nonEmpty'),
-              source: parsedOrRefused(
-                t.value('source'),
-                TextSource.parse,
-                WantedValue.textSource,
-              ),
-            ) ??
-            refused(text.path, WantedValue.textNode),
-      );
-    }
-    if (r.has('trajectory')) {
-      final trajectory = r.object('trajectory');
-      if (trajectory.isNotEmpty) refused(trajectory.path, WantedValue.bodyNode);
-      return const TrajectoryNode();
-    }
-    if (r.has('streamPosition')) {
-      final position = r.object('streamPosition');
-      if (position.isNotEmpty) refused(position.path, WantedValue.bodyNode);
-      return const StreamPositionNode();
-    }
-    if (r.has('cardSecret')) {
-      return CardSecretNode(
-        parsedOrRefused(
-          r.value('cardSecret'),
-          CardButton.parse,
-          WantedValue.cardButton,
-        ),
-      );
-    }
-    if (r.has('template')) {
-      return TemplateNode(
-        parsedOrRefused(
-          r.value('template'),
-          TemplateName.parse,
-          WantedValue.templateName,
-        ),
-      );
-    }
-    refused(json.path, WantedValue.bodyNode);
-  });
-}
+List<PlacePart> _placesIn(ObjectPart body) =>
+    partsIn(body).whereType<PlacePart>().toList();
 
-Map<String, Object?> _encodeNode(BodyNode node) => switch (node) {
-  LiteralNode(:final value) => {'literal': value.toJson()},
-  ObjectNode(:final fields) => {
-    'object': {
-      for (final MapEntry(:key, :value) in fields.entries)
-        key: _encodeNode(value),
-    },
-  },
-  ListNode(:final items, :final min, :final max) => {
-    'list': {
-      'of': [for (final name in items) name.value],
-      'min': min,
-      'max': max,
-    },
-  },
-  ListInOrderNode(:final items) => {
-    'listInOrder': [for (final name in items) name.value],
-  },
-  PinnedNode(:final name) => {'pinned': name.value},
-  TextNode(:final escape, :final maxLength, :final nonEmpty, :final source) => {
-    'text': {
-      'escape': escape.value,
-      'maxLength': maxLength,
-      'nonEmpty': nonEmpty,
-      'source': source.wire,
-    },
-  },
-  TrajectoryNode() => {'trajectory': <String, Object?>{}},
-  StreamPositionNode() => {'streamPosition': <String, Object?>{}},
-  CardSecretNode(:final button) => {'cardSecret': button.wire},
-  TemplateNode(:final name) => {'template': name.value},
-};
+Iterable<PinName> _pinsInParts(ObjectPart body) =>
+    partsIn(body).whereType<PinnedPart>().map((part) => part.name);
+
+/// Every value of every object in [body].
+Iterable<PostField> _fieldsIn(ObjectPart body) =>
+    partsIn(body)
+        .whereType<ObjectPart>()
+        .expand((object) => object.fields.values);

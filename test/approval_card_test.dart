@@ -34,17 +34,17 @@ JsonObject _body(ApprovalCardContent texts, {Object? approve, Object? refuse}) {
   });
 }
 
-GrantToPost? _grant(
+ApprovalCardGrant? _grant(
   ApprovalCardContent texts, {
   JsonObject? body,
   ApprovalCardSecrets? secrets,
-}) => GrantToPost.of(
+}) => ApprovalCardGrant.of(
   shape: cardShape,
   to: slackEndpoint,
   asAccount: hart,
   trajectory: trajectory,
   content: texts,
-  drawn: drawn([body ?? _body(texts)]),
+  drawn: drawnCard(body ?? _body(texts)),
   cardSecrets: secrets ?? cardSecrets,
 );
 
@@ -374,7 +374,7 @@ void main() {
   group('button secrets', () {
     test('are filled in by the grant where the drawing left a mark', () {
       final granted = _grant(card())!;
-      expect(granted.drawn.bodies.single.toJson(), {
+      expect(granted.drawn.body.toJson(), {
         ..._body(card()).toJson(),
         'approve': {'cardSecret': 'approve'},
         'refuse': {'cardSecret': 'refuse'},
@@ -456,12 +456,13 @@ void main() {
       ]) {
         expect(
           () => PostShape.fromJson(
-            JsonValue.parse({
-              ...cardShapeJson(),
-              'templates': {
-                'card': object({...fields, 'x': extra}),
-              },
-            }),
+            JsonValue.parse(
+              cardShapeJson(
+                templates: {
+                  'card': object({...fields, 'x': extra}),
+                },
+              ),
+            ),
           ),
           throwsA(isA<JsonFieldException>()),
           reason: why,
@@ -469,68 +470,27 @@ void main() {
       }
     });
 
-    test('a body holds each secret exactly once', () {
-      final shape = PostShape.fromJson(
-        JsonValue.parse({
-          ...cardShapeJson(),
-          'templates': {
-            'card': object({
-              'channel': {'pinned': 'channel'},
-              'thread_ts': {'pinned': 'thread_ts'},
-              'whatItDoes': text('slack', source: 'whatItDoes'),
-              'change': text('slack', source: 'change'),
-              'approve': cardSecret('approve'),
-              'refuse': cardSecret('refuse'),
-              'more': {
-                'list': {
-                  'of': ['again'],
-                  'min': 0,
-                  'max': 1,
-                },
-              },
-            }),
-            'again': cardSecret('approve'),
-          },
-        }),
-      );
-      GrantToPost? grant(List<Object?> more) => GrantToPost.of(
-        shape: shape,
-        to: slackEndpoint,
-        asAccount: hart,
-        trajectory: trajectory,
-        content: card(),
-        drawn: drawn([
-          JsonObject.of({
-            ...{..._body(card()).toJson()}..remove('why'),
-            'more': more,
-          }),
-        ]),
-        cardSecrets: cardSecrets,
-      );
-      expect(grant([]), isNotNull);
-      expect(grant([cardSecret('approve')]), isNull);
-    });
-
     test('a shape every body of which holds a secret twice is refused when '
         'read, not when a card is drawn', () {
       PostShape read(Object? more) => PostShape.fromJson(
-        JsonValue.parse({
-          ...cardShapeJson(),
-          'templates': {
-            'card': object({
-              'channel': {'pinned': 'channel'},
-              'thread_ts': {'pinned': 'thread_ts'},
-              'whatItDoes': text('slack', source: 'whatItDoes'),
-              'change': text('slack', source: 'change'),
-              'more': more,
-            }),
-            'approve': cardSecret('approve'),
-            'refuse': cardSecret('refuse'),
-            'either': object({
-              'a': {'template': 'approve'},
-            }),
-          },
-        }),
+        JsonValue.parse(
+          cardShapeJson(
+            templates: {
+              'card': object({
+                'channel': {'pinned': 'channel'},
+                'thread_ts': {'pinned': 'thread_ts'},
+                'whatItDoes': text('slack', source: 'whatItDoes'),
+                'change': text('slack', source: 'change'),
+                'more': more,
+              }),
+              'approve': cardSecret('approve'),
+              'refuse': cardSecret('refuse'),
+              'either': object({
+                'a': {'template': 'approve'},
+              }),
+            },
+          ),
+        ),
       );
       Map<String, Object?> inOrder(List<String> names) => {
         'listInOrder': names,
@@ -546,51 +506,9 @@ void main() {
           reason: why,
         );
       }
-      expect(
-        () => read(
-          object({
-            'both': inOrder(['approve', 'refuse']),
-            'more': {
-              'list': {
-                'of': ['approve', 'either'],
-                'min': 1,
-                'max': 1,
-              },
-            },
-          }),
-        ),
-        throwsA(isA<JsonFieldException>()),
-        reason: 'whichever item the list holds',
-      );
     });
 
-    test('a card needs them, and a post has none', () {
-      expect(
-        GrantToPost.of(
-          shape: cardShape,
-          to: slackEndpoint,
-          asAccount: hart,
-          trajectory: trajectory,
-          content: card(),
-          drawn: drawn([_body(card())]),
-        ),
-        isNull,
-      );
-      GrantToPost? post(ApprovalCardSecrets? secrets) => GrantToPost.of(
-        shape: slackShape,
-        to: slackEndpoint,
-        asAccount: hart,
-        trajectory: trajectory,
-        content: content('done'),
-        drawn: drawn([slackBody('done')]),
-        cardSecrets: secrets,
-      );
-      expect(post(null), isNotNull);
-      expect(post(cardSecrets), isNull);
-    });
-
-    test('a card shape carries both in every body, and only a card shape '
-        'carries any', () {
+    test('a card shape carries both in every body', () {
       Map<String, Object?> fields() => {
         'channel': {'pinned': 'channel'},
         'thread_ts': {'pinned': 'thread_ts'},
@@ -598,10 +516,7 @@ void main() {
         'change': text('slack', source: 'change'),
       };
       PostShape read(Map<String, Object?> card) => PostShape.fromJson(
-        JsonValue.parse({
-          ...cardShapeJson(),
-          'templates': {'card': object(card)},
-        }),
+        JsonValue.parse(cardShapeJson(templates: {'card': object(card)})),
       );
       final both = {
         'approve': cardSecret('approve'),
@@ -618,16 +533,6 @@ void main() {
           reason: 'no $button',
         );
       }
-      expect(
-        () => read({
-          'channel': {'pinned': 'channel'},
-          'thread_ts': {'pinned': 'thread_ts'},
-          'text': text('slack'),
-          ...both,
-        }),
-        throwsA(isA<JsonFieldException>()),
-        reason: "a post's shape",
-      );
       expect(
         () => read({...fields(), ...both, 'x': cardSecret('later')}),
         throwsA(isA<JsonFieldException>()),
