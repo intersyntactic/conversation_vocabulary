@@ -86,8 +86,9 @@ final class PostAddress {
 
   /// The address [pins] fill in: the base, then each segment percent-encoded
   /// as one segment, so a pinned value can't add a `/`, `?` or `#`. Null
-  /// when a pin is missing or the result isn't a path the address
-  /// vocabulary takes, such as one holding a `..` segment.
+  /// when a pin is missing, a pinned segment doesn't admit its value, or the
+  /// result isn't a path the address vocabulary takes, such as one holding a
+  /// `..` segment.
   ({Origin origin, WebPath path})? filledIn(String? Function(PinName) pins) {
     final prefix = switch (base) {
       LiteralBase(:final prefix) => prefix,
@@ -101,7 +102,10 @@ final class PostAddress {
     for (final segment in segments) {
       final text = switch (segment) {
         LiteralSegment(:final text) => text,
-        PinnedSegment(:final name) => pins(name),
+        PinnedSegment(:final name, :final admits) => switch (pins(name)) {
+          final pinned? when admits(pinned) => pinned,
+          _ => null,
+        },
       };
       if (text == null || text.isEmpty) return null;
       encoded.add(Uri.encodeComponent(text));
@@ -175,11 +179,34 @@ final class LiteralSegment extends PathSegment {
 }
 
 /// The conversation's pinned [name] as one segment, such as Teams'
-/// conversation id.
+/// conversation id: any value, or one of a signed-off set ([limitedTo]).
 final class PinnedSegment extends PathSegment {
-  const PinnedSegment(this.name);
+  /// The value pinned at [name], whatever it is.
+  const PinnedSegment(this.name) : oneOf = null;
+
+  PinnedSegment._limited(this.name, Iterable<String> oneOf)
+    : oneOf = List.unmodifiable(oneOf);
+
+  /// The value pinned at [name], which must be one of [oneOf], such as the
+  /// numbers an agency posts from when its token could post from others.
+  /// Null when [oneOf] is empty, repeats a value, or holds an empty string
+  /// or text JSON can't carry, neither of which a pin can fill a segment
+  /// with.
+  static PinnedSegment? limitedTo(PinName name, List<String> oneOf) =>
+      oneOf.isEmpty ||
+          oneOf.toSet().length != oneOf.length ||
+          oneOf.any((value) => value.isEmpty || !isInterchangeText(value))
+      ? null
+      : PinnedSegment._limited(name, oneOf);
 
   final PinName name;
+
+  /// The only values this segment takes; null when it takes any. Never
+  /// empty.
+  final List<String>? oneOf;
+
+  /// Whether this segment takes [value], compared exactly.
+  bool admits(String value) => oneOf?.contains(value) ?? true;
 }
 
 /// What a part of a post's JSON body may be.
@@ -576,7 +603,8 @@ final class PostShape {
   /// Whether [pins] are exactly what a conversation needs for this shape:
   /// one value for each of [pinNames] and no other, each one JSON can
   /// carry; for web requests, a pinned base an https address prefix within
-  /// the shape's, and an address they fill in; for a pinned conversation, a
+  /// the shape's, each pinned segment one its `oneOf` lists when it has one,
+  /// and an address they fill in; for a pinned conversation, a
   /// conversation that isn't empty.
   bool admitsPins(Map<PinName, String> pins) {
     if (pins.length != pinNames.length ||
@@ -613,8 +641,9 @@ final class PostShape {
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
   /// prefix written as text such as `"https://slack.com/api/"`. A
-  /// `<segment>` is `{"literal": <text>}` or `{"pinned": <name>}`. A
-  /// `<node>` is an object with one field:
+  /// `<segment>` is `{"literal": <text>}` or
+  /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`. A `<node>` is an object
+  /// with one field:
   ///
   ///     {"literal": <any JSON>}
   ///     {"object": {<key>: <node>, ...}}
@@ -647,7 +676,10 @@ final class PostShape {
               for (final segment in address.segments)
                 switch (segment) {
                   LiteralSegment(:final text) => {'literal': text},
-                  PinnedSegment(:final name) => {'pinned': name.value},
+                  PinnedSegment(:final name, :final oneOf) => {
+                    'pinned': name.value,
+                    'oneOf': ?oneOf,
+                  },
                 },
             ],
           },
@@ -1013,9 +1045,17 @@ PathSegment _decodeSegment(JsonValue json) => json.asObject().strictly((r) {
     return LiteralSegment.of(at.asString()) ??
         refused(at.path, WantedValue.pathSegment);
   }
-  return PinnedSegment(
-    parsedOrRefused(r.value('pinned'), PinName.parse, WantedValue.pinName),
+  final name = parsedOrRefused(
+    r.value('pinned'),
+    PinName.parse,
+    WantedValue.pinName,
   );
+  if (!r.has('oneOf')) return PinnedSegment(name);
+  final oneOf = r.value('oneOf');
+  return PinnedSegment.limitedTo(name, [
+        for (final value in oneOf.asList()) value.asString(),
+      ]) ??
+      refused(oneOf.path, WantedValue.pinnedSegmentValues);
 });
 
 EscapeTable _decodeEscapeTable(JsonValue json) {
