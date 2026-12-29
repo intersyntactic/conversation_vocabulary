@@ -165,7 +165,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
   back what was shown) or blank. Null for a text holding a noncharacter, which
   `PostText.parse` refuses.
 - `NoticeShape`: the parts any message has, `SentencePart` exactly once (the
-  flight director's sentence, whole) and `WhetherTurnEndsPart` at most once,
+  flight director's sentence, whole, escaped by the part's own table, and at
+  most its `maxLength` once escaped) and `WhetherTurnEndsPart` at most once,
   for an app that must know whether a reply is still coming: the shape gives
   the value for each, in the platform's own words. One shape serves both.
 - `ApprovalCardShape`: `escapeTables`, `templates` and the `body` template
@@ -292,7 +293,7 @@ field naming its kind:
 
     {"driver":"web-driver","platform":"slack","post":{"body":{"object":{"channel":{"pinned":"channel"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}},"thread_ts":{"pinned":"thread_ts"},"unfurl_links":{"fixed":false}}},"maxRequestsPerPost":3},"webRequests":{"address":{"base":{"literal":"https://slack.com/api/"},"segments":[{"literal":"chat.postMessage"}]},"response":{…}}}
     {"driver":"xflow-driver","liveText":{"body":{"object":{"kind":{"fixed":"liveText"},"text":{"place":{"mayBeLeftOut":false,"name":"text","takes":"text"}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
-    {"driver":"xflow-driver","notice":{"body":{"object":{"kind":{"whetherTurnEnds":{"ends":"posted","goesOn":"refusedAlongTheWay"}},"text":{"sentence":{}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
+    {"driver":"xflow-driver","notice":{"body":{"object":{"kind":{"whetherTurnEnds":{"ends":"posted","goesOn":"refusedAlongTheWay"}},"text":{"sentence":{"escape":{},"maxLength":100000}}}}},"platform":"xflow","toConversation":{"pinned":"conversation"}}
     {"pinned":{"channel":"C0123ABC","thread_ts":"1700000000.000100"},"platform":"slack"}
     {"contents":[{"text":"a &amp; b"}],"drawingRequest":"<entry id>","trajectory":"<trajectory id>"}
     {"drawingRequest":"<entry id>","refused":{"tooManyMessages":140},"trajectory":"<trajectory id>"}

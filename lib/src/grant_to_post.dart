@@ -288,8 +288,10 @@ final class NoticeGrant extends GrantToPost {
     super.sending,
   ) : super._();
 
-  /// [notice] granted as [asAccount] to tell [to], in [trajectory]; null when
-  /// [shape] doesn't admit [to].
+  /// [notice] granted as [asAccount] to tell [to], in [trajectory]. Null when
+  /// [shape] doesn't admit [to], which [PostShape.admits] tells apart; when
+  /// the sentence, escaped, is longer than [shape] takes, so a shorter one is
+  /// needed; or when the grant is more than a logbook entry can hold.
   static NoticeGrant? of({
     required NoticeShape shape,
     required PostEndpoint to,

@@ -244,7 +244,8 @@ sealed class PostShape {
   ///
   /// or, in a notice:
   ///
-  ///     {"sentence": {}}
+  ///     {"sentence": {"escape": {<character>: <string>, ...},
+  ///                   "maxLength": <int>}}
   ///     {"whetherTurnEnds": {"ends": <any JSON>, "goesOn": <any JSON>}}
   ///
   /// A card's `<node>` is an object with one field:
@@ -479,7 +480,8 @@ final class NoticeShape extends PostShape {
 
   /// The message that says [sentence] at [to], and, where the shape has a
   /// part for it, whether the refusal [endsTurn]. Null when this shape
-  /// doesn't admit [to], or the message is more than checked_json holds.
+  /// doesn't admit [to]; when [sentence], escaped, is longer than its part
+  /// takes; or when the message is more than checked_json holds.
   JsonObject? message({
     required PostEndpoint to,
     required TrajectoryId trajectory,

@@ -91,10 +91,17 @@ enum WantedValue {
       'once and whether the turn ends at most once',
     ),
   ),
+  sentencePart(
+    WantedPhrase("a notice's sentence with a maxLength of 1 or more"),
+  ),
   whetherTurnEnds(
     WantedPhrase('two different values, one for a turn that ends'),
   ),
-  noticeGrant(WantedPhrase('a notice for an endpoint its shape admits')),
+  noticeGrant(
+    WantedPhrase(
+      'a notice its shape has room for, to an endpoint its shape admits',
+    ),
+  ),
   shapeAGrantGoesUnder(
     WantedPhrase('the shape of a post, an approval card or a notice'),
   ),

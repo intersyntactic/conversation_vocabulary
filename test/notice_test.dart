@@ -85,6 +85,41 @@ void main() {
     ]);
   });
 
+  test('is escaped as its shape says, so none of it is read as markup', () {
+    expect(_sent(_grant(says: 'a & <!channel>')!), [
+      {'kind': 'posted', 'text': 'a &amp; &lt;!channel&gt;'},
+    ]);
+  });
+
+  test('is refused when, once escaped, it is longer than its shape takes', () {
+    expect(_grant(says: 'x' * 200), isNotNull);
+    expect(_grant(says: 'x' * 201), isNull);
+    expect(_grant(says: '&${'x' * 196}'), isNull, reason: 'it is 201 escaped');
+    expect(_grant(says: '&${'x' * 195}'), isNotNull);
+  });
+
+  test('has a part only with room for something, and escapes JSON carries', () {
+    expect(SentencePart.of(EscapeTable.none, maxLength: 0), isNull);
+    expect(SentencePart.of(EscapeTable.none, maxLength: 1), isNotNull);
+    expect(
+      SentencePart.of(EscapeTable.of({'a': '\uFFFE'})!, maxLength: 1),
+      isNull,
+    );
+    expect(
+      () => _shape(
+        object({
+          'a': {
+            'sentence': {'escape': <String, Object?>{}, 'maxLength': 0},
+          },
+        }),
+      ),
+      refusedAs(
+        '`notice.body.object{0}.sentence` is not a notice\'s sentence with a '
+        'maxLength of 1 or more',
+      ),
+    );
+  });
+
   test('goes nowhere its shape does not admit', () {
     expect(_grant(to: slackEndpoint), isNull);
   });

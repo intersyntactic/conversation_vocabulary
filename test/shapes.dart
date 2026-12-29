@@ -370,7 +370,12 @@ Map<String, Object?> noticeShapeJson() => {
 };
 
 /// The place of a notice's sentence.
-const sentence = {'sentence': <String, Object?>{}};
+const sentence = {
+  'sentence': {
+    'escape': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
+    'maxLength': 200,
+  },
+};
 
 NoticeShape noticeShapeOf(Map<String, Object?> json) =>
     switch (PostShape.fromJson(JsonValue.parse(json))) {

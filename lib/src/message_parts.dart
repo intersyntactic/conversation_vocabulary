@@ -6,6 +6,8 @@ library;
 import 'package:checked_json/checked_json.dart';
 import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
+import 'card_body_node.dart' show decodeEscapeTable;
+import 'escape_table.dart';
 import 'refused.dart';
 import 'shape_names.dart';
 
@@ -80,9 +82,31 @@ final class ListPart<K extends MessageKind> extends MessagePart<K> {
   final List<MessagePart<K>> items;
 }
 
-/// The whole sentence a notice says, in the flight director's words.
+/// The whole sentence a notice says, in the flight director's words, escaped
+/// by [escape] so the platform reads none of it as markup, and at most
+/// [maxLength] UTF-16 code units once escaped, since a longer one would be
+/// refused by the platform and nobody told.
 final class SentencePart extends MessagePart<InANotice> {
-  const SentencePart();
+  const SentencePart._(this.escape, this.maxLength);
+
+  /// Null when [maxLength] is below 1, or [escape] holds text JSON can't
+  /// carry.
+  static SentencePart? of(EscapeTable escape, {required int maxLength}) =>
+      maxLength < 1 ||
+          !escape.replacements.every(
+            (r) => isInterchangeText(r.$1) && isInterchangeText(r.$2),
+          )
+      ? null
+      : SentencePart._(escape, maxLength);
+
+  final EscapeTable escape;
+  final int maxLength;
+
+  /// [sentence] as this part writes it; null when it is too long.
+  String? written(String sentence) {
+    final escaped = escape.escape(sentence);
+    return escaped.length > maxLength ? null : escaped;
+  }
 }
 
 /// Whether the refusal a notice tells of ends the agent's turn: [ends] when
@@ -241,8 +265,8 @@ JsonObject? writePost(
 
 /// The notice [body] is once each pin is [pinned]'s value, each trajectory's
 /// id is [trajectory]'s, and it says [sentence] and whether the turn ends.
-/// Null when a pin is missing, or when the message is more than checked_json
-/// holds.
+/// Null when a pin is missing, when [sentence] is too long for its part, or
+/// when the message is more than checked_json holds.
 JsonObject? writeNotice(
   ObjectPart<InANotice> body, {
   required String? Function(PinName) pinned,
@@ -255,7 +279,10 @@ JsonObject? writeNotice(
   trajectory: trajectory,
   present: (field) => field is MessagePart<InANotice> ? field : null,
   ownValue: (part) => switch (part) {
-    SentencePart() => JsonValue.parse(sentence),
+    SentencePart() => switch (part.written(sentence)) {
+      final written? => JsonValue.parse(written),
+      null => null,
+    },
     WhetherTurnEndsPart(:final ends, :final goesOn) => endsTurn ? ends : goesOn,
     FixedPart() ||
     PinnedPart() ||
@@ -386,9 +413,15 @@ MessageField<InAPost>? _postsOwn(RecordingJsonReader r) {
 
 MessageField<InANotice>? _noticesOwn(RecordingJsonReader r) {
   if (r.has('sentence')) {
-    final sentence = r.object('sentence');
-    if (sentence.isNotEmpty) refused(sentence.path, WantedValue.messagePart);
-    return const SentencePart();
+    final sentence = r.value('sentence');
+    return sentence.asObject().strictly(
+      (s) =>
+          SentencePart.of(
+            decodeEscapeTable(s.value('escape')),
+            maxLength: s.integer('maxLength'),
+          ) ??
+          refused(sentence.path, WantedValue.sentencePart),
+    );
   }
   if (r.has('whetherTurnEnds')) {
     final either = r.value('whetherTurnEnds');
@@ -484,7 +517,12 @@ Map<String, Object?> encodeField(MessageField field) => switch (field) {
     mayBeLeftOut: true,
   ),
   OnLastMessageOnly(:final part) => {'onLastMessageOnly': encodeField(part)},
-  SentencePart() => {'sentence': <String, Object?>{}},
+  SentencePart(:final escape, :final maxLength) => {
+    'sentence': {
+      'escape': {for (final (from, to) in escape.replacements) from: to},
+      'maxLength': maxLength,
+    },
+  },
   WhetherTurnEndsPart(:final ends, :final goesOn) => {
     'whetherTurnEnds': {'ends': ends.toJson(), 'goesOn': goesOn.toJson()},
   },

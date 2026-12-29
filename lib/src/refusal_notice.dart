@@ -11,7 +11,8 @@ import 'post_text.dart';
 /// reply is coming, such as when the reply itself was refused, and false when
 /// the agent carries on.
 ///
-/// Nobody approves it, so [sentence] never holds what an agent wrote.
+/// Nobody approves it, so [sentence] never holds what an agent or a website
+/// wrote. It may differ each time, such as by a number.
 final class RefusalNotice {
   const RefusalNotice({required this.sentence, required this.endsTurn});
 
