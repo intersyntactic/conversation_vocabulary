@@ -354,28 +354,136 @@ void main() {
     expect(read('1712345678.000200'), isA<StoppedPartway<Object>>());
   });
 
-  test('its shape takes a conversation that pins more than it names, which a '
-      'new message\'s shape never does', () {
+  test('a 2xx that names no message is the change done, unless the site says '
+      'in the body whether it worked', () {
+    final byStatus = {
+      ...answeredShapeJson(),
+      'webRequests': {
+        'address': {
+          'base': {'literal': 'https://slack.com/api/'},
+          'segments': [
+            {'literal': 'chat.update'},
+          ],
+        },
+        'response': teamsReadingRule.toJson(),
+      },
+    };
+    Outcome<List<PostedMessage>> read(
+      Map<String, Object?> shape,
+      String body,
+    ) => switch (_granted(_change(shape: answeredCardShape(shape))).sending) {
+      final PostSentAsWebRequests web => web.outcomeOf([_ok(body)]),
+      PostBodiesToConversation() => throw StateError('no web request'),
+    };
+    final done = isA<Ran<List<PostedMessage>>>().having(
+      (r) => r.output,
+      'output',
+      [_posted],
+    );
+    expect(read(byStatus, ''), done);
+    expect(read(byStatus, '{}'), done);
+    expect(read(byStatus, '{"id":"${_posted.id.value}"}'), done);
+    expect(read(byStatus, '{"id":"9"}'), isA<StoppedPartway<Object>>());
+    for (final body in [
+      '',
+      '{}',
+      '{"ok":false,"error":"new"}',
+      '{"ok":true}',
+    ]) {
+      expect(
+        read(answeredShapeJson(), body),
+        isA<StoppedPartway<Object>>(),
+        reason: body,
+      );
+    }
+  });
+
+  test('its shape says by name which of the conversation\'s pins it has no use '
+      'for, so one that is forgotten fits no conversation', () {
     expect(answeredShape.pinNames, {PinName.parse('channel')!});
+    expect(answeredShape.pinsNotUsed, {PinName.parse('thread_ts')!});
     expect(answeredShape.admits(slackEndpoint), isTrue);
+    final forgot = answeredCardShape(answeredShapeJson(pinsNotUsed: null));
+    expect(forgot.admits(slackEndpoint), isFalse);
+    final channelAlone = PostEndpoint.of(slackEndpoint.platform, {
+      PinName.parse('channel')!: 'C123',
+    })!;
+    expect(forgot.admits(channelAlone), isTrue);
+    expect(answeredShape.admits(channelAlone), isFalse);
     expect(
-      postShape(
-        withBody(
-          slackShapeJson(),
-          object({
-            'channel': {'pinned': 'channel'},
-            'text': place('text'),
-          }),
-        ),
-      ).admits(slackEndpoint),
+      answeredCardShape(answeredShapeJson(pinsNotUsed: ['team']))
+          .admits(slackEndpoint),
       isFalse,
     );
+    for (final (bad, wanted) in [
+      (
+        <Object?>[],
+        '`answeredCard.pinsNotUsed` is not one or more different pin '
+            'names',
+      ),
+      (
+        ['a', 'a'],
+        '`answeredCard.pinsNotUsed` is not one or more different pin '
+            'names',
+      ),
+      (['a b'], '`answeredCard.pinsNotUsed[0]` is not a pin name'),
+    ]) {
+      expect(
+        () => answeredCardShape(answeredShapeJson(pinsNotUsed: bad)),
+        refusedAs(wanted),
+      );
+    }
+    expect(
+      () => answeredCardShape(answeredShapeJson(pinsNotUsed: ['channel'])),
+      throwsA(isA<JsonFieldException>()),
+      reason: 'a pin it does use',
+    );
+  });
+
+  test('an address that names the message is refused when any part of it '
+      'could be read as more than one', () {
+    final shape = answeredCardShape(
+      _byAddress(
+        answeredShapeJson(body: _bodyWithoutId),
+        segments: [
+          {'pinned': 'thread_ts'},
+          changedMessage,
+        ],
+      )..update(
+        'answeredCard',
+        (card) => switch (card) {
+          final Map<String, Object?> card => {...card}..remove('pinsNotUsed'),
+          _ => card,
+        },
+      ),
+    );
+    PostedMessage inThread(String thread) => PostedMessage.answering(
+      PostEndpoint.of(slackEndpoint.platform, {
+        ...slackEndpoint.pinMap,
+        PinName.parse('thread_ts')!: thread,
+      })!,
+      ServerAssignedMessageId.parse('17')!,
+    );
+    CardWriting write(String thread) => shape.write(
+      posted: inThread(thread),
+      trajectory: trajectory,
+      content: card(),
+      result: const CardTimedOut(),
+    );
+    expect(write('19:abc@thread.v2'), isA<CardWritten>());
+    for (final hostile in ['a?b', 'a/b', r'a\b', 'a#b', '.', '..']) {
+      expect(
+        write(hostile),
+        isA<CardNotForThisConversation>(),
+        reason: hostile,
+      );
+    }
   });
 
   group('its shape is refused', () {
     const wanted =
-        'the value is not the shape of an answered card, which pins something, '
-        'goes by web request, names the message it changes, says the result '
+        'the value is not the shape of an answered card, which pins something '
+        'and nothing it says it has no use for, goes by web request, names the message it changes, says the result '
         'once, and shows the rest as an approval card does';
     final result = {'result': style()};
     for (final (what, json) in [

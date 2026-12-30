@@ -454,6 +454,7 @@ Map<String, Object?> answeredShapeJson({
   List<Object?>? blocks,
   Map<String, Object?>? body,
   int? mostBytes,
+  List<Object?>? pinsNotUsed = const ['thread_ts'],
 }) => {
   'platform': 'slack',
   'driver': webDriver,
@@ -487,6 +488,7 @@ Map<String, Object?> answeredShapeJson({
           },
         }),
     'mostBytes': ?mostBytes,
+    'pinsNotUsed': ?pinsNotUsed,
   },
 };
 

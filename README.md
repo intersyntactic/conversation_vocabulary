@@ -116,9 +116,12 @@ A card that doesn't fit is refused whole, never cut short.
 
 An **answered card** replaces the one that was posted, for everyone: the same
 words, how it ended and no buttons. Its `AnsweredCardShape` can hold no secret,
-by type. An `AnsweredCardGrant` is made only from the card's own grant and the
-message it was posted as, so it can name no other conversation, account, words
-or message.
+by type. An `AnsweredCardGrant` is made only from the card's own grant, so it
+can name no other conversation, account or words. **Which message changes is the
+caller's to get right**: it is read from the card's own recorded outcome, since
+nothing here can tell it from another message in the same conversation. The
+result needs a look of its own in the shape: an agent's reason can say
+"Approved by Nick" too.
 
 A **notice** that something was refused is all our side's: its
 `NoticeShape` has no places, by type, no connector draws it, and its sentence
@@ -207,7 +210,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
     address: the id of the message being changed, which the grant fills in.
   - Its web request may be a `PUT` or a `PATCH` (`MethodOfRequest`). No other
     kind of shape may use another method than `POST`, or name a message.
-  - It admits a conversation that pins more than it names, such as a thread.
+  - `pinsNotUsed` lists the conversation's pins it has no use for, such as
+    Slack's thread, so one that is forgotten is refused.
 - `PostEndpoint`: where posts into a conversation go, its `platform` (a
   `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's

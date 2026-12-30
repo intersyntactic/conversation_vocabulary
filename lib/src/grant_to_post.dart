@@ -351,8 +351,13 @@ final class AnsweredCardGrant extends GrantToPost {
   ) : super._();
 
   /// The change of [card], which was posted as [posted] and ended as [result].
-  /// Everything but how it looks comes from [card], so a change can name no
-  /// other conversation, account, trajectory or words.
+  /// Everything but how it looks, how it ended and which message it is comes
+  /// from [card], so a change can name no other conversation, account,
+  /// trajectory or words.
+  ///
+  /// **[posted] must be read from [card]'s own recorded outcome.** Nothing here
+  /// can tell it from another message in the same conversation, and a change
+  /// would replace that one.
   ///
   /// [CardNotForThisConversation] when [posted] isn't in [card]'s
   /// conversation, when [shape] names another driver than the one that posted
@@ -595,7 +600,8 @@ final class PostSentAsWebRequests extends PostSending {
   /// sent posted, since the rest were never sent, unless [readingRule]
   /// found that nothing ran: that [NothingRan] is returned as it is. For a
   /// change, an answer that names any message but the one being changed is
-  /// one that stopped partway.
+  /// one that stopped partway; and a 2xx that names none is done, unless
+  /// [readingRule] says the site tells success in the body.
   ///
   /// Throws an [ArgumentError] when [sent] holds more outcomes than
   /// [requests]: a driver sends only a grant's requests, so that can only be
@@ -609,7 +615,17 @@ final class PostSentAsWebRequests extends PostSending {
         'more outcomes than the $granted requests granted',
       );
     }
-    final read = readingRule.outcomeOf(sent);
+    final read = switch (sent) {
+      [Ran(output: SuccessfulResponse())]
+          when _changed != null && readingRule.okField == null =>
+        switch (readingRule.outcomeOf(sent)) {
+          // A 2xx this rule can't read an id in is still a 2xx.
+          StoppedPartway() => null,
+          final read && (Ran() || NothingRan()) => read,
+        },
+      _ => readingRule.outcomeOf(sent),
+    };
+    if (read == null) return Ran([PostedMessage.answering(_to, _changed!)]);
     if (sent.length == granted) return _postedMessages(read, _posted);
     final first = sent.length + 1;
     final unsent = first == granted

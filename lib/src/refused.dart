@@ -77,11 +77,13 @@ enum WantedValue {
   ),
   answeredCardShape(
     WantedPhrase(
-      'the shape of an answered card, which pins something, goes by web '
+      'the shape of an answered card, which pins something and nothing it '
+      'says it has no use for, goes by web '
       'request, names the message it changes, says the result once, and shows '
       'the rest as an approval card does',
     ),
   ),
+  pinsNotUsed(WantedPhrase('one or more different pin names')),
   cardResult(
     WantedPhrase('how a card ended: approvedBy, refusedBy or timedOut'),
   ),

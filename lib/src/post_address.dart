@@ -9,6 +9,7 @@ import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
     show ChangingMethod, CreationReadingRule;
 
+import 'posted_message.dart' show someSegmentDecodesToStructure;
 import 'refused.dart';
 import 'server_assigned_message_id.dart';
 import 'shape_names.dart';
@@ -101,8 +102,9 @@ final class PostAddress {
   ///
   /// [changed] is the message a [ChangedMessageSegment] names; null too when
   /// there is such a segment and no [changed], or one whose id isn't 1 to 256
-  /// of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`, which no server can read as
-  /// anything but one segment.
+  /// of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`, or when any part of an address
+  /// that names a message decodes to a `/`, `\`, `?`, `#` or dot segment: a
+  /// server that decodes before routing could change something else.
   ({Origin origin, WebPath path})? filledIn(
     String? Function(PinName) pins, {
     ServerAssignedMessageId? changed,
@@ -134,7 +136,11 @@ final class PostAddress {
     final path = WebPath.parse(
       '${prefix.pathPrefix.value}${encoded.join('/')}',
     );
-    return path == null ? null : (origin: prefix.origin, path: path);
+    if (path == null) return null;
+    final namesAMessage = segments.any((s) => s is ChangedMessageSegment);
+    return namesAMessage && someSegmentDecodesToStructure(path.value)
+        ? null
+        : (origin: prefix.origin, path: path);
   }
 }
 

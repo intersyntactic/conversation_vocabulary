@@ -104,6 +104,9 @@ sealed class PostShape {
                   escapeTables: _decodeEscapeTables(c),
                   body: decodeAnsweredCardBody(c.value('body')),
                   mostBytes: c.has('mostBytes') ? c.integer('mostBytes') : null,
+                  pinsNotUsed: c.has('pinsNotUsed')
+                      ? _decodePinsNotUsed(c.value('pinsNotUsed'))
+                      : const {},
                 ) ??
                 refused(json.path, WantedValue.answeredCardShape),
           );
@@ -247,7 +250,8 @@ sealed class PostShape {
   ///        or "approvalCard": {"escapeTables": {<name>: {<character>:
   ///                                             <string>, ...}, ...},
   ///                            "body": <part>, "mostBytes": <int>?},
-  ///        or "answeredCard": {the same three},
+  ///        or "answeredCard": {the same three,
+  ///                            "pinsNotUsed": [<name>, ...]?},
   ///        or "liveText": {"body": <part>},
   ///        or "notice": {"body": <part>, "toStartAgain": <text>?}}
   ///
@@ -679,13 +683,16 @@ final class AnsweredCardShape extends PostShape {
     Map<EscapeTableName, EscapeTable> escapeTables,
     this.body,
     this.mostBytes,
+    Set<PinName> pinsNotUsed,
   ) : escapeTables = Map.unmodifiable(escapeTables),
+      pinsNotUsed = Set.unmodifiable(pinsNotUsed),
       super._();
 
   /// Null unless [delivery] is by web request; the message being changed is
   /// named in its address or in [body]; [body] says how the card ended once,
   /// and shows the fields, the reason and their texts as
-  /// [ApprovalCardShape.of] asks; and something is pinned.
+  /// [ApprovalCardShape.of] asks; something is pinned; and nothing in
+  /// [pinsNotUsed] is.
   static AnsweredCardShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -693,6 +700,7 @@ final class AnsweredCardShape extends PostShape {
     required Map<EscapeTableName, EscapeTable> escapeTables,
     required ObjectPart<InAnAnsweredCard> body,
     int? mostBytes,
+    Set<PinName> pinsNotUsed = const {},
   }) {
     final parts = partsIn(body).toList();
     final namesTheMessage = switch (delivery) {
@@ -713,8 +721,11 @@ final class AnsweredCardShape extends PostShape {
       escapeTables,
       body,
       mostBytes,
+      pinsNotUsed,
     );
-    return shape.pinNames.isEmpty ? null : shape;
+    return shape.pinNames.isEmpty || shape.pinNames.any(pinsNotUsed.contains)
+        ? null
+        : shape;
   }
 
   /// The tables [body]'s texts are escaped by.
@@ -725,19 +736,30 @@ final class AnsweredCardShape extends PostShape {
   /// As [ApprovalCardShape.mostBytes].
   final int? mostBytes;
 
+  /// The pins of the card's conversation that this shape has no use for, such
+  /// as the thread a Slack card is in, since a platform may take nothing but
+  /// the message's id. Signed off by name, so a shape that forgets a pin that
+  /// says which message is meant fits no conversation.
+  final Set<PinName> pinsNotUsed;
+
   @override
   Iterable<PinName> get _bodyPins => _pinsInParts(body);
 
   @override
   Map<String, Object?> get _kindJson => {
-    'answeredCard': _encodeCard(escapeTables, encodeField(body), mostBytes),
+    'answeredCard': {
+      ..._encodeCard(escapeTables, encodeField(body), mostBytes),
+      if (pinsNotUsed.isNotEmpty)
+        'pinsNotUsed': [for (final name in pinsNotUsed) name.value],
+    },
   };
 
-  /// Whether [pins] fill in this shape. Unlike a new message's, they may be
-  /// more than it names, such as the thread a card is in: the message's own id
-  /// says which one changes, and some platforms take nothing else.
+  /// Whether [pins] are exactly the ones this shape fills in and the ones it
+  /// says it has no use for ([pinsNotUsed]).
   @override
   bool admitsPins(Map<PinName, String> pins) =>
+      pins.length == pinNames.length + pinsNotUsed.length &&
+      pinsNotUsed.every(pins.containsKey) &&
       _fillsPins(pins, changed: _anyMessage);
 
   static final _anyMessage = ServerAssignedMessageId.parse('1')!;
@@ -763,6 +785,18 @@ final class AnsweredCardShape extends PostShape {
           ),
           mostBytes,
         );
+}
+
+/// One or more pin names, each once: none is written as no field.
+Set<PinName> _decodePinsNotUsed(JsonValue json) {
+  final names = [
+    for (final name in json.asList())
+      parsedOrRefused(name, PinName.parse, WantedValue.pinName),
+  ];
+  final set = names.toSet();
+  return names.isEmpty || set.length != names.length
+      ? refused(json.path, WantedValue.pinsNotUsed)
+      : set;
 }
 
 Map<EscapeTableName, EscapeTable> _decodeEscapeTables(
