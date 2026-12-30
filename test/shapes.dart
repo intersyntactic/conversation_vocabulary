@@ -99,6 +99,7 @@ OrdinaryPostShape postShape(Map<String, Object?> json) =>
       final OrdinaryPostShape shape => shape,
       ApprovalCardShape() ||
       NoticeShape() ||
+      AnsweredCardShape() ||
       LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a post'),
     };
 
@@ -107,14 +108,21 @@ ApprovalCardShape approvalCardShape(Map<String, Object?> json) =>
       final ApprovalCardShape shape => shape,
       OrdinaryPostShape() ||
       NoticeShape() ||
+      AnsweredCardShape() ||
       LiveTextShape() => throw ArgumentError.value(json, 'json', 'not a card'),
     };
 
 LiveTextShape liveTextShape(Map<String, Object?> json) =>
     switch (PostShape.fromJson(JsonValue.parse(json))) {
       final LiveTextShape shape => shape,
-      OrdinaryPostShape() || NoticeShape() || ApprovalCardShape() =>
-        throw ArgumentError.value(json, 'json', 'not live text'),
+      AnsweredCardShape() ||
+      OrdinaryPostShape() ||
+      NoticeShape() ||
+      ApprovalCardShape() => throw ArgumentError.value(
+        json,
+        'json',
+        'not live text',
+      ),
     };
 
 Map<String, Object?> object(Map<String, Object?> fields) => {'object': fields};
@@ -379,6 +387,7 @@ NoticeShape noticeShapeOf(Map<String, Object?> json) =>
       final NoticeShape shape => shape,
       OrdinaryPostShape() ||
       ApprovalCardShape() ||
+      AnsweredCardShape() ||
       LiveTextShape() => throw ArgumentError.value(json, 'json', 'no notice'),
     };
 
@@ -438,6 +447,64 @@ Map<String, Object?> cardShapeJson({
 };
 
 final cardShape = approvalCardShape(cardShapeJson());
+
+/// Slack's answered card: a POST that names the message in its body, and no
+/// thread, which the message's id makes needless.
+Map<String, Object?> answeredShapeJson({
+  List<Object?>? blocks,
+  Map<String, Object?>? body,
+  int? mostBytes,
+  List<Object?>? pinsNotUsed = const ['thread_ts'],
+}) => {
+  'platform': 'slack',
+  'driver': webDriver,
+  'webRequests': {
+    'address': {
+      'base': {'literal': 'https://slack.com/api/'},
+      'segments': [
+        {'literal': 'chat.update'},
+      ],
+    },
+    'response': slackReadingRule.toJson(),
+  },
+  'answeredCard': {
+    'escapeTables': {
+      'slack': {'&': '&amp;', '<': '&lt;', '>': '&gt;'},
+    },
+    'body':
+        body ??
+        object({
+          'channel': {'pinned': 'channel'},
+          'ts': changedMessage,
+          'blocks': {
+            'list':
+                blocks ??
+                [
+                  {'result': style()},
+                  eachField('whatItDoes'),
+                  eachField('change'),
+                  why(),
+                ],
+          },
+        }),
+    'mostBytes': ?mostBytes,
+    'pinsNotUsed': ?pinsNotUsed,
+  },
+};
+
+/// The place of the changed message's id, in a body or an address.
+const changedMessage = {'changedMessage': <String, Object?>{}};
+
+AnsweredCardShape answeredCardShape(Map<String, Object?> json) =>
+    switch (PostShape.fromJson(JsonValue.parse(json))) {
+      final AnsweredCardShape shape => shape,
+      OrdinaryPostShape() ||
+      ApprovalCardShape() ||
+      NoticeShape() ||
+      LiveTextShape() => throw ArgumentError.value(json, 'json', 'no answer'),
+    };
+
+final answeredShape = answeredCardShape(answeredShapeJson());
 
 List<CardField> fields(Map<String, String> values) => [
   for (final MapEntry(:key, :value) in values.entries)

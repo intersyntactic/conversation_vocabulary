@@ -75,6 +75,28 @@ enum WantedValue {
       "button's value once",
     ),
   ),
+  answeredCardShape(
+    WantedPhrase(
+      'the shape of an answered card, which pins something and nothing it '
+      'says it has no use for, goes by web '
+      'request, names the message it changes, says the result once, and shows '
+      'the rest as an approval card does',
+    ),
+  ),
+  pinsNotUsed(WantedPhrase('one or more different pin names')),
+  cardResult(
+    WantedPhrase('how a card ended: approvedBy, refusedBy or timedOut'),
+  ),
+  cardPersonName(
+    WantedPhrase('a name on one line with every hidden character shown'),
+  ),
+  answeredCardGrant(
+    WantedPhrase(
+      'an answered card its shape has room for, on a message its shape can '
+      'change',
+    ),
+  ),
+  methodOfRequest(WantedPhrase('a method: put or patch')),
   cardLabel(
     WantedPhrase('a card label: 1 to 24 Latin letters and single spaces'),
   ),
@@ -118,9 +140,7 @@ enum WantedValue {
       'a notice its shape has room for, to an endpoint its shape admits',
     ),
   ),
-  shapeAGrantGoesUnder(
-    WantedPhrase('the shape of a post, an approval card or a notice'),
-  ),
+  shapeAGrantGoesUnder(WantedPhrase('the shape of a post, a card or a notice')),
   messageBody(WantedPhrase('a message body, which is an object')),
   messagePart(
     WantedPhrase('a part of a message: an object with one known field'),

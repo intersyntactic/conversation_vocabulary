@@ -12,6 +12,8 @@
 /// - [ApprovalCardShape], a card a person approves an action with: no places,
 ///   and no connector draws it. Our side fills in the card's words.
 /// - [LiveTextShape], a reply while it is written: one place, for the text.
+/// - [AnsweredCardShape], what replaces that card once it is answered: how it
+///   ended, and no secrets.
 /// - [NoticeShape], our side's word that something was refused: no places, and
 ///   no connector draws it.
 library;
@@ -26,14 +28,17 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
+import 'card_result.dart';
 import 'escape_table.dart';
 import 'message_parts.dart';
 import 'platform_name.dart';
 import 'post_address.dart';
 import 'post_endpoint.dart';
 import 'post_text.dart';
+import 'posted_message.dart';
 import 'refusal_notice.dart';
 import 'refused.dart';
+import 'server_assigned_message_id.dart';
 import 'shape_names.dart';
 import 'shown_text.dart';
 
@@ -87,6 +92,25 @@ sealed class PostShape {
     final delivery = r.has('toConversation')
         ? decodeToConversation(r.value('toConversation'))
         : decodeWebRequests(r.value('webRequests'));
+    if (r.has('answeredCard')) {
+      return r
+          .object('answeredCard')
+          .strictly(
+            (c) =>
+                AnsweredCardShape.of(
+                  platform: platform,
+                  driver: driver,
+                  delivery: delivery,
+                  escapeTables: _decodeEscapeTables(c),
+                  body: decodeAnsweredCardBody(c.value('body')),
+                  mostBytes: c.has('mostBytes') ? c.integer('mostBytes') : null,
+                  pinsNotUsed: c.has('pinsNotUsed')
+                      ? _decodePinsNotUsed(c.value('pinsNotUsed'))
+                      : const {},
+                ) ??
+                refused(json.path, WantedValue.answeredCardShape),
+          );
+    }
     if (r.has('notice')) {
       final (body, toStartAgain) = r
           .object('notice')
@@ -116,15 +140,7 @@ sealed class PostShape {
                   platform: platform,
                   driver: driver,
                   delivery: delivery,
-                  escapeTables: {
-                    for (final (:where, :key, :value)
-                        in c
-                            .object('escapeTables')
-                            .decodedFields(decodeEscapeTable))
-                      EscapeTableName.parse(key) ??
-                              refused(where, WantedValue.escapeTableName):
-                          value,
-                  },
+                  escapeTables: _decodeEscapeTables(c),
                   body: decodeCardBody(c.value('body')),
                   mostBytes: c.has('mostBytes') ? c.integer('mostBytes') : null,
                 ) ??
@@ -174,15 +190,33 @@ sealed class PostShape {
   /// The field that says which kind of shape this is, and its body.
   Map<String, Object?> get _kindJson;
 
+  /// Whether this posts new messages, each to a conversation that pins
+  /// something. A shape that pinned nothing would send every conversation's
+  /// messages to one place, and one that changes a message is an
+  /// [AnsweredCardShape].
+  bool get _postsSomewhere =>
+      pinNames.isNotEmpty &&
+      switch (delivery) {
+        PostAsWebRequests(:final changesAMessage) => !changesAMessage,
+        BodiesToPinnedConversation() => true,
+      };
+
   /// Whether [pins] are exactly what a conversation needs for this shape:
   /// one value for each of [pinNames] and no other, each one JSON can
   /// carry; for web requests, a pinned base an https address prefix within
   /// the shape's, each pinned segment one its `oneOf` lists when it has one,
   /// and an address they fill in; for a pinned conversation, a conversation
   /// that isn't empty.
-  bool admitsPins(Map<PinName, String> pins) {
-    if (pins.length != pinNames.length ||
-        !pinNames.every(pins.containsKey) ||
+  bool admitsPins(Map<PinName, String> pins) =>
+      pins.length == pinNames.length && _fillsPins(pins);
+
+  /// [admitsPins], but for pins this shape doesn't name, for a message that
+  /// changes [changed].
+  bool _fillsPins(
+    Map<PinName, String> pins, {
+    ServerAssignedMessageId? changed,
+  }) {
+    if (!pinNames.every(pins.containsKey) ||
         !pins.values.every(isInterchangeText)) {
       return false;
     }
@@ -192,7 +226,7 @@ sealed class PostShape {
           final prefix = addressPrefixFromText(pins[base.name]!); // checked
           if (prefix == null || !base.admits(prefix)) return false;
         }
-        return address.filledIn((name) => pins[name]) != null;
+        return address.filledIn((name) => pins[name], changed: changed) != null;
       case BodiesToPinnedConversation(:final conversation):
         return pins[conversation]!.isNotEmpty; // checked above
     }
@@ -207,7 +241,8 @@ sealed class PostShape {
   ///
   ///     {"platform": <platform name>,
   ///      "driver": <driver name>,
-  ///      "webRequests": {"address": {"base": <base>,
+  ///      "webRequests": {"method": "put" or "patch"?,
+  ///                      "address": {"base": <base>,
   ///                                  "segments": [<segment>, ...]},
   ///                      "response": <creation reading rule>},
   ///        or "toConversation": {"pinned": <name>},
@@ -215,6 +250,8 @@ sealed class PostShape {
   ///        or "approvalCard": {"escapeTables": {<name>: {<character>:
   ///                                             <string>, ...}, ...},
   ///                            "body": <part>, "mostBytes": <int>?},
+  ///        or "answeredCard": {the same three,
+  ///                            "pinsNotUsed": [<name>, ...]?},
   ///        or "liveText": {"body": <part>},
   ///        or "notice": {"body": <part>, "toStartAgain": <text>?}}
   ///
@@ -222,7 +259,9 @@ sealed class PostShape {
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
   /// prefix written as text such as `"https://slack.com/api/"`. A
   /// `<segment>` is `{"literal": <text>}` or
-  /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`.
+  /// `{"pinned": <name>, "oneOf": [<text>, ...]?}`. An answered card's may
+  /// have a `method`, which is otherwise a POST, and the segment
+  /// `{"changedMessage": {}}`.
   ///
   /// A `<part>` is an object with one field, and a body is always the
   /// `object` one:
@@ -253,7 +292,12 @@ sealed class PostShape {
   ///     {"why": <style>}
   ///     {"cardSecret": "approve"} or {"cardSecret": "refuse"}
   ///
-  /// and, as an entry of a list, once for `whatItDoes` and once for `change`:
+  /// or, in an answered card, `why` and:
+  ///
+  ///     {"result": <style>}
+  ///     {"changedMessage": {}}
+  ///
+  /// and in both, as an entry of a list, once for `whatItDoes` and once for `change`:
   ///
   ///     {"eachField": {"of": "whatItDoes" or "change", "show": [<part>, ...]}}
   ///
@@ -327,7 +371,7 @@ final class OrdinaryPostShape extends PostShape {
       body,
       maxRequestsPerPost,
     );
-    return shape.pinNames.isEmpty ? null : shape;
+    return shape._postsSomewhere ? shape : null;
   }
 
   final ObjectPart<InAPost> body;
@@ -487,7 +531,7 @@ final class NoticeShape extends PostShape {
       return null;
     }
     final shape = NoticeShape._(platform, driver, delivery, body, toStartAgain);
-    return shape.pinNames.isEmpty ? null : shape;
+    return shape._postsSomewhere ? shape : null;
   }
 
   final ObjectPart<InANotice> body;
@@ -567,41 +611,13 @@ final class ApprovalCardShape extends PostShape {
     int? mostBytes,
   }) {
     final parts = partsIn(body).toList();
-    final tables = escapeTables.values.every(
-      (table) => table.replacements.every(
-        (r) =>
-            isInterchangeText(r.$1) &&
-            isInterchangeText(r.$2) &&
-            _shows(r.$1, r.$2),
-      ),
-    );
-    final styles = [
-      for (final part in parts)
-        if (part
-            case WhyPart(:final style) ||
-                FieldValuePart(:final style) ||
-                TextBlockPart(:final style))
-          style,
-    ];
-    if (!tables ||
-        !styles.every((style) => escapeTables.containsKey(style.escape)) ||
-        (mostBytes != null && mostBytes < 1) ||
-        parts.whereType<WhyPart>().length > 1) {
-      return null;
-    }
+    if (!_showsWhatItIsAbout(parts, escapeTables, mostBytes)) return null;
     for (final button in CardButton.values) {
       final secrets = parts.whereType<CardSecretPart>().where(
         (part) => part.button == button,
       );
       if (secrets.length != 1) return null;
     }
-    for (final fields in CardFields.values) {
-      final shown = parts.whereType<EachField>().where(
-        (each) => each.fields == fields,
-      );
-      if (shown.length != 1) return null;
-    }
-    if (!parts.whereType<EachField>().every(_showsALabelAndAValue)) return null;
     final shape = ApprovalCardShape._(
       platform,
       driver,
@@ -610,34 +626,7 @@ final class ApprovalCardShape extends PostShape {
       body,
       mostBytes,
     );
-    return shape.pinNames.isEmpty ? null : shape;
-  }
-
-  /// Whether a card still shows [character] once it is written as
-  /// [replacement]: something visible for a visible one, and something at all
-  /// for a space or a line end. A U+200E, which keeps words in order, is
-  /// never written as anything else.
-  static bool _shows(String character, String replacement) =>
-      switch (character.runes.single) {
-        0x200E => false,
-        0x20 || 0x0A => replacement.isNotEmpty,
-        _ =>
-          replacement.runes
-              .map(String.fromCharCode)
-              .any(
-                (one) =>
-                    one.trim().isNotEmpty && showHiddenCharacters(one) == one,
-              ),
-      };
-
-  static bool _showsALabelAndAValue(EachField each) {
-    final parts = partsIn(each).toList();
-    final inBlocks = parts.whereType<ValueInBlocks>();
-    return parts.whereType<FieldLabelPart>().length == 1 &&
-        parts.whereType<FieldValuePart>().length + inBlocks.length == 1 &&
-        inBlocks.every(
-          (value) => partsIn(value).whereType<TextBlockPart>().length == 1,
-        );
+    return shape._postsSomewhere ? shape : null;
   }
 
   /// The tables [body]'s texts are escaped by.
@@ -654,14 +643,7 @@ final class ApprovalCardShape extends PostShape {
 
   @override
   Map<String, Object?> get _kindJson => {
-    'approvalCard': {
-      'escapeTables': {
-        for (final MapEntry(:key, :value) in escapeTables.entries)
-          key.value: encodeEscapeTable(value),
-      },
-      'body': encodeField(body),
-      'mostBytes': ?mostBytes,
-    },
+    'approvalCard': _encodeCard(escapeTables, encodeField(body), mostBytes),
   };
 
   /// The card that says [content] at [to], its buttons carrying [secrets]: the
@@ -672,24 +654,251 @@ final class ApprovalCardShape extends PostShape {
     required TrajectoryId trajectory,
     required ApprovalCardContent content,
     required ApprovalCardSecrets secrets,
+  }) => admits(to)
+      ? _written(
+          writeCard(
+            body,
+            escapeTables: escapeTables,
+            pinned: to.pinned,
+            trajectory: trajectory,
+            content: content,
+            secrets: secrets,
+          ),
+          mostBytes,
+        )
+      : const CardNotForThisConversation();
+}
+
+/// The shape of a card once it is answered, which replaces it for everyone:
+/// the card's own words and how it ended ([CardResultPart]). It can hold no
+/// secret, by type, so it has no button that works.
+///
+/// It changes the message that was posted and never posts one: the request
+/// names that message, in its address or its body.
+final class AnsweredCardShape extends PostShape {
+  AnsweredCardShape._(
+    super.platform,
+    super.driver,
+    super.delivery,
+    Map<EscapeTableName, EscapeTable> escapeTables,
+    this.body,
+    this.mostBytes,
+    Set<PinName> pinsNotUsed,
+  ) : escapeTables = Map.unmodifiable(escapeTables),
+      pinsNotUsed = Set.unmodifiable(pinsNotUsed),
+      super._();
+
+  /// Null unless [delivery] is by web request; the message being changed is
+  /// named in its address or in [body]; [body] says how the card ended once,
+  /// and shows the fields, the reason and their texts as
+  /// [ApprovalCardShape.of] asks; something is pinned; and nothing in
+  /// [pinsNotUsed] is.
+  static AnsweredCardShape? of({
+    required PlatformName platform,
+    required DriverName driver,
+    required PostDelivery delivery,
+    required Map<EscapeTableName, EscapeTable> escapeTables,
+    required ObjectPart<InAnAnsweredCard> body,
+    int? mostBytes,
+    Set<PinName> pinsNotUsed = const {},
   }) {
-    if (!admits(to)) return const CardNotForThisConversation();
-    final (:card, :tooLong) = writeCard(
-      body,
-      escapeTables: escapeTables,
-      pinned: to.pinned,
-      trajectory: trajectory,
-      content: content,
-      secrets: secrets,
-    );
-    if (card == null) {
-      return CardTooLong(tooLong ?? const WholeCardIsTooLong());
+    final parts = partsIn(body).toList();
+    final namesTheMessage = switch (delivery) {
+      PostAsWebRequests(:final address) =>
+        address.segments.any((segment) => segment is ChangedMessageSegment) ||
+            parts.any((part) => part is ChangedMessagePart),
+      BodiesToPinnedConversation() => false,
+    };
+    if (!namesTheMessage ||
+        parts.whereType<CardResultPart>().length != 1 ||
+        !_showsWhatItIsAbout(parts, escapeTables, mostBytes)) {
+      return null;
     }
-    final most = mostBytes;
-    return most != null && utf8.encode(jsonEncode(card)).length > most
-        ? const CardTooLong(WholeCardIsTooLong())
-        : CardWritten(card);
+    final shape = AnsweredCardShape._(
+      platform,
+      driver,
+      delivery,
+      escapeTables,
+      body,
+      mostBytes,
+      pinsNotUsed,
+    );
+    return shape.pinNames.isEmpty || shape.pinNames.any(pinsNotUsed.contains)
+        ? null
+        : shape;
   }
+
+  /// The tables [body]'s texts are escaped by.
+  final Map<EscapeTableName, EscapeTable> escapeTables;
+
+  final ObjectPart<InAnAnsweredCard> body;
+
+  /// As [ApprovalCardShape.mostBytes].
+  final int? mostBytes;
+
+  /// The pins of the card's conversation that this shape has no use for, such
+  /// as the thread a Slack card is in, since a platform may take nothing but
+  /// the message's id. Signed off by name, so a shape that forgets a pin that
+  /// says which message is meant fits no conversation.
+  final Set<PinName> pinsNotUsed;
+
+  @override
+  Iterable<PinName> get _bodyPins => _pinsInParts(body);
+
+  @override
+  Map<String, Object?> get _kindJson => {
+    'answeredCard': {
+      ..._encodeCard(escapeTables, encodeField(body), mostBytes),
+      if (pinsNotUsed.isNotEmpty)
+        'pinsNotUsed': [for (final name in pinsNotUsed) name.value],
+    },
+  };
+
+  /// Whether [pins] are exactly the ones this shape fills in and the ones it
+  /// says it has no use for ([pinsNotUsed]).
+  @override
+  bool admitsPins(Map<PinName, String> pins) =>
+      pins.length == pinNames.length + pinsNotUsed.length &&
+      pinsNotUsed.every(pins.containsKey) &&
+      _fillsPins(pins, changed: _anyMessage);
+
+  static final _anyMessage = ServerAssignedMessageId.parse('1')!;
+
+  /// The card that replaces [posted], saying [content] and [result]: the very
+  /// message a grant sends, so a connector tests its layout with this.
+  CardWriting write({
+    required PostedMessage posted,
+    required TrajectoryId trajectory,
+    required ApprovalCardContent content,
+    required CardResult result,
+  }) => !admits(posted.to) || !_fillsPins(posted.to.pinMap, changed: posted.id)
+      ? const CardNotForThisConversation()
+      : _written(
+          writeCard(
+            body,
+            escapeTables: escapeTables,
+            pinned: posted.to.pinned,
+            trajectory: trajectory,
+            content: content,
+            result: result,
+            changed: posted.id,
+          ),
+          mostBytes,
+        );
+}
+
+/// One or more pin names, each once: none is written as no field.
+Set<PinName> _decodePinsNotUsed(JsonValue json) {
+  final names = [
+    for (final name in json.asList())
+      parsedOrRefused(name, PinName.parse, WantedValue.pinName),
+  ];
+  final set = names.toSet();
+  return names.isEmpty || set.length != names.length
+      ? refused(json.path, WantedValue.pinsNotUsed)
+      : set;
+}
+
+Map<EscapeTableName, EscapeTable> _decodeEscapeTables(
+  RecordingJsonReader r,
+) => {
+  for (final (:where, :key, :value)
+      in r.object('escapeTables').decodedFields(decodeEscapeTable))
+    EscapeTableName.parse(key) ?? refused(where, WantedValue.escapeTableName):
+        value,
+};
+
+Map<String, Object?> _encodeCard(
+  Map<EscapeTableName, EscapeTable> escapeTables,
+  Map<String, Object?> body,
+  int? mostBytes,
+) => {
+  'escapeTables': {
+    for (final MapEntry(:key, :value) in escapeTables.entries)
+      key.value: encodeEscapeTable(value),
+  },
+  'body': body,
+  'mostBytes': ?mostBytes,
+};
+
+/// What came of writing [card], once [mostBytes] is asked too.
+CardWriting _written(
+  ({JsonObject? card, WhatIsTooLong? tooLong}) written,
+  int? mostBytes,
+) {
+  final (:card, :tooLong) = written;
+  if (card == null) return CardTooLong(tooLong ?? const WholeCardIsTooLong());
+  return mostBytes != null && utf8.encode(jsonEncode(card)).length > mostBytes
+      ? const CardTooLong(WholeCardIsTooLong())
+      : CardWritten(card);
+}
+
+/// Whether a card of [parts] shows what it is about: each field of
+/// `whatItDoes` and of `change` once, with its label and its value, and the
+/// agent's reason at most once, in texts written by [escapeTables] that hide
+/// nothing.
+bool _showsWhatItIsAbout(
+  List<ListEntry> parts,
+  Map<EscapeTableName, EscapeTable> escapeTables,
+  int? mostBytes,
+) {
+  final tables = escapeTables.values.every(
+    (table) => table.replacements.every(
+      (r) =>
+          isInterchangeText(r.$1) &&
+          isInterchangeText(r.$2) &&
+          _shows(r.$1, r.$2),
+    ),
+  );
+  final styles = [
+    for (final part in parts)
+      if (part
+          case WhyPart(:final style) ||
+              CardResultPart(:final style) ||
+              FieldValuePart(:final style) ||
+              TextBlockPart(:final style))
+        style,
+  ];
+  return tables &&
+      styles.every((style) => escapeTables.containsKey(style.escape)) &&
+      (mostBytes == null || mostBytes >= 1) &&
+      parts.whereType<WhyPart>().length <= 1 &&
+      CardFields.values.every(
+        (fields) =>
+            parts
+                .whereType<EachField>()
+                .where((each) => each.fields == fields)
+                .length ==
+            1,
+      ) &&
+      parts.whereType<EachField>().every(_showsALabelAndAValue);
+}
+
+/// Whether a card still shows [character] once it is written as
+/// [replacement]: something visible for a visible one, and something at all
+/// for a space or a line end. A U+200E, which keeps words in order, is
+/// never written as anything else.
+bool _shows(String character, String replacement) =>
+    switch (character.runes.single) {
+      0x200E => false,
+      0x20 || 0x0A => replacement.isNotEmpty,
+      _ =>
+        replacement.runes
+            .map(String.fromCharCode)
+            .any(
+              (one) =>
+                  one.trim().isNotEmpty && showHiddenCharacters(one) == one,
+            ),
+    };
+
+bool _showsALabelAndAValue(EachField each) {
+  final parts = partsIn(each).toList();
+  final inBlocks = parts.whereType<ValueInBlocks>();
+  return parts.whereType<FieldLabelPart>().length == 1 &&
+      parts.whereType<FieldValuePart>().length + inBlocks.length == 1 &&
+      inBlocks.every(
+        (value) => partsIn(value).whereType<TextBlockPart>().length == 1,
+      );
 }
 
 /// What came of writing a card: [CardWritten], or a [CardNotWritten].
@@ -697,8 +906,8 @@ sealed class CardWriting {
   const CardWriting();
 }
 
-/// The whole card, its buttons' secrets in it, so neither it nor its [message]
-/// must ever reach the model or a log.
+/// The whole card. One that isn't answered yet has its buttons' secrets in it,
+/// so neither it nor its [message] must ever reach the model or a log.
 final class CardWritten extends CardWriting {
   const CardWritten(this.message);
 

@@ -38,6 +38,7 @@ void main() {
       liveShape,
       noticeShape,
       cardShape,
+      answeredShape,
     ]) {
       final back = PostShape.fromJson(
         JsonValue.parse(jsonDecode(jsonEncode(shape.toJson()))),
@@ -54,6 +55,7 @@ void main() {
     expect(liveShape.toJson(), liveShapeJson());
     expect(noticeShape.toJson(), noticeShapeJson());
     expect(cardShape.toJson(), cardShapeJson());
+    expect(answeredShape.toJson(), answeredShapeJson());
   });
 
   test('the id is the sha256 of the canonical JSON, whatever order it was '

@@ -8,10 +8,12 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 
 import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
+import 'card_result.dart';
 import 'card_text_layout.dart';
 import 'escape_table.dart';
 import 'post_text.dart';
 import 'refused.dart';
+import 'server_assigned_message_id.dart';
 import 'shape_names.dart';
 
 /// The kind of message a part may be in. A part only one kind has is a
@@ -25,9 +27,16 @@ abstract final class InAPost extends MessageKind {}
 /// anyone else's.
 abstract final class InANotice extends MessageKind {}
 
-/// A card a person approves an action with: the card's own words and its
-/// buttons' secrets, and no place for a connector's.
-abstract final class InACard extends MessageKind {}
+/// A card about an action, before or after a person answers it: the card's own
+/// words, and no place for a connector's.
+sealed class ACardKind extends MessageKind {}
+
+/// A card a person approves an action with, which holds its buttons' secrets.
+abstract final class InACard extends ACardKind {}
+
+/// That card once it is answered, which says how it ended and can hold no
+/// secret, so it can have no button that works.
+abstract final class InAnAnsweredCard extends ACardKind {}
 
 /// What an [EachField] of a card repeats for each field.
 abstract final class InACardField extends MessageKind {}
@@ -139,7 +148,7 @@ final class CardTextStyle {
 }
 
 /// The whole of the agent's reason, in a place of its own.
-final class WhyPart extends MessagePart<InACard> {
+final class WhyPart<K extends ACardKind> extends MessagePart<K> {
   const WhyPart(this.style);
 
   final CardTextStyle style;
@@ -155,6 +164,21 @@ final class CardSecretPart extends MessagePart<InACard> {
   const CardSecretPart(this.button);
 
   final CardButton button;
+}
+
+/// How an answered card ended: `Approved by <name>`, `Refused by <name>` or
+/// `Timed out`.
+final class CardResultPart extends MessagePart<InAnAnsweredCard> {
+  const CardResultPart(this.style);
+
+  final CardTextStyle style;
+}
+
+/// The id of the message being changed, a string, for a platform that takes it
+/// in the body, such as Slack's `ts`. The grant fills it in from what was
+/// posted.
+final class ChangedMessagePart extends MessagePart<InAnAnsweredCard> {
+  const ChangedMessagePart();
 }
 
 /// Which of a card's lists of fields an [EachField] shows.
@@ -184,7 +208,7 @@ enum CardFields {
 
 /// [entries] once for every one of [fields], in order: each shows the field's
 /// label once and its value once. Every field is always there.
-final class EachField implements ListEntry<InACard> {
+final class EachField<K extends ACardKind> implements ListEntry<K> {
   EachField(this.fields, Iterable<ListEntry<InACardField>> entries)
     : entries = List.unmodifiable(entries);
 
@@ -423,7 +447,9 @@ JsonObject? writeNotice(
     PinnedPart() ||
     TrajectoryPart() ||
     ObjectPart() ||
-    ListPart() => null, // every message has these
+    ListPart() ||
+    // Every message has those, and only a card this.
+    WhyPart<ACardKind>() => null,
   },
 ).message(body);
 
@@ -445,6 +471,11 @@ final class FieldIsTooLong extends WhatIsTooLong {
   final CardLabel label;
 }
 
+/// The words that say how the card ended, a person's name among them.
+final class ResultIsTooLong extends WhatIsTooLong {
+  const ResultIsTooLong();
+}
+
 /// The fields and the blocks their values take, together more than a list of
 /// the layout holds.
 final class TooManyBlocks extends WhatIsTooLong {
@@ -459,15 +490,20 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
 
 /// The card [body] is, saying all of [content], or what of it is too long.
 /// Every [CardTextStyle] in it names one of [escapeTables], and [pinned]
-/// gives every pin in it.
-({JsonObject? card, WhatIsTooLong? tooLong}) writeCard(
-  ObjectPart<InACard> body, {
+/// gives every pin in it. [secrets] are there for a card that has buttons, and
+/// [result] and [changed] for one that is answered.
+({JsonObject? card, WhatIsTooLong? tooLong}) writeCard<K extends ACardKind>(
+  ObjectPart<K> body, {
   required Map<EscapeTableName, EscapeTable> escapeTables,
   required String? Function(PinName) pinned,
   required TrajectoryId trajectory,
   required ApprovalCardContent content,
-  required ApprovalCardSecrets secrets,
+  ApprovalCardSecrets? secrets,
+  CardResult? result,
+  ServerAssignedMessageId? changed,
 }) {
+  JsonValue? string(String? text) =>
+      text == null ? null : JsonValue.parse(text);
   WhatIsTooLong? tooLong;
   Null isTooLong(WhatIsTooLong what) {
     tooLong ??= what;
@@ -484,9 +520,9 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
         : JsonValue.parse(written);
   }
 
-  _Writer<K> writer<K extends MessageKind>({
-    required JsonValue? Function(MessagePart<K> part) ownValue,
-    List<Object?>? Function(ListEntry<K> entry)? repeated,
+  _Writer<Kind> writer<Kind extends MessageKind>({
+    required JsonValue? Function(MessagePart<Kind> part) ownValue,
+    List<Object?>? Function(ListEntry<Kind> entry)? repeated,
   }) => _Writer(
     pinned: pinned,
     trajectory: trajectory,
@@ -528,7 +564,9 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
           PinnedPart() ||
           TrajectoryPart() ||
           ObjectPart() ||
-          ListPart() => null, // every message has these
+          ListPart() ||
+          // Every message has those, and only a card itself this.
+          WhyPart<ACardKind>() => null,
         },
         repeated: (entry) =>
             entry is ValueInBlocks ? valueInBlocks(field, entry) : null,
@@ -539,17 +577,25 @@ final class WholeCardIsTooLong extends WhatIsTooLong {
     return items;
   }
 
-  final card = writer<InACard>(
+  final card = writer<K>(
     ownValue: (part) => switch (part) {
       WhyPart(:final style) => whole(content.why, style, const WhyIsTooLong()),
-      CardSecretPart(:final button) => JsonValue.parse(secrets[button].hex),
+      CardSecretPart(:final button) => string(secrets?[button].hex),
+      CardResultPart(:final style) =>
+        result == null
+            ? null
+            : whole(result.words, style, const ResultIsTooLong()),
+      ChangedMessagePart() => string(changed?.value),
       FixedPart() ||
       PinnedPart() ||
       TrajectoryPart() ||
       ObjectPart() ||
       ListPart() => null, // every message has these
     },
-    repeated: (entry) => entry is EachField ? eachField(entry) : null,
+    repeated: (entry) => switch (entry) {
+      final EachField<ACardKind> each => eachField(each),
+      ValueInBlocks() || MessagePart() => null,
+    },
   ).message(body);
   return (
     card: card,
@@ -645,8 +691,10 @@ final class _Writer<K extends MessageKind> {
       case PlacePart() ||
           SentencePart() ||
           WhetherTurnEndsPart() ||
-          WhyPart() ||
+          WhyPart<ACardKind>() ||
           CardSecretPart() ||
+          CardResultPart() ||
+          ChangedMessagePart() ||
           FieldLabelPart() ||
           FieldValuePart() ||
           TextBlockPart():
@@ -700,6 +748,8 @@ Iterable<ListEntry> partsIn(ListEntry entry) sync* {
         WhetherTurnEndsPart() ||
         WhyPart() ||
         CardSecretPart() ||
+        CardResultPart() ||
+        ChangedMessagePart() ||
         FieldLabelPart() ||
         FieldValuePart() ||
         TextBlockPart():
@@ -719,6 +769,10 @@ ObjectPart<InANotice> decodeNoticeBody(JsonValue json) =>
 ObjectPart<InACard> decodeCardBody(JsonValue json) =>
     _decodeBody(json, _cardsOwn);
 
+/// [json] read back as the body [encodeField] wrote for an answered card.
+ObjectPart<InAnAnsweredCard> decodeAnsweredCardBody(JsonValue json) =>
+    _decodeBody(json, _answeredCardsOwn);
+
 /// Reads what only one kind of message has: [field], a value in an object or
 /// a list, and [entry], a list entry that isn't a part. Each gives null when
 /// the object read is none of them.
@@ -730,6 +784,10 @@ typedef _Own<K extends MessageKind> = ({
 const _Own<InAPost> _postsOwn = (field: _postField, entry: _noEntry);
 const _Own<InANotice> _noticesOwn = (field: _noticeField, entry: _noEntry);
 const _Own<InACard> _cardsOwn = (field: _cardField, entry: _cardEntry);
+const _Own<InAnAnsweredCard> _answeredCardsOwn = (
+  field: _answeredCardField,
+  entry: _cardEntry,
+);
 const _Own<InACardField> _fieldsOwn = (field: _fieldField, entry: _fieldEntry);
 const _Own<InATextBlock> _blocksOwn = (field: _blockField, entry: _noEntry);
 
@@ -749,7 +807,19 @@ MessageField<InACard>? _cardField(RecordingJsonReader r) {
   return null;
 }
 
-ListEntry<InACard>? _cardEntry(RecordingJsonReader r) => r.has('eachField')
+MessageField<InAnAnsweredCard>? _answeredCardField(RecordingJsonReader r) {
+  if (r.has('why')) return WhyPart(_decodeStyle(r.value('why')));
+  if (r.has('result')) return CardResultPart(_decodeStyle(r.value('result')));
+  if (r.has('changedMessage')) {
+    final changed = r.object('changedMessage');
+    if (changed.isNotEmpty) refused(changed.path, WantedValue.messagePart);
+    return const ChangedMessagePart();
+  }
+  return null;
+}
+
+ListEntry<K>? _cardEntry<K extends ACardKind>(RecordingJsonReader r) =>
+    r.has('eachField')
     ? r
           .object('eachField')
           .strictly(
@@ -1001,6 +1071,8 @@ Map<String, Object?> encodeField(MessageField field) => switch (field) {
   OnLastMessageOnly(:final part) => {'onLastMessageOnly': encodeField(part)},
   WhyPart(:final style) => {'why': _encodeStyle(style)},
   CardSecretPart(:final button) => {'cardSecret': button.wire},
+  CardResultPart(:final style) => {'result': _encodeStyle(style)},
+  ChangedMessagePart() => {'changedMessage': <String, Object?>{}},
   FieldLabelPart() => {'fieldLabel': <String, Object?>{}},
   FieldValuePart(:final style) => {'fieldValue': _encodeStyle(style)},
   TextBlockPart(:final style) => {'textBlock': _encodeStyle(style)},

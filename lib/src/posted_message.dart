@@ -56,7 +56,7 @@ WebPath? editPath(WebPath postedTo, ServerAssignedMessageId id) {
   if (posted.isEmpty ||
       posted.endsWith('/') ||
       posted.contains('?') ||
-      _someSegmentDecodesToStructure(posted) ||
+      someSegmentDecodesToStructure(posted) ||
       !_editableId.hasMatch(id.value)) {
     return null;
   }
@@ -65,7 +65,7 @@ WebPath? editPath(WebPath postedTo, ServerAssignedMessageId id) {
 
 /// Whether a segment of [path], once a server percent-decodes it, holds a
 /// separator, query or fragment mark or is a dot segment.
-bool _someSegmentDecodesToStructure(String path) {
+bool someSegmentDecodesToStructure(String path) {
   for (final segment in path.substring(1).split('/')) {
     final String decoded;
     try {

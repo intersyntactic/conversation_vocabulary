@@ -378,8 +378,7 @@ void main() {
           }),
         ),
         refusedAs(
-          '`granted.shape` is not the shape of a post, an approval card or a '
-          'notice',
+          '`granted.shape` is not the shape of a post, a card or a notice',
         ),
       );
     });

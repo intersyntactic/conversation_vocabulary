@@ -11,6 +11,7 @@ import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart';
 
 import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
+import 'card_result.dart';
 import 'message_parts.dart' show WholeCardIsTooLong;
 import 'drawn_post.dart';
 import 'post_address.dart';
@@ -27,7 +28,8 @@ final postContentType = ContentType.parse('application/json; charset=utf-8')!;
 // a well-formed media type
 
 /// A message the flight director granted, a post ([OrdinaryPostGrant]), an
-/// approval card ([ApprovalCardGrant]) or a notice ([NoticeGrant]): carried by the shape's [driver]
+/// approval card ([ApprovalCardGrant]), that card once answered
+/// ([AnsweredCardGrant]) or a notice ([NoticeGrant]): carried by the shape's [driver]
 /// as [sending] says, as web requests to the address [shape] and [to] fill
 /// in, as [asAccount], or as bodies to the conversation [to] pins.
 ///
@@ -75,6 +77,32 @@ sealed class GrantToPost {
         )) {
           CardGranted(:final grant) => grant,
           CardNotGranted() => refused(json.path, WantedValue.approvalCardGrant),
+        };
+      case final AnsweredCardShape shape:
+        return switch (AnsweredCardGrant._granting(
+          shape: shape,
+          asAccount: asAccount,
+          trajectory: parsedOrRefused(
+            r.value('trajectory'),
+            TrajectoryId.parse,
+            WantedValue.trajectoryId,
+          ),
+          content: ApprovalCardContent.fromJson(r.value('content')),
+          posted: PostedMessage.answering(
+            to,
+            parsedOrRefused(
+              r.value('changedMessage'),
+              ServerAssignedMessageId.parse,
+              WantedValue.serverAssignedMessageId,
+            ),
+          ),
+          result: CardResult.fromJson(r.value('result')),
+        )) {
+          AnsweredCardGranted(:final grant) => grant,
+          AnsweredCardNotGranted() => refused(
+            json.path,
+            WantedValue.answeredCardGrant,
+          ),
         };
       case final NoticeShape shape:
         return NoticeGrant.of(
@@ -287,6 +315,141 @@ final class ApprovalCardGrant extends GrantToPost {
   });
 }
 
+/// What came of granting a change to an answered card: [AnsweredCardGranted],
+/// or [AnsweredCardNotGranted] with why.
+sealed class AnsweredCardGranting {
+  const AnsweredCardGranting();
+}
+
+final class AnsweredCardGranted extends AnsweredCardGranting {
+  const AnsweredCardGranted(this.grant);
+
+  final AnsweredCardGrant grant;
+}
+
+/// Nothing was granted, so the card stays as it was: what it says is too long
+/// for the shape, or the shape can't change that message.
+final class AnsweredCardNotGranted extends AnsweredCardGranting {
+  const AnsweredCardNotGranted(this.why);
+
+  final CardNotWritten why;
+}
+
+/// A change to one approval card's message, granted under an
+/// [AnsweredCardShape]: it says what the card said and how it ended, and has
+/// no secret in it. Sending it twice changes nothing more.
+final class AnsweredCardGrant extends GrantToPost {
+  const AnsweredCardGrant._(
+    this.shape,
+    super.to,
+    super.asAccount,
+    super.trajectory,
+    this.content,
+    this.changedMessage,
+    this.result,
+    super.sending,
+  ) : super._();
+
+  /// The change of [card], which was posted as [posted] and ended as [result].
+  /// Everything but how it looks, how it ended and which message it is comes
+  /// from [card], so a change can name no other conversation, account,
+  /// trajectory or words.
+  ///
+  /// **[posted] must be read from [card]'s own recorded outcome.** Nothing here
+  /// can tell it from another message in the same conversation, and a change
+  /// would replace that one.
+  ///
+  /// [CardNotForThisConversation] when [posted] isn't in [card]'s
+  /// conversation, when [shape] names another driver than the one that posted
+  /// it, or when it can't change that message.
+  static AnsweredCardGranting of({
+    required AnsweredCardShape shape,
+    required ApprovalCardGrant card,
+    required PostedMessage posted,
+    required CardResult result,
+  }) => posted.to != card.to || shape.driver != card.driver
+      ? const AnsweredCardNotGranted(CardNotForThisConversation())
+      : _granting(
+          shape: shape,
+          asAccount: card.asAccount,
+          trajectory: card.trajectory,
+          content: card.content,
+          posted: posted,
+          result: result,
+        );
+
+  static AnsweredCardGranting _granting({
+    required AnsweredCardShape shape,
+    required Account asAccount,
+    required TrajectoryId trajectory,
+    required ApprovalCardContent content,
+    required PostedMessage posted,
+    required CardResult result,
+  }) {
+    final JsonObject message;
+    switch (shape.write(
+      posted: posted,
+      trajectory: trajectory,
+      content: content,
+      result: result,
+    )) {
+      case final CardNotWritten why:
+        return AnsweredCardNotGranted(why);
+      case CardWritten(message: final written):
+        message = written;
+    }
+    final sending = _sendingOf(shape, posted.to, asAccount, [
+      message,
+    ], changed: posted.id);
+    if (sending == null) {
+      return const AnsweredCardNotGranted(CardNotForThisConversation());
+    }
+    final grant = _ifRecordable(
+      AnsweredCardGrant._(
+        shape,
+        posted.to,
+        asAccount,
+        trajectory,
+        content,
+        posted.id,
+        result,
+        sending,
+      ),
+    );
+    return grant == null
+        ? const AnsweredCardNotGranted(CardTooLong(WholeCardIsTooLong()))
+        : AnsweredCardGranted(grant);
+  }
+
+  @override
+  final AnsweredCardShape shape;
+
+  /// What the card said, and still says.
+  final ApprovalCardContent content;
+
+  /// The message that changes: the card's, in the conversation [to] names.
+  final ServerAssignedMessageId changedMessage;
+
+  final CardResult result;
+
+  /// This grant as the logbook holds it:
+  ///
+  ///     {"shape": <post shape>, "to": <post endpoint>,
+  ///      "asAccount": <account>, "trajectory": <id>,
+  ///      "content": <card content>, "changedMessage": <message id>,
+  ///      "result": <card result>}
+  @override
+  JsonObject toJson() => JsonObject.of({
+    'shape': shape.toJson(),
+    'to': encodePostEndpoint(to),
+    'asAccount': encodeAccount(asAccount),
+    'trajectory': trajectory.hex,
+    'content': content.toJson(),
+    'changedMessage': changedMessage.value,
+    'result': result.toJson(),
+  });
+}
+
 /// A notice granted under a [NoticeShape]: our side wrote all of it, so there
 /// is no drawing and no connector had a say in it.
 final class NoticeGrant extends GrantToPost {
@@ -365,11 +528,12 @@ PostSending? _sendingOf(
   PostShape shape,
   PostEndpoint to,
   Account asAccount,
-  List<JsonObject> bodies,
-) {
+  List<JsonObject> bodies, {
+  ServerAssignedMessageId? changed,
+}) {
   switch (shape.delivery) {
-    case PostAsWebRequests(:final address, :final response):
-      final filled = address.filledIn(to.pinned);
+    case PostAsWebRequests(:final address, :final response, :final method):
+      final filled = address.filledIn(to.pinned, changed: changed);
       if (filled == null) return null;
       final requests = <GrantedRequest>[];
       for (final b in bodies) {
@@ -380,7 +544,7 @@ PostSending? _sendingOf(
           GrantedRequest.under(
             ProposedRequest.change(
               filled.origin,
-              method: ChangingMethod.post,
+              method: method.method,
               path: filled.path,
               account: asAccount,
               body: text,
@@ -392,7 +556,7 @@ PostSending? _sendingOf(
           // KeepsJsonFields to any that keeps text, as this one does.
         );
       }
-      return PostSentAsWebRequests._(to, requests, response);
+      return PostSentAsWebRequests._(to, requests, response, changed);
     case BodiesToPinnedConversation(:final conversation):
       return PostBodiesToConversation._(
         to,
@@ -416,12 +580,16 @@ final class PostSentAsWebRequests extends PostSending {
     this._to,
     Iterable<GrantedRequest> requests,
     this.readingRule,
+    this._changed,
   ) : requests = List.unmodifiable(requests);
 
   final PostEndpoint _to;
 
   /// What is sent, in order: the only requests a driver may send.
   final List<GrantedRequest> requests;
+
+  /// The message these change; null when they post new ones.
+  final ServerAssignedMessageId? _changed;
 
   /// How each response is read: the shape's rule.
   final CreationReadingRule readingRule;
@@ -430,7 +598,10 @@ final class PostSentAsWebRequests extends PostSending {
   /// [readingRule]'s reading, each id it read a message as. Fewer outcomes
   /// than [requests] is a post that stopped partway, even when every one
   /// sent posted, since the rest were never sent, unless [readingRule]
-  /// found that nothing ran: that [NothingRan] is returned as it is.
+  /// found that nothing ran: that [NothingRan] is returned as it is. For a
+  /// change, an answer that names any message but the one being changed is
+  /// one that stopped partway; and a 2xx that names none is done, unless
+  /// [readingRule] says the site tells success in the body.
   ///
   /// Throws an [ArgumentError] when [sent] holds more outcomes than
   /// [requests]: a driver sends only a grant's requests, so that can only be
@@ -444,7 +615,17 @@ final class PostSentAsWebRequests extends PostSending {
         'more outcomes than the $granted requests granted',
       );
     }
-    final read = readingRule.outcomeOf(sent);
+    final read = switch (sent) {
+      [Ran(output: SuccessfulResponse())]
+          when _changed != null && readingRule.okField == null =>
+        switch (readingRule.outcomeOf(sent)) {
+          // A 2xx this rule can't read an id in is still a 2xx.
+          StoppedPartway() => null,
+          final read && (Ran() || NothingRan()) => read,
+        },
+      _ => readingRule.outcomeOf(sent),
+    };
+    if (read == null) return Ran([PostedMessage.answering(_to, _changed!)]);
     if (sent.length == granted) return _postedMessages(read, _posted);
     final first = sent.length + 1;
     final unsent = first == granted
@@ -466,11 +647,13 @@ final class PostSentAsWebRequests extends PostSending {
     }, _posted);
   }
 
-  /// The message [id] names, or null when it isn't a message id.
+  /// The message [id] names, or null when it isn't a message id, or isn't the
+  /// message being changed.
   PostedMessage? _posted(CreatedId id) =>
       switch (ServerAssignedMessageId.parse(id.value)) {
-        final id? => PostedMessage.answering(_to, id),
-        null => null,
+        final id? when _changed == null || id == _changed =>
+          PostedMessage.answering(_to, id),
+        _ => null,
       };
 }
 
@@ -565,7 +748,10 @@ Outcome<List<PostedMessage>> _postedMessages(
   }
   if (why == null && refused.isEmpty) return Ran(List.unmodifiable(messages));
   return StoppedPartway(
-    why: [?why, for (final id in refused) 'not a message id: $id'].join('; '),
+    why: [
+      ?why,
+      for (final id in refused) 'not the id of a message here: $id',
+    ].join('; '),
     done: List.unmodifiable(messages),
     whatWouldFixIt: whatWouldFixIt,
   );
