@@ -29,6 +29,7 @@ export 'src/address_in_external_system.dart';
 export 'src/approval_card_content.dart';
 export 'src/approval_card_secret.dart';
 export 'src/approval_card_secret_sha256.dart';
+export 'src/card_result.dart';
 export 'src/card_text_layout.dart' hide wholeText;
 export 'src/conversation_kind.dart';
 export 'src/drawn_post.dart';
@@ -38,6 +39,7 @@ export 'src/input_field_id.dart';
 export 'src/live_text_outcome.dart';
 export 'src/message_parts.dart'
     hide
+        decodeAnsweredCardBody,
         decodeCardBody,
         decodeEscapeTable,
         decodeNoticeBody,

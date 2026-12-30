@@ -114,6 +114,12 @@ does with one (a date, a symbol, a line too long) only a test on a real device
 finds, and each connector has those, on cards `ApprovalCardShape.write` gives.
 A card that doesn't fit is refused whole, never cut short.
 
+An **answered card** replaces the one that was posted, for everyone: the same
+words, how it ended and no buttons. Its `AnsweredCardShape` can hold no secret,
+by type. An `AnsweredCardGrant` is made only from the card's own grant and the
+message it was posted as, so it can name no other conversation, account, words
+or message.
+
 A **notice** that something was refused is all our side's: its
 `NoticeShape` has no places, by type, no connector draws it, and its sentence
 is the flight director's. So an agent's post can't be drawn as a notice. It
@@ -194,6 +200,14 @@ driver, the place and the shape. A driver that shows live text must hold one.
   `write(…)` gives a `CardWriting`: `CardWritten`, `CardTooLong` with what is
   too long, or `CardNotForThisConversation`. A signer checks that nothing a
   person must see sits in a field they don't, such as a notification fallback.
+- `AnsweredCardShape`: a card's parts but for the secrets, and:
+  - `CardResultPart`, once: `Approved by <name>`, `Refused by <name>` or
+    `Timed out`. It never says whether the action then worked.
+  - `ChangedMessagePart` in the body, or `ChangedMessageSegment` in the
+    address: the id of the message being changed, which the grant fills in.
+  - Its web request may be a `PUT` or a `PATCH` (`MethodOfRequest`). No other
+    kind of shape may use another method than `POST`, or name a message.
+  - It admits a conversation that pins more than it names, such as a thread.
 - `PostEndpoint`: where posts into a conversation go, its `platform` (a
   `PlatformName`) and the values the conversation pins (`pinned(name)`,
   `pins`), never which shape: a platform may have several, such as Slack's
@@ -228,6 +242,11 @@ driver, the place and the shape. A driver that shows live text must hold one.
   - `ApprovalCardGrant.of(shape:, to:, asAccount:, trajectory:, content:,
     cardSecrets:)`: a `CardGranting`, either `CardGranted` or `CardNotGranted`
     with why. There is no drawing and no request for one.
+  - `AnsweredCardGrant.of(shape:, card:, posted:, result:)`: an
+    `AnsweredCardGranting`. `card` is the `ApprovalCardGrant`, `posted` the
+    `PostedMessage` it became and `result` a `CardResult`: `CardApproved`,
+    `CardRefused`, each with a `CardPersonName` from the agency's own list of
+    people, or `CardTimedOut`.
   - `NoticeGrant.of(shape:, to:, asAccount:, trajectory:, notice:)`, whose
     `RefusalNotice` is a `sentence` and the `turn` after it: `goesOn`, `ends`
     or `agentStopped`. There

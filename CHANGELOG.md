@@ -32,6 +32,11 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   - A long run of characters gets places to wrap (`wrapEvery`), since phones
     cut one off.
   - The limits are the shape's: each text's, a list's and the whole card's.
+- **An answered card changes for everyone** (Nick, 28 and 30 Dec):
+  `AnsweredCardGrant` replaces a posted card with the same words, how it ended
+  (`CardResult`) and no secrets, in an `AnsweredCardShape` (`answeredCard`).
+  `PostAsWebRequests` has a `method` and an address may name the message being
+  changed, both for this kind of shape alone.
 - **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
   a `RefusalNotice`, the flight director's sentence and whether the refusal
   ends the turn, in a `NoticeShape`. No connector draws it. When the agent was

@@ -69,6 +69,11 @@ final _valid = <String, (JsonObject, void Function(JsonObject))>{
     GrantToPost.fromJson,
   ),
   'a granted card': (grantedCard().toJson(), GrantToPost.fromJson),
+  'an answered card shape': (answeredShape.toJson(), PostShape.fromJson),
+  'how a card ended': (
+    CardApproved(CardPersonName.of('Nick')!).toJson(),
+    CardResult.fromJson,
+  ),
   'a card\'s content': (card().toJson(), ApprovalCardContent.fromJson),
   'a drawn post': (
     drawn([
@@ -236,6 +241,21 @@ void main() {
           ],
         ),
       ),
+    ),
+    'the name of who answered a card': () =>
+        CardResult.fromJson(JsonValue.parse({'approvedBy': '$_secret\u200B'})),
+    'a method': () => PostShape.fromJson(
+      JsonValue.parse({
+        ...answeredShapeJson(),
+        'webRequests': {
+          'method': _secret,
+          'address': {
+            'base': {'literal': 'https://slack.com/api/'},
+            'segments': <Object?>[],
+          },
+          'response': slackReadingRule.toJson(),
+        },
+      }),
     ),
     'a card\'s label': () => ApprovalCardContent.fromJson(
       JsonValue.parse({

@@ -7,9 +7,10 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_web_address_vocabulary/is_web_address_vocabulary.dart'
     show AddressPrefix, HttpsOrigin, Origin, PathPrefix, WebPath;
 import 'package:is_web_request_vocabulary/is_web_request_vocabulary.dart'
-    show CreationReadingRule;
+    show ChangingMethod, CreationReadingRule;
 
 import 'refused.dart';
+import 'server_assigned_message_id.dart';
 import 'shape_names.dart';
 
 /// How a shape's bodies leave, by the shape's driver: as web requests to an
@@ -19,29 +20,61 @@ sealed class PostDelivery {
   const PostDelivery();
 }
 
-/// Each body sent as one HTTPS POST to [address], following no redirect,
-/// and each response read by [response].
-final class PostAsWebRequests extends PostDelivery {
-  PostAsWebRequests._(this.address, this.response);
+/// How a request that changes a message already posted does it. Never a
+/// DELETE: an answered card is changed, not taken away.
+enum MethodOfRequest {
+  post('post', ChangingMethod.post),
+  put('put', ChangingMethod.put),
+  patch('patch', ChangingMethod.patch);
 
-  /// Posts to [base] then [segments], read by [response]; null when a
+  const MethodOfRequest(this.wire, this.method);
+
+  /// The method as a shape's JSON writes it.
+  final String wire;
+
+  final ChangingMethod method;
+
+  /// The method whose [wire] is [s]; null unless one is.
+  static MethodOfRequest? parse(String s) {
+    for (final method in values) {
+      if (method.wire == s) return method;
+    }
+    return null;
+  }
+}
+
+/// Each body sent as one HTTPS request to [address], following no redirect,
+/// and each response read by [response]. The request is a POST, except that a
+/// shape for changing a message may name another [method].
+final class PostAsWebRequests extends PostDelivery {
+  PostAsWebRequests._(this.address, this.response, this.method);
+
+  /// Requests to [base] then [segments], read by [response]; null when a
   /// literal segment holds text JSON can't carry.
   static PostAsWebRequests? of({
     required AddressBase base,
     required List<PathSegment> segments,
     required CreationReadingRule response,
+    MethodOfRequest method = MethodOfRequest.post,
   }) =>
       segments.every(
         (segment) => switch (segment) {
           LiteralSegment(:final text) => isInterchangeText(text),
-          PinnedSegment() => true,
+          PinnedSegment() || ChangedMessageSegment() => true,
         },
       )
-      ? PostAsWebRequests._(PostAddress._(base, segments), response)
+      ? PostAsWebRequests._(PostAddress._(base, segments), response, method)
       : null;
 
   final PostAddress address;
   final CreationReadingRule response;
+  final MethodOfRequest method;
+
+  /// Whether this can only change a message: by its method, or by an address
+  /// that names one. Only a shape for an answered card may.
+  bool get changesAMessage =>
+      method != MethodOfRequest.post ||
+      address.segments.any((segment) => segment is ChangedMessageSegment);
 }
 
 /// Each body handed to the shape's driver for the conversation the pin
@@ -65,7 +98,15 @@ final class PostAddress {
   /// when a pin is missing, a pinned segment doesn't admit its value, or the
   /// result isn't a path the address vocabulary takes, such as one holding a
   /// `..` segment.
-  ({Origin origin, WebPath path})? filledIn(String? Function(PinName) pins) {
+  ///
+  /// [changed] is the message a [ChangedMessageSegment] names; null too when
+  /// there is such a segment and no [changed], or one whose id isn't 1 to 256
+  /// of `A`-`Z`, `a`-`z`, `0`-`9`, `_` or `-`, which no server can read as
+  /// anything but one segment.
+  ({Origin origin, WebPath path})? filledIn(
+    String? Function(PinName) pins, {
+    ServerAssignedMessageId? changed,
+  }) {
     final prefix = switch (base) {
       LiteralBase(:final prefix) => prefix,
       PinnedBase(:final name) => switch (pins(name)) {
@@ -82,6 +123,10 @@ final class PostAddress {
           final pinned? when admits(pinned) => pinned,
           _ => null,
         },
+        ChangedMessageSegment() => switch (changed?.value) {
+          final id? when _oneSegment.hasMatch(id) => id,
+          _ => null,
+        },
       };
       if (text == null || text.isEmpty) return null;
       encoded.add(Uri.encodeComponent(text));
@@ -92,6 +137,8 @@ final class PostAddress {
     return path == null ? null : (origin: prefix.origin, path: path);
   }
 }
+
+final _oneSegment = RegExp(r'^[A-Za-z0-9_-]{1,256}$');
 
 /// The start of a shape's address: fixed, or pinned within signed-off
 /// prefixes.
@@ -185,6 +232,12 @@ final class PinnedSegment extends PathSegment {
   bool admits(String value) => oneOf?.contains(value) ?? true;
 }
 
+/// The id of the message being changed, as one segment, such as Teams'
+/// `activities/<id>`. The grant fills it in from what was posted.
+final class ChangedMessageSegment extends PathSegment {
+  const ChangedMessageSegment();
+}
+
 /// Every name [delivery] needs a conversation to pin.
 Iterable<PinName> pinsOfDelivery(PostDelivery delivery) => switch (delivery) {
   PostAsWebRequests(:final address) => [
@@ -198,8 +251,9 @@ Iterable<PinName> pinsOfDelivery(PostDelivery delivery) => switch (delivery) {
 /// [delivery] as the one field a shape's JSON holds it in.
 Map<String, Object?> encodeDelivery(PostDelivery delivery) =>
     switch (delivery) {
-      PostAsWebRequests(:final address, :final response) => {
+      PostAsWebRequests(:final address, :final response, :final method) => {
         'webRequests': {
+          if (method != MethodOfRequest.post) 'method': method.wire,
           'address': {
             'base': switch (address.base) {
               LiteralBase(:final prefix) => {
@@ -217,6 +271,9 @@ Map<String, Object?> encodeDelivery(PostDelivery delivery) =>
                   PinnedSegment(:final name, :final oneOf) => {
                     'pinned': name.value,
                     'oneOf': ?oneOf,
+                  },
+                  ChangedMessageSegment() => {
+                    'changedMessage': <String, Object?>{},
                   },
                 },
             ],
@@ -244,9 +301,22 @@ PostAsWebRequests decodeWebRequests(JsonValue json) =>
             base: base,
             segments: segments,
             response: CreationReadingRule.fromJson(r.value('response')),
+            // Written only when it isn't a POST, so each has one form.
+            method: r.has('method')
+                ? parsedOrRefused(
+                    r.value('method'),
+                    _methodWritten,
+                    WantedValue.methodOfRequest,
+                  )
+                : MethodOfRequest.post,
           ) ??
           refused(json.path, WantedValue.webRequests);
     });
+
+MethodOfRequest? _methodWritten(String s) => switch (MethodOfRequest.parse(s)) {
+  MethodOfRequest.post || null => null,
+  final method && (MethodOfRequest.put || MethodOfRequest.patch) => method,
+};
 
 /// [json] read back as [encodeDelivery] wrote a [BodiesToPinnedConversation].
 BodiesToPinnedConversation decodeToConversation(JsonValue json) =>
@@ -300,6 +370,11 @@ AddressBase _decodeBase(JsonValue json) => json.asObject().strictly((r) {
 });
 
 PathSegment _decodeSegment(JsonValue json) => json.asObject().strictly((r) {
+  if (r.has('changedMessage')) {
+    final changed = r.object('changedMessage');
+    if (changed.isNotEmpty) refused(changed.path, WantedValue.pathSegment);
+    return const ChangedMessageSegment();
+  }
   if (r.has('literal')) {
     final at = r.value('literal');
     return LiteralSegment.of(at.asString()) ??
