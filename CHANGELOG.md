@@ -55,6 +55,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   other value is not admitted. One WhatsApp Business token can post from
   every number on its account, and this holds a post to the numbers signed
   off. A set is never empty and never repeats a value.
+- **`postContentType` is a `MediaType`** from is_media_type ^0.1.0, as
+  is_web_request_vocabulary's content types now are.
 - A granted post's request bodies are `TextRequestBody`s, encoded from the
   messages the grant wrote. A post never carries a built file: nothing
   in a grant can name one.

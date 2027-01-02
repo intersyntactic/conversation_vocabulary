@@ -4,6 +4,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_account_vocabulary/is_account_vocabulary.dart';
 import 'package:is_logbook_vocabulary/is_logbook_vocabulary.dart'
     show DriverName;
+import 'package:is_media_type/is_media_type.dart' show MediaType;
 import 'package:is_node_vocabulary/is_node_vocabulary.dart'
     show EntryId, TrajectoryId;
 import 'package:is_outcome_vocabulary/is_outcome_vocabulary.dart';
@@ -24,7 +25,7 @@ import 'refused.dart';
 
 /// The content type of every post request: JSON with its charset. One
 /// value, so whoever builds a post from its grant sends the same bytes.
-final postContentType = ContentType.parse('application/json; charset=utf-8')!;
+final postContentType = MediaType.parse('application/json; charset=utf-8')!;
 // a well-formed media type
 
 /// A message the flight director granted, a post ([OrdinaryPostGrant]), an
