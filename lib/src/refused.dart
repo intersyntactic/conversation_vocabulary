@@ -150,7 +150,8 @@ enum WantedValue {
   whyNotDrawn(
     WantedPhrase(
       'a reason nothing was drawn: tooManyMessages of 2 or more, tooLong '
-      'with a length over its most, or unknownShape',
+      'with a length over its most, drawingTookTooLong with a limit of 1 or '
+      'more, or unknownShape',
     ),
   ),
   ordinaryPostGrant(

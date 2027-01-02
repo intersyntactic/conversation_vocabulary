@@ -44,6 +44,7 @@ void main() {
       for (final why in <WhyNotDrawn>[
         TooManyMessages.of(140)!,
         TooLong.of(length: 100001, most: 100000)!,
+        DrawingTookTooLong.of(const Duration(seconds: 5))!,
         const UnknownShape(),
       ])
         _refusal(why),
@@ -117,6 +118,12 @@ void main() {
         'drawingRequest': drawingRequest.hex,
         'refused': {'tooManyMessages': 140},
       });
+      expect(
+        DrawingTookTooLong.of(const Duration(seconds: 5))!.toJson().toJson(),
+        {
+          'drawingTookTooLong': {'limitInMilliseconds': 5000},
+        },
+      );
       expect(TooLong.of(length: 12, most: 10)!.toJson().toJson(), {
         'tooLong': {'length': 12, 'most': 10},
       });
@@ -131,6 +138,18 @@ void main() {
       expect(TooLong.of(length: 10, most: 10), isNull);
       expect(TooLong.of(length: 11, most: 10), isNotNull);
       expect(TooLong.of(length: 1, most: -1), isNull);
+      for (final none in [
+        Duration.zero,
+        const Duration(microseconds: 999),
+        const Duration(seconds: -1),
+      ]) {
+        expect(DrawingTookTooLong.of(none), isNull);
+      }
+      expect(
+        DrawingTookTooLong.of(const Duration(microseconds: 1999))?.limit,
+        const Duration(milliseconds: 1),
+        reason: 'as it reads back',
+      );
     });
 
     test('gives no reason outside the closed set, and only one', () {
@@ -139,6 +158,13 @@ void main() {
         {
           'tooLong': {'length': 1, 'most': 1},
         },
+        {
+          'drawingTookTooLong': {'limitInMilliseconds': 0},
+        },
+        {
+          'drawingTookTooLong': {'limitInMilliseconds': 5000, 'x': 1},
+        },
+        {'drawingTookTooLong': 5000},
         {
           'unknownShape': {'text': 'try again with this'},
         },

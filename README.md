@@ -228,7 +228,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
   - `DrawnPost`: the `MessageContents` of each message, by `PlaceName`.
   - `RefusedToDraw`, with a `WhyNotDrawn` from a closed set:
     `TooManyMessages` (how many the post would take), `TooLong` (the length
-    and the most the platform takes, in the connector's units) or
+    and the most the platform takes, in the connector's units),
+    `DrawingTookTooLong` (our program ran past its time limit) or
     `UnknownShape`. The flight director turns it into a deny.
 - `LiveTextOutcome`: the outcome a driver writes for a live permission it
   took, `{"liveTextPermission": …, "result": …}`. The result's output is

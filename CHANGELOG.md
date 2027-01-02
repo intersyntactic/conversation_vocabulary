@@ -43,7 +43,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   ends the turn, in a `NoticeShape`. No connector draws it.
 - **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
   **`WhyNotDrawn` is sealed**:
-  `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.
+  `TooManyMessages`, `TooLong` and `DrawingTookTooLong`, each with its numbers,
+  and `UnknownShape`.
 - **`GrantToPost` is sealed**: `OrdinaryPostGrant`, which doesn't hold the
   agent's text, `ApprovalCardGrant` and `NoticeGrant`.
 - **Gone, since nothing uses them now**: templates and body nodes, text
