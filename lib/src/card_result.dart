@@ -87,18 +87,24 @@ sealed class CardResult {
 final class CardApproved extends CardResult {
   const CardApproved(this.by);
 
+  /// What stands before the name.
+  static const before = 'Approved by ';
+
   final CardPersonName by;
 
   @override
   JsonObject toJson() => JsonObject.of({'approvedBy': by.shown});
 
   @override
-  PostText get words => _words('Approved by ${by.shown}');
+  PostText get words => _words('$before${by.shown}');
 }
 
 /// [by] refused it.
 final class CardRefused extends CardResult {
   const CardRefused(this.by);
+
+  /// What stands before the name.
+  static const before = 'Refused by ';
 
   final CardPersonName by;
 
@@ -106,7 +112,7 @@ final class CardRefused extends CardResult {
   JsonObject toJson() => JsonObject.of({'refusedBy': by.shown});
 
   @override
-  PostText get words => _words('Refused by ${by.shown}');
+  PostText get words => _words('$before${by.shown}');
 }
 
 /// Nobody answered in time.

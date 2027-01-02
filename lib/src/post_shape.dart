@@ -663,7 +663,7 @@ final class AnsweredCardShape extends PostShape {
   /// and shows the fields, the reason and their texts as
   /// [ApprovalCardShape.of] asks; there is room to say how it ended for
   /// anyone whose name is at most [longestPersonNameOnACard] letters, digits,
-  /// spaces and hyphens; something is pinned; and nothing in [pinsNotUsed]
+  /// spaces and hyphens, whichever they are; something is pinned; and nothing in [pinsNotUsed]
   /// is.
   static AnsweredCardShape? of({
     required PlatformName platform,
@@ -810,41 +810,26 @@ CardWriting _written(
 /// Whether [style] has room for how a card ended, whoever answered it: a card
 /// that went out could otherwise never say it was answered. [table] is the
 /// one it names.
-bool _hasRoomForAnyResult(CardTextStyle style, EscapeTable table) =>
-    [
-      const CardTimedOut(),
-      for (final name in _longestNamesOnceWrittenBy(table)) ...[
-        CardApproved(name),
-        CardRefused(name),
-      ],
-    ].every(
-      (result) =>
-          wholeText(result.words.value, table, style.wrapEvery).length <=
-          style.maxLength,
-    );
-
-/// The names of [longestPersonNameOnACard] characters that [table] writes
-/// longest: the letter or digit it makes longest, in one run, and with a space
-/// or a hyphen after each, which may be escaped and wrapped too.
-Iterable<CardPersonName> _longestNamesOnceWrittenBy(EscapeTable table) {
-  const lettersAndDigits =
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  final longest = lettersAndDigits
+///
+/// It asks for room for the longest a name could be written, every character
+/// the longest that [table] makes any, and a place to wrap before each. So a
+/// shape a little too short for that is refused even if no name needs it all.
+bool _hasRoomForAnyResult(CardTextStyle style, EscapeTable table) {
+  int written(String text) => wholeText(text, table, style.wrapEvery).length;
+  const inNames =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -';
+  final longestCharacter = inNames
       .split('')
-      .reduce(
-        (a, b) => table.escape(b).length > table.escape(a).length ? b : a,
-      );
+      .map((character) => table.escape(character).length)
+      .reduce((a, b) => a > b ? a : b);
+  final longestName =
+      longestPersonNameOnACard *
+      (longestCharacter + (style.wrapEvery == null ? 0 : placeToWrap.length));
   return [
-    for (final between in ['', ' ', '-'])
-      CardPersonName.of(
-        // It ends in a letter or digit, as a name does.
-        ('$longest$between' * longestPersonNameOnACard).substring(
-              0,
-              longestPersonNameOnACard - 1,
-            ) +
-            longest,
-      )!, // letters, digits, spaces and hyphens
-  ];
+    written(const CardTimedOut().words.value),
+    written(CardApproved.before) + longestName,
+    written(CardRefused.before) + longestName,
+  ].every((length) => length <= style.maxLength);
 }
 
 /// Whether a card of [parts] shows what it is about: each field of

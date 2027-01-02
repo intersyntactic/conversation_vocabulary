@@ -512,14 +512,20 @@ void main() {
     }
 
     for (final (what, least, escapes, wrapEvery) in [
-      ('as it is', 76, <String, Object?>{}, null),
-      // 76 characters, 33 of them spaces, each with a place to wrap after it.
-      ('wrapped', 109, <String, Object?>{}, 10),
-      // The same spaces, each written as two.
-      ('with each space escaped', 109, {' ': ' \u2060'}, null),
-      ('with each hyphen escaped', 107, {'-': '-\u2060'}, null),
-      ('with its widest letter', 76 + 64, {'q': 'qq'}, null),
-      ('with its widest digit', 76 + 64, {'7': '77'}, null),
+      // "Approved by " is 12 characters, and a name 64.
+      ('as it is', 12 + 64, <String, Object?>{}, null),
+      // A place to wrap after the space before "by", then before each.
+      ('wrapped', 13 + 64 * 2, <String, Object?>{}, 10),
+      ('with each space escaped', 14 + 64 * 2, {' ': ' \u2060'}, null),
+      ('with each hyphen escaped', 12 + 64 * 2, {'-': '-\u2060'}, null),
+      ('with its widest letter', 12 + 64 * 2, {'q': 'qq'}, null),
+      ('with its widest digit', 12 + 64 * 2, {'7': '77'}, null),
+      (
+        'with two widest letters, one of which ends where it may wrap',
+        13 + 64 * 3,
+        {'a': 'a\u200B', 'z': 'zz'},
+        10,
+      ),
     ]) {
       test(what, () {
         int? fits;
@@ -536,15 +542,16 @@ void main() {
     }
 
     test('so each such name can be said', () {
+      // An escape that ends where it may wrap, for the hyphen too.
       const escapes = {
         ' ': '\u00A0\u200B\u200E',
-        '-': '-\u200E',
+        '-': '-\u200B',
         '1': '\u200E1',
       };
       int? least;
       for (var most = 60; most < 600 && least == null; most++) {
         try {
-          read(maxLength: most, escapes: escapes, wrapEvery: 8);
+          read(maxLength: most, escapes: escapes, wrapEvery: 2);
           least = most;
         } on JsonFieldException {
           continue;
@@ -553,7 +560,7 @@ void main() {
       final shape = switch (read(
         maxLength: least!,
         escapes: escapes,
-        wrapEvery: 8,
+        wrapEvery: 2,
       )) {
         final AnsweredCardShape shape => shape,
         _ => throw StateError('no answered card'),
@@ -572,7 +579,7 @@ void main() {
         while (name.length < 63) {
           final next = among[random.nextInt(among.length)];
           final last = name.toString().substring(name.length - 1);
-          if (' -'.contains(next) && ' -'.contains(last)) continue;
+          if (next == ' ' && last == ' ') continue;
           name.write(next);
         }
         name.write('1');
