@@ -1,6 +1,7 @@
 // An answered card replaces the one that was posted: the same words and how
 // it ended, no secrets, and one message, the card's own.
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:is_conversation_vocabulary/is_conversation_vocabulary.dart';
@@ -264,12 +265,14 @@ void main() {
               mostBytes: mostBytes,
             ),
           );
+      // Longer than any name the rules take.
+      final long = CardRefused(CardPersonName.of('N' * 90)!);
       expect(
-        _change(shape: short(style(maxLength: 16))),
+        _change(shape: short(style(maxLength: 101)), result: long),
         isA<AnsweredCardGranted>(),
       );
       expect(
-        _change(shape: short(style(maxLength: 15))),
+        _change(shape: short(style(maxLength: 100)), result: long),
         _notGranted(
           isA<CardTooLong>().having(
             (c) => c.what,
@@ -480,11 +483,116 @@ void main() {
     }
   });
 
+  group('its shape has room for the result of anyone with a name of 64 '
+      'characters, as it is written', () {
+    PostShape read({
+      required int maxLength,
+      Map<String, Object?> escapes = const {},
+      int? wrapEvery,
+    }) {
+      final json = answeredShapeJson(
+        blocks: [
+          {'result': style(maxLength: maxLength, wrapEvery: wrapEvery)},
+          eachField('whatItDoes'),
+          eachField('change'),
+        ],
+      );
+      return PostShape.fromJson(
+        JsonValue.parse({
+          ...json,
+          'answeredCard': {
+            ...?switch (json['answeredCard']) {
+              final Map<String, Object?> card => card,
+              _ => null,
+            },
+            'escapeTables': {'slack': escapes},
+          },
+        }),
+      );
+    }
+
+    for (final (what, least, escapes, wrapEvery) in [
+      ('as it is', 76, <String, Object?>{}, null),
+      // 76 characters, 33 of them spaces, each with a place to wrap after it.
+      ('wrapped', 109, <String, Object?>{}, 10),
+      // The same spaces, each written as two.
+      ('with each space escaped', 109, {' ': ' \u2060'}, null),
+      ('with each hyphen escaped', 107, {'-': '-\u2060'}, null),
+      ('with its widest letter', 76 + 64, {'q': 'qq'}, null),
+      ('with its widest digit', 76 + 64, {'7': '77'}, null),
+    ]) {
+      test(what, () {
+        int? fits;
+        for (var most = 60; most < 400 && fits == null; most++) {
+          try {
+            read(maxLength: most, escapes: escapes, wrapEvery: wrapEvery);
+            fits = most;
+          } on JsonFieldException {
+            continue;
+          }
+        }
+        expect(fits, least);
+      });
+    }
+
+    test('so each such name can be said', () {
+      const escapes = {
+        ' ': '\u00A0\u200B\u200E',
+        '-': '-\u200E',
+        '1': '\u200E1',
+      };
+      int? least;
+      for (var most = 60; most < 600 && least == null; most++) {
+        try {
+          read(maxLength: most, escapes: escapes, wrapEvery: 8);
+          least = most;
+        } on JsonFieldException {
+          continue;
+        }
+      }
+      final shape = switch (read(
+        maxLength: least!,
+        escapes: escapes,
+        wrapEvery: 8,
+      )) {
+        final AnsweredCardShape shape => shape,
+        _ => throw StateError('no answered card'),
+      };
+      final random = Random(5);
+      for (var run = 0; run < 3000; run++) {
+        final among = [
+          'a',
+          'Z',
+          '1',
+          '0',
+          if (run.isEven) ' ',
+          if (run % 3 == 0) '-',
+        ];
+        final name = StringBuffer('a');
+        while (name.length < 63) {
+          final next = among[random.nextInt(among.length)];
+          final last = name.toString().substring(name.length - 1);
+          if (' -'.contains(next) && ' -'.contains(last)) continue;
+          name.write(next);
+        }
+        name.write('1');
+        expect(
+          _change(
+            shape: shape,
+            result: CardApproved(CardPersonName.of('$name')!),
+          ),
+          isA<AnsweredCardGranted>(),
+          reason: '$name',
+        );
+      }
+    });
+  });
+
   group('its shape is refused', () {
     const wanted =
         'the value is not the shape of an answered card, which pins something '
         'and nothing it says it has no use for, goes by web request, names the message it changes, says the result '
-        'once, and shows the rest as an approval card does';
+        'once with room for a name of 64 characters, and shows the rest as an approval card does';
     final result = {'result': style()};
     for (final (what, json) in [
       ('when it names no message', answeredShapeJson(body: _bodyWithoutId)),

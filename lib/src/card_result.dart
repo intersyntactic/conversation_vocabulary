@@ -9,6 +9,10 @@ import 'refused.dart';
 import 'shown_text.dart';
 import 'stored_order.dart';
 
+/// The most characters of a name every answered card has room for: the most an
+/// agency's rules let a person's name have (`RulesTable.longestPersonName`).
+const longestPersonNameOnACard = 64;
+
 /// The name of a person who answered a card, as a card shows it: on one line,
 /// with its hidden characters shown as marks. From the agency's own list of
 /// people, never the name a platform gives, which people can change

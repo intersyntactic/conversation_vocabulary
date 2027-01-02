@@ -120,118 +120,13 @@ void main() {
     );
   });
 
-  group('when the agent stopped', () {
-    const again = 'Press <Close>, then ask me again.';
-    Map<String, Object?> json(Object? toStartAgain) => {
-      ...noticeShapeJson(),
-      'notice': {
-        'body': object({'text': sentence}),
-        'toStartAgain': toStartAgain,
-      },
-    };
-    final shape = noticeShapeOf(json(again));
-
-    test('says how to start again, in the shape\'s words, escaped too', () {
-      expect(
-        _sent(
-          _grant(
-            shape: shape,
-            says: 'I <stopped>.',
-            turn: TurnAfterRefusal.agentStopped,
-          )!,
-        ),
-        [
-          {
-            'text':
-                'I &lt;stopped&gt;. Press &lt;Close&gt;, then ask me again.',
-          },
-        ],
-      );
-    });
-
-    test('and only then', () {
-      expect(_sent(_grant(shape: shape, says: 'No.')!), [
-        {'text': 'No.'},
-      ]);
-      expect(
-        _sent(_grant(says: 'I stopped.', turn: TurnAfterRefusal.agentStopped)!),
-        [
-          {'kind': 'posted', 'text': 'I stopped.'},
-        ],
-        reason: 'its shape has no way to start again',
-      );
-    });
-
-    test('counts those words towards the most the sentence may be', () {
-      final escaped = again
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;')
-          .length;
-      final fits = 'x' * (200 - 1 - escaped);
-      expect(
-        _grant(shape: shape, says: fits, turn: TurnAfterRefusal.agentStopped),
-        isNotNull,
-      );
-      expect(
-        _grant(
-          shape: shape,
-          says: '${fits}x',
-          turn: TurnAfterRefusal.agentStopped,
-        ),
-        isNull,
-      );
-      expect(_grant(shape: shape, says: '${fits}x'), isNotNull);
-    });
-
-    test('its shape is refused when those words leave no room for a '
-        'sentence, so nobody would be told', () {
-      expect(noticeShapeOf(json('x' * 198)), isNotNull);
-      for (final long in ['x' * 199, 'x' * 300, '&${'x' * 194}']) {
-        expect(
-          () => noticeShapeOf(json(long)),
-          throwsA(isA<JsonFieldException>()),
-        );
-      }
-      expect(noticeShapeOf(json('&${'x' * 193}')), isNotNull);
-    });
-
-    test('its shape reads back, and never has blank words for it', () {
-      expect(shape.toJson(), json(again));
-      expect(shape.toStartAgain, PostText.parse(again));
-      expect(noticeShape.toStartAgain, isNull);
-      for (final bad in [' ', '', null]) {
-        expect(
-          () => noticeShapeOf(json(bad)),
-          throwsA(isA<JsonFieldException>()),
-          reason: '$bad',
-        );
-      }
-    });
-
-    test('its app is told the turn ends', () {
-      expect(_sent(_grant(turn: TurnAfterRefusal.agentStopped)!), [
-        {'kind': 'posted', 'text': _refused},
-      ]);
-    });
-
-    test('its grant says so, and reads back', () {
-      final granted = _grant(
-        shape: shape,
-        turn: TurnAfterRefusal.agentStopped,
-      )!;
-      expect(granted.notice.toJson().toJson(), {
-        'sentence': _refused,
-        'turn': 'agentStopped',
-      });
-      final back = GrantToPost.fromJson(granted.toJson());
-      expect(back.toJson(), granted.toJson());
-      expect(
-        () => RefusalNotice.fromJson(
-          JsonValue.parse({'sentence': 'a', 'turn': 'stopped'}),
-        ),
-        throwsA(isA<JsonFieldException>()),
-      );
-    });
+  test('leaves the turn going on or ended, and nothing else', () {
+    expect(
+      () => RefusalNotice.fromJson(
+        JsonValue.parse({'sentence': 'a', 'turn': 'agentStopped'}),
+      ),
+      throwsA(isA<JsonFieldException>()),
+    );
   });
 
   test('goes nowhere its shape does not admit', () {
@@ -280,8 +175,7 @@ void main() {
   group('its shape is refused', () {
     const notANotice =
         'the value is not the shape of a notice, which pins something, says '
-        'its sentence exactly once, with room for any words to start again, '
-        'and whether the turn ends at most once';
+        'its sentence exactly once and whether the turn ends at most once';
     const ends = {
       'whetherTurnEnds': {'ends': 1, 'goesOn': 2},
     };

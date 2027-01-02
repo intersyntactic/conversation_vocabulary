@@ -181,9 +181,7 @@ driver, the place and the shape. A driver that shows live text must hold one.
   flight director's sentence, whole, escaped by the part's own table, and at
   most its `maxLength` once escaped) and `WhetherTurnEndsPart` at most once,
   for an app that must know whether a reply is still coming: the shape gives
-  the value for each, in the platform's own words. One shape serves both. Its
-  `toStartAgain`, if any, says how a person starts again on that platform, and
-  follows the sentence when the agent was stopped.
+  the value for each, in the platform's own words. One shape serves both.
 - `ApprovalCardShape`: `escapeTables`, a `body` and, if the platform has a
   limit, `mostBytes` for the whole card. Its parts are the ones any message
   has, and:
@@ -206,6 +204,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
 - `AnsweredCardShape`: a card's parts but for the secrets, and:
   - `CardResultPart`, once: `Approved by <name>`, `Refused by <name>` or
     `Timed out`. It never says whether the action then worked.
+    It has room for a name of `longestPersonNameOnACard` (64) characters once
+    escaped and wrapped, so no card goes out that can't say who answered it.
   - `ChangedMessagePart` in the body, or `ChangedMessageSegment` in the
     address: the id of the message being changed, which the grant fills in.
   - Its web request may be a `PUT` or a `PATCH` (`MethodOfRequest`). No other
@@ -252,9 +252,8 @@ driver, the place and the shape. A driver that shows live text must hold one.
     `CardRefused`, each with a `CardPersonName` from the agency's own list of
     people, or `CardTimedOut`.
   - `NoticeGrant.of(shape:, to:, asAccount:, trajectory:, notice:)`, whose
-    `RefusalNotice` is a `sentence` and the `turn` after it: `goesOn`, `ends`
-    or `agentStopped`. There
-    is no drawing and no request for one.
+    `RefusalNotice` is a `sentence` and the `turn` after it: `goesOn` or
+    `ends`. There is no drawing and no request for one.
   - `sending`, sealed: `PostSentAsWebRequests` (`requests` that POST each
     message, following no redirect, and `outcomeOf(sent)` reading them as
     `PostedMessage`s) or `PostBodiesToConversation` (the `bodies`, the pinned

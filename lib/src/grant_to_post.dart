@@ -464,8 +464,8 @@ final class NoticeGrant extends GrantToPost {
 
   /// [notice] granted as [asAccount] to tell [to], in [trajectory]. Null when
   /// [shape] doesn't admit [to], which [PostShape.admits] tells apart; when
-  /// the sentence, escaped, and with how to start again when it says so, is
-  /// longer than [shape] takes, so a shorter one is needed; or when the grant is more than a logbook entry can hold.
+  /// the sentence, escaped, is longer than [shape] takes, so a shorter one is
+  /// needed; or when the grant is more than a logbook entry can hold.
   static NoticeGrant? of({
     required NoticeShape shape,
     required PostEndpoint to,

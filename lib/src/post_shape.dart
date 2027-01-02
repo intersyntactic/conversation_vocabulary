@@ -29,12 +29,12 @@ import 'package:is_node_vocabulary/is_node_vocabulary.dart' show TrajectoryId;
 import 'approval_card_content.dart';
 import 'approval_card_secret.dart';
 import 'card_result.dart';
+import 'card_text_layout.dart';
 import 'escape_table.dart';
 import 'message_parts.dart';
 import 'platform_name.dart';
 import 'post_address.dart';
 import 'post_endpoint.dart';
-import 'post_text.dart';
 import 'posted_message.dart';
 import 'refusal_notice.dart';
 import 'refused.dart';
@@ -112,22 +112,13 @@ sealed class PostShape {
           );
     }
     if (r.has('notice')) {
-      final (body, toStartAgain) = r
-          .object('notice')
-          .strictly(
-            (n) => (
-              decodeNoticeBody(n.value('body')),
-              n.has('toStartAgain')
-                  ? decodePostText(n.value('toStartAgain'))
-                  : null,
-            ),
-          );
       return NoticeShape.of(
             platform: platform,
             driver: driver,
             delivery: delivery,
-            body: body,
-            toStartAgain: toStartAgain,
+            body: r
+                .object('notice')
+                .strictly((n) => decodeNoticeBody(n.value('body'))),
           ) ??
           refused(json.path, WantedValue.noticeShape);
     }
@@ -253,7 +244,7 @@ sealed class PostShape {
   ///        or "answeredCard": {the same three,
   ///                            "pinsNotUsed": [<name>, ...]?},
   ///        or "liveText": {"body": <part>},
-  ///        or "notice": {"body": <part>, "toStartAgain": <text>?}}
+  ///        or "notice": {"body": <part>}}
   ///
   /// `<base>` is `{"literal": <address prefix>}` or
   /// `{"pinned": <name>, "within": [<address prefix>, ...]}`, an address
@@ -503,59 +494,42 @@ final class LiveTextShape extends PostShape {
 /// a post of its own. Where people must be able to tell, whoever signs a
 /// shape gives a notice a look no post on that platform can have.
 final class NoticeShape extends PostShape {
-  NoticeShape._(
-    super.platform,
-    super.driver,
-    super.delivery,
-    this.body,
-    this.toStartAgain,
-  ) : super._();
+  NoticeShape._(super.platform, super.driver, super.delivery, this.body)
+    : super._();
 
   /// Null unless [body] says the sentence exactly once and whether the turn
-  /// ends at most once, the sentence's part has room for [toStartAgain] and a
-  /// sentence before it, and something is pinned.
+  /// ends at most once, and something is pinned.
   static NoticeShape? of({
     required PlatformName platform,
     required DriverName driver,
     required PostDelivery delivery,
     required ObjectPart<InANotice> body,
-    PostText? toStartAgain,
   }) {
     final parts = partsIn(body).toList();
-    if (parts.whereType<WhetherTurnEndsPart>().length > 1) return null;
-    final sentences = parts.whereType<SentencePart>().toList();
-    if (sentences.length != 1) return null;
-    // The shortest there is to say, so a longer one may still not fit.
-    if (toStartAgain != null &&
-        sentences.single.written('x ${toStartAgain.value}') == null) {
+    if (parts.whereType<SentencePart>().length != 1 ||
+        parts.whereType<WhetherTurnEndsPart>().length > 1) {
       return null;
     }
-    final shape = NoticeShape._(platform, driver, delivery, body, toStartAgain);
+    final shape = NoticeShape._(platform, driver, delivery, body);
     return shape._postsSomewhere ? shape : null;
   }
 
   final ObjectPart<InANotice> body;
-
-  /// How a person starts again once the agent has stopped, in this platform's
-  /// terms, such as `Press Close, then ask me again.` Null when it has no way
-  /// to.
-  final PostText? toStartAgain;
 
   @override
   Iterable<PinName> get _bodyPins => _pinsInParts(body);
 
   @override
   Map<String, Object?> get _kindJson => {
-    'notice': {'body': encodeField(body), 'toStartAgain': ?toStartAgain?.value},
+    'notice': {'body': encodeField(body)},
   };
 
-  /// The message that says [notice] at [to]: its sentence, then
-  /// [toStartAgain] after a space when the agent stopped and this shape has
-  /// it; and, where the shape has a part for it, whether the turn ends.
+  /// The message that says [notice] at [to]: its sentence, and, where the
+  /// shape has a part for it, whether the turn ends.
   ///
-  /// Null when this shape doesn't admit [to]; when all of what it says,
-  /// escaped, is longer than its part takes; or when the message is more than
-  /// checked_json holds.
+  /// Null when this shape doesn't admit [to]; when the sentence, escaped, is
+  /// longer than its part takes; or when the message is more than checked_json
+  /// holds.
   JsonObject? message({
     required PostEndpoint to,
     required TrajectoryId trajectory,
@@ -565,11 +539,7 @@ final class NoticeShape extends PostShape {
           body,
           pinned: to.pinned,
           trajectory: trajectory,
-          sentence: [
-            notice.sentence.value,
-            if (notice.turn == TurnAfterRefusal.agentStopped)
-              ?toStartAgain?.value,
-          ].join(' '),
+          sentence: notice.sentence.value,
           endsTurn: notice.turn.isOver,
         )
       : null;
@@ -691,8 +661,10 @@ final class AnsweredCardShape extends PostShape {
   /// Null unless [delivery] is by web request; the message being changed is
   /// named in its address or in [body]; [body] says how the card ended once,
   /// and shows the fields, the reason and their texts as
-  /// [ApprovalCardShape.of] asks; something is pinned; and nothing in
-  /// [pinsNotUsed] is.
+  /// [ApprovalCardShape.of] asks; there is room to say how it ended for
+  /// anyone whose name is at most [longestPersonNameOnACard] letters, digits,
+  /// spaces and hyphens; something is pinned; and nothing in [pinsNotUsed]
+  /// is.
   static AnsweredCardShape? of({
     required PlatformName platform,
     required DriverName driver,
@@ -714,6 +686,8 @@ final class AnsweredCardShape extends PostShape {
         !_showsWhatItIsAbout(parts, escapeTables, mostBytes)) {
       return null;
     }
+    final style = parts.whereType<CardResultPart>().single.style;
+    if (!_hasRoomForAnyResult(style, escapeTables[style.escape]!)) return null;
     final shape = AnsweredCardShape._(
       platform,
       driver,
@@ -831,6 +805,46 @@ CardWriting _written(
   return mostBytes != null && utf8.encode(jsonEncode(card)).length > mostBytes
       ? const CardTooLong(WholeCardIsTooLong())
       : CardWritten(card);
+}
+
+/// Whether [style] has room for how a card ended, whoever answered it: a card
+/// that went out could otherwise never say it was answered. [table] is the
+/// one it names.
+bool _hasRoomForAnyResult(CardTextStyle style, EscapeTable table) =>
+    [
+      const CardTimedOut(),
+      for (final name in _longestNamesOnceWrittenBy(table)) ...[
+        CardApproved(name),
+        CardRefused(name),
+      ],
+    ].every(
+      (result) =>
+          wholeText(result.words.value, table, style.wrapEvery).length <=
+          style.maxLength,
+    );
+
+/// The names of [longestPersonNameOnACard] characters that [table] writes
+/// longest: the letter or digit it makes longest, in one run, and with a space
+/// or a hyphen after each, which may be escaped and wrapped too.
+Iterable<CardPersonName> _longestNamesOnceWrittenBy(EscapeTable table) {
+  const lettersAndDigits =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  final longest = lettersAndDigits
+      .split('')
+      .reduce(
+        (a, b) => table.escape(b).length > table.escape(a).length ? b : a,
+      );
+  return [
+    for (final between in ['', ' ', '-'])
+      CardPersonName.of(
+        // It ends in a letter or digit, as a name does.
+        ('$longest$between' * longestPersonNameOnACard).substring(
+              0,
+              longestPersonNameOnACard - 1,
+            ) +
+            longest,
+      )!, // letters, digits, spaces and hyphens
+  ];
 }
 
 /// Whether a card of [parts] shows what it is about: each field of
