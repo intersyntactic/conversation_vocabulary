@@ -662,7 +662,7 @@ final class AnsweredCardShape extends PostShape {
   /// named in its address or in [body]; [body] says how the card ended once,
   /// and shows the fields, the reason and their texts as
   /// [ApprovalCardShape.of] asks; there is room to say how it ended for
-  /// anyone whose name is at most [longestPersonNameOnACard] letters, digits,
+  /// anyone whose name is at most [longestPersonNameOnACard] ASCII letters, digits,
   /// spaces and hyphens, whichever they are; something is pinned; and nothing in [pinsNotUsed]
   /// is.
   static AnsweredCardShape? of({
