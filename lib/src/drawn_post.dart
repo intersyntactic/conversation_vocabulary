@@ -71,6 +71,17 @@ sealed class WhyNotDrawn {
                 refused(json.path, WantedValue.whyNotDrawn),
           );
     }
+    if (r.has('drawingTookTooLong')) {
+      return r
+          .object('drawingTookTooLong')
+          .strictly(
+            (t) =>
+                DrawingTookTooLong.of(
+                  Duration(milliseconds: t.integer('limitInMilliseconds')),
+                ) ??
+                refused(json.path, WantedValue.whyNotDrawn),
+          );
+    }
     if (r.has('unknownShape') && r.object('unknownShape').isEmpty) {
       return const UnknownShape();
     }
@@ -81,6 +92,7 @@ sealed class WhyNotDrawn {
   ///
   ///     {"tooManyMessages": <messages>}
   ///     {"tooLong": {"length": <int>, "most": <int>}}
+  ///     {"drawingTookTooLong": {"limitInMilliseconds": <int>}}
   ///     {"unknownShape": {}}
   JsonObject toJson();
 
@@ -126,6 +138,26 @@ final class TooLong extends WhyNotDrawn {
   @override
   JsonObject toJson() => JsonObject.of({
     'tooLong': {'length': length, 'most': most},
+  });
+}
+
+/// The connector's program was still drawing after [limit], so it was stopped.
+/// It says nothing of how long the post is: the fault is the program's.
+final class DrawingTookTooLong extends WhyNotDrawn {
+  const DrawingTookTooLong._(this.limit);
+
+  /// Null when [limit] is under a millisecond; any part of one over is
+  /// dropped.
+  static DrawingTookTooLong? of(Duration limit) => limit.inMilliseconds < 1
+      ? null
+      : DrawingTookTooLong._(Duration(milliseconds: limit.inMilliseconds));
+
+  /// The longest the drawing was allowed to take.
+  final Duration limit;
+
+  @override
+  JsonObject toJson() => JsonObject.of({
+    'drawingTookTooLong': {'limitInMilliseconds': limit.inMilliseconds},
   });
 }
 

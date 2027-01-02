@@ -28,11 +28,13 @@ Iterable<StringLiteral> directiveUris(String source) sync* {
 }
 
 /// A vocabulary may depend only on other vocabularies, `checked_json`, and
-/// the leaf type packages `is_content_id` and `is_unicode_text`.
+/// the leaf type packages `is_content_id`, `is_media_type` and
+/// `is_unicode_text`.
 bool _allowedPackage(String name) =>
     name.endsWith('_vocabulary') ||
     name == 'checked_json' ||
     name == 'is_content_id' ||
+    name == 'is_media_type' ||
     name == 'is_unicode_text';
 
 const _nodeVocabulary = 'is_node_vocabulary';

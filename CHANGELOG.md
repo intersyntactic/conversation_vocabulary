@@ -2,8 +2,8 @@
 
 ## 0.17.0
 
-On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0 and
-is_logbook_vocabulary ^0.12.0. A web request's body is now sealed into
+On is_web_request_vocabulary ^0.15.0, is_outcome_vocabulary ^0.6.0,
+is_logbook_vocabulary ^0.12.0 and is_account_vocabulary ^0.3.0. A web request's body is now sealed into
 text (`TextRequestBody`) or a built file (`BuiltFile`). `GrantToPost`
 holds web_request's `GrantedRequest`s, so this changes the public API.
 
@@ -36,14 +36,15 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   `AnsweredCardGrant` replaces a posted card with the same words, how it ended
   (`CardResult`) and no secrets, in an `AnsweredCardShape` (`answeredCard`).
   `PostAsWebRequests` has a `method` and an address may name the message being
-  changed, both for this kind of shape alone.
+  changed, both for this kind of shape alone. An
+  answered card's shape has room for a name of 64 characters.
 - **A notice that something was refused** (Nick, 29 Dec): `NoticeGrant` writes
   a `RefusalNotice`, the flight director's sentence and whether the refusal
-  ends the turn, in a `NoticeShape`. No connector draws it. When the agent was
-  stopped it adds the shape's own words for starting again.
+  ends the turn, in a `NoticeShape`. No connector draws it.
 - **`DrawnPost` holds `contents`**, a `MessageContents` for each message.
   **`WhyNotDrawn` is sealed**:
-  `TooManyMessages` and `TooLong`, each with its numbers, and `UnknownShape`.
+  `TooManyMessages`, `TooLong` and `DrawingTookTooLong`, each with its numbers,
+  and `UnknownShape`.
 - **`GrantToPost` is sealed**: `OrdinaryPostGrant`, which doesn't hold the
   agent's text, `ApprovalCardGrant` and `NoticeGrant`.
 - **Gone, since nothing uses them now**: templates and body nodes, text
@@ -55,6 +56,8 @@ holds web_request's `GrantedRequest`s, so this changes the public API.
   other value is not admitted. One WhatsApp Business token can post from
   every number on its account, and this holds a post to the numbers signed
   off. A set is never empty and never repeats a value.
+- **`postContentType` is a `MediaType`** from is_media_type ^0.1.0, as
+  is_web_request_vocabulary's content types now are.
 - A granted post's request bodies are `TextRequestBody`s, encoded from the
   messages the grant wrote. A post never carries a built file: nothing
   in a grant can name one.

@@ -9,6 +9,10 @@ import 'refused.dart';
 import 'shown_text.dart';
 import 'stored_order.dart';
 
+/// The most characters of a name every answered card has room for: the most an
+/// agency's rules let a person's name have (`RulesTable.longestPersonName`).
+const longestPersonNameOnACard = 64;
+
 /// The name of a person who answered a card, as a card shows it: on one line,
 /// with its hidden characters shown as marks. From the agency's own list of
 /// people, never the name a platform gives, which people can change
@@ -83,18 +87,24 @@ sealed class CardResult {
 final class CardApproved extends CardResult {
   const CardApproved(this.by);
 
+  /// What stands before the name.
+  static const before = 'Approved by ';
+
   final CardPersonName by;
 
   @override
   JsonObject toJson() => JsonObject.of({'approvedBy': by.shown});
 
   @override
-  PostText get words => _words('Approved by ${by.shown}');
+  PostText get words => _words('$before${by.shown}');
 }
 
 /// [by] refused it.
 final class CardRefused extends CardResult {
   const CardRefused(this.by);
+
+  /// What stands before the name.
+  static const before = 'Refused by ';
 
   final CardPersonName by;
 
@@ -102,7 +112,7 @@ final class CardRefused extends CardResult {
   JsonObject toJson() => JsonObject.of({'refusedBy': by.shown});
 
   @override
-  PostText get words => _words('Refused by ${by.shown}');
+  PostText get words => _words('$before${by.shown}');
 }
 
 /// Nobody answered in time.

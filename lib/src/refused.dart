@@ -78,8 +78,7 @@ enum WantedValue {
   answeredCardShape(
     WantedPhrase(
       'the shape of an answered card, which pins something and nothing it '
-      'says it has no use for, goes by web '
-      'request, names the message it changes, says the result once, and shows '
+      'says it has no use for, goes by web request, names the message it changes, says the result once with room for a name of 64 characters, and shows '
       'the rest as an approval card does',
     ),
   ),
@@ -125,8 +124,7 @@ enum WantedValue {
   noticeShape(
     WantedPhrase(
       'the shape of a notice, which pins something, says its sentence exactly '
-      'once, with room for any words to start again, and whether the turn ends '
-      'at most once',
+      'once and whether the turn ends at most once',
     ),
   ),
   sentencePart(
@@ -152,7 +150,8 @@ enum WantedValue {
   whyNotDrawn(
     WantedPhrase(
       'a reason nothing was drawn: tooManyMessages of 2 or more, tooLong '
-      'with a length over its most, or unknownShape',
+      'with a length over its most, drawingTookTooLong with a limit of 1 or '
+      'more, or unknownShape',
     ),
   ),
   ordinaryPostGrant(

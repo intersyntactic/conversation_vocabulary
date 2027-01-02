@@ -12,11 +12,7 @@ enum TurnAfterRefusal {
   goesOn('goesOn'),
 
   /// No reply is coming, such as when the reply itself was refused.
-  ends('ends'),
-
-  /// No reply is coming and the agent has stopped, so a person must start
-  /// again.
-  agentStopped('agentStopped');
+  ends('ends');
 
   const TurnAfterRefusal(this.wire);
 
@@ -24,13 +20,11 @@ enum TurnAfterRefusal {
   final String wire;
 
   /// Whether no reply is coming.
-  bool get isOver => this != goesOn;
+  bool get isOver => this == ends;
 }
 
 /// The [sentence] that tells a conversation what was refused, in the flight
 /// director's own words, and what the refusal leaves of the agent's [turn].
-/// When the agent has stopped, the notice also says how a person starts
-/// again, where its shape has words for that (`NoticeShape.toStartAgain`).
 ///
 /// Nobody approves it, so [sentence] never holds what an agent or a website
 /// wrote. It may differ each time, such as by a number.
@@ -49,7 +43,7 @@ final class RefusalNotice {
   final PostText sentence;
   final TurnAfterRefusal turn;
 
-  /// This notice as JSON, its turn `goesOn`, `ends` or `agentStopped`:
+  /// This notice as JSON, its turn `goesOn` or `ends`:
   ///
   ///     {"sentence": <text>, "turn": <turn>}
   JsonObject toJson() =>
